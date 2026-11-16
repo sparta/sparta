@@ -53,6 +53,7 @@ bilinear
 bisectioning
 bitrate
 bitrates
+bitwise
 blanchedalmond
 blueviolet
 boxcolor
