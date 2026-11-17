@@ -17,7 +17,7 @@ package command
   
        kokkos args = keyword value ...
          zero or more keyword/value pairs may be appended
-         keywords = comm or react/extra or react/retry or gpu/aware
+         keywords = comm or react/extra or react/retry or gpu/aware or comm/batch
            comm value = threaded or serial
              threaded = perform pack/unpack using KOKKOS (e.g. on GPU or using OpenMP) (default for GPUs)
              serial = perform communication pack/unpack in non-KOKKOS mode (default for CPUs)
@@ -29,6 +29,9 @@ package command
            gpu/aware = yes or no
              yes = use GPU-aware MPI (default)
              no = do not use GPU-aware MPI
+           comm/batch value = yes or no
+             yes = pack all irregular messages in one kernel and send them with MPI_Isend (default)
+             no = pack and send irregular messages one at a time
 
 
 
@@ -40,6 +43,7 @@ package command
    package kokkos comm serial
    package kokkos comm threaded react/retry yes
    package kokkos gpu/aware no
+   package kokkos comm/batch no
 
 **Description:**
 
@@ -122,6 +126,23 @@ copying the data to the host CPU. However GPU-aware MPI is not supported on
 all systems, which can lead to segmentation faults and would require 
 using a value of *off*\ .
 
+The *comm/batch* keyword chooses how irregular communication, such as
+particle migration and the FFT grid computes, sends its messages.
+It has no effect on particle migration when *comm* is *serial*\ .  With
+the default *yes*\ , all messages are packed by a single kernel
+into one buffer, the device is synchronized once, and every message is
+then posted with a non-blocking MPI\_Isend, so that their latencies
+overlap.  For particle migration, the per-message particle counts are
+also exchanged only with neighboring processors using non-blocking
+calls, which avoids a global MPI\_Barrier every timestep.  This reduces
+communication time when a processor sends to many other processors,
+particularly over networks with higher latency.  It uses extra device
+memory (and host memory if *gpu/aware* is *no*\ ) to hold all outgoing
+messages at once.  With *no*\ , the messages are sent one at a time:
+each one is packed by its own kernel, the device is synchronized, and
+the message is sent with a blocking MPI\_Send before the next one is
+packed.
+
 
 ----------
 
@@ -141,8 +162,8 @@ with the KOKKOS package.  See the `Making SPARTA <Section_start.html#start_3>`_ 
 **Default:**
 
 For the KOKKOS package, the option defaults are react/extra = 1.1,
-react/retry = no, and gpu/aware yes. For CPUs: comm = serial, and for
-GPUs: comm = threaded.  These settings are made automatically by the
+react/retry = no, gpu/aware = yes, and comm/batch = yes.
+For CPUs: comm = serial, and for GPUs: comm = threaded.  These settings are made automatically by the
 required "-k on" `command-line switch <Section_start.html#start_7>`_. You
 can change them by using the package kokkos command in your input script
 or via the "-pk kokkos" `command-line switch <Section_start.html#start_7>`_.

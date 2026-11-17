@@ -329,6 +329,7 @@ Kx
 Kz
 Labelle
 Lampis
+latencies
 lavenderblush
 lawngreen
 ld
