@@ -162,7 +162,13 @@ void Input::file()
           // continue if last char read was not a newline
           // can happen if line is very long
 
-          m += strlen(&line[m]);
+          // an embedded NUL at the start of the chunk read leaves m
+          //   unchanged and line[m-1] would be read out of bounds
+
+          int nread = strlen(&line[m]);
+          if (nread == 0) error->one(FLERR,"Input script line begins with "
+                                     "a NUL character");
+          m += nread;
           if (line[m-1] != '\n') continue;
           break;
         }
@@ -1843,19 +1849,23 @@ void Input::bounds(char *str, int nmax, int &nlo, int &nhi, int nmin)
   char *ptr = strchr(str,'*');
 
   if (ptr == NULL) {
-    nlo = nhi = atoi(str);
+    nlo = nhi = inumeric(FLERR,str);
   } else if (strlen(str) == 1) {
     nlo = nmin;
     nhi = nmax;
   } else if (ptr == str) {
     nlo = nmin;
-    nhi = atoi(ptr+1);
+    nhi = inumeric(FLERR,ptr+1);
   } else if (strlen(ptr+1) == 0) {
-    nlo = atoi(str);
+    *ptr = '\0';
+    nlo = inumeric(FLERR,str);
+    *ptr = '*';
     nhi = nmax;
   } else {
-    nlo = atoi(str);
-    nhi = atoi(ptr+1);
+    *ptr = '\0';
+    nlo = inumeric(FLERR,str);
+    *ptr = '*';
+    nhi = inumeric(FLERR,ptr+1);
   }
 
   if (nlo < nmin || nhi > nmax || nlo > nhi)

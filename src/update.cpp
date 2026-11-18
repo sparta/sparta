@@ -2142,9 +2142,10 @@ void Update::global(int narg, char **arg)
       if (surf->exist)
         error->all(FLERR,
                    "Cannot set global surfmax when surfaces already exist");
-      grid->maxsurfpercell = atoi(arg[iarg+1]);
-      if (grid->maxsurfpercell <= 0 || grid->maxsurfpercell > MAXSMALLINT/100)
+      int nmax = input->inumeric(FLERR,arg[iarg+1]);
+      if (nmax <= 0 || nmax > MAXSMALLINT/100)
         error->all(FLERR,"Illegal global command");
+      grid->maxsurfpercell = nmax;
       // reallocate paged data structs for variable-length surf info
       grid->allocate_surf_arrays();
       iarg += 2;
@@ -2153,9 +2154,10 @@ void Update::global(int narg, char **arg)
       if (surf->exist)
         error->all(FLERR,
                    "Cannot set global splitmax when surfaces already exist");
-      grid->maxsplitpercell = atoi(arg[iarg+1]);
-      if (grid->maxsplitpercell <= 0 || grid->maxsplitpercell > MAXSMALLINT/100)
+      int nmax = input->inumeric(FLERR,arg[iarg+1]);
+      if (nmax <= 0 || nmax > MAXSMALLINT/100)
         error->all(FLERR,"Illegal global command");
+      grid->maxsplitpercell = nmax;
       // reallocate paged data structs for variable-length cell info
       grid->allocate_surf_arrays();
       iarg += 2;
