@@ -14,6 +14,7 @@
 
 #include "stdlib.h"
 #include "string.h"
+#include "math.h"
 #include "read_grid.h"
 #include "grid.h"
 #include "domain.h"
@@ -248,6 +249,25 @@ void ReadGrid::read_cells()
 
   grid->ncell = ncell;
 
+  // check that the cells tile the simulation box exactly
+  // duplicate or overlapping cell IDs (e.g. a parent cell listed together
+  //   with its own children) would otherwise create overlapping cells,
+  //   and cells with out-of-range child indices lie outside the box
+  // sum of all cell volumes must equal the box volume
+
+  double vol = 0.0;
+  Grid::ChildCell *cells = grid->cells;
+  for (int icell = 0; icell < grid->nlocal; icell++)
+    vol += (cells[icell].hi[0]-cells[icell].lo[0]) *
+      (cells[icell].hi[1]-cells[icell].lo[1]) *
+      (cells[icell].hi[2]-cells[icell].lo[2]);
+  double volall;
+  MPI_Allreduce(&vol,&volall,1,MPI_DOUBLE,MPI_SUM,world);
+  double boxvol = domain->xprd * domain->yprd * domain->zprd;
+  if (fabs(volall-boxvol) > 1.0e-6*boxvol)
+    error->all(FLERR,"Grid file cells do not tile the simulation box "
+               "(duplicate, overlapping or invalid cell IDs)");
+
   if (me == 0) {
     if (screen) fprintf(screen,"  " BIGINT_FORMAT " grid cells\n",grid->ncell);
     if (logfile) fprintf(logfile,"  " BIGINT_FORMAT " grid cells\n",grid->ncell);
@@ -479,9 +499,11 @@ void ReadGrid::header()
     // search line for header keywords and set corresponding variables
 
     if (strstr(line,"cells")) {
-      sscanf(line,BIGINT_FORMAT,&ncell);
+      if (sscanf(line,BIGINT_FORMAT,&ncell) != 1 || ncell < 0)
+        error->all(FLERR,"Invalid cells count in grid file");
     } else if (strstr(line,"levels")) {
-      sscanf(line,"%d",&nlevels);
+      if (sscanf(line,"%d",&nlevels) != 1)
+        error->all(FLERR,"Invalid levels count in grid file");
       if (nlevels <= 0) error->all(FLERR,"Grid file levels must be > 0");
       if (nlevels > grid->plevel_limit)
         error->all(FLERR,"Grid file levels exceeds MAXLEVEL");
@@ -495,7 +517,8 @@ void ReadGrid::header()
       ilevel = atoi(ptr);
       if (ilevel < 1 || ilevel > nlevels)
         error->all(FLERR,"Grid file level-N is invalid");
-      sscanf(line,"%d %d %d",&nx,&ny,&nz);
+      if (sscanf(line,"%d %d %d",&nx,&ny,&nz) != 3)
+        error->all(FLERR,"Invalid level-N line in grid file");
       if (levels[ilevel-1].setflag == 1)
         error->all(FLERR,"Grid file level-N is already set");
       levels[ilevel-1].setflag = 1;

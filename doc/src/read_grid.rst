@@ -104,6 +104,12 @@ named flags which stores 3 values per grid cell.
 This command can only be used after the simulation box is defined by
 the :doc:`create\_box <create_box>` command.
 
+The child cells listed in the grid file must tile the simulation box
+exactly, i.e. each cell ID may appear only once and a parent cell may
+not be listed together with any of its children.  An error is
+generated if the summed volume of the cells does not equal the volume
+of the simulation box.
+
 To read gzipped grid files, you must compile SPARTA with the
 -DSPARTA\_GZIP option - see `Section 2.2 <Section_start.html#start_2>`_ of
 the manual for details.
