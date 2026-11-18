@@ -35,6 +35,8 @@
 #include "timer.h"
 #include "memory.h"
 #include "error.h"
+#include "utils.h"
+#include <string>
 
 using namespace SPARTA_NS;
 
@@ -167,8 +169,22 @@ void Stats::init()
       else ptr = format_bigint_def;
     }
 
+    // format is passed to snprintf() with one value of the field's type
+    // and must fit in the 32-char format[] string with its trailing space
+
+    char kind = 'f';
+    if (vtype[i] == INT) kind = 'i';
+    else if (vtype[i] == BIGINT) kind = 'b';
+    if (!utils::valid_printf_format(ptr,kind))
+      error->all(FLERR,"Stats_modify format does not match the keyword "
+                 "data type");
+    std::string fmtstr(ptr);
+    if (kind == 'b') fmtstr = utils::bigint_printf_format(ptr);
+    if (fmtstr.size() > 29)
+      error->all(FLERR,"Stats_modify format string is too long");
+
     n = strlen(format[i]);
-    snprintf(&format[i][n],32-n,"%s ",ptr);
+    snprintf(&format[i][n],32-n,"%s ",fmtstr.c_str());
   }
   n = strlen(format[nfield-1]);
   snprintf(&format[nfield-1][n],32-n,"\n");

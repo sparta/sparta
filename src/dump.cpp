@@ -25,6 +25,8 @@
 #include "output.h"
 #include "memory.h"
 #include "error.h"
+#include "utils.h"
+#include <string>
 
 using namespace SPARTA_NS;
 
@@ -220,6 +222,23 @@ void Dump::init()
     } else {
       vformat[i] = new char[strlen(ptr) + 2];
       strcpy(vformat[i],ptr);
+    }
+
+    // the format is passed to fprintf() with one value of the column's type
+
+    char kind = 'f';
+    if (vtype[i] == INT) kind = 'i';
+    else if (vtype[i] == BIGINT) kind = 'b';
+    else if (vtype[i] == UINT) kind = 'u';
+    else if (vtype[i] == BIGUINT) kind = 'B';
+    else if (vtype[i] == STRING) kind = 's';
+    if (!utils::valid_printf_format(vformat[i],kind))
+      error->all(FLERR,"Dump_modify format does not match the column data type");
+    if (kind == 'b' || kind == 'B') {
+      std::string fmtstr = utils::bigint_printf_format(vformat[i]);
+      delete [] vformat[i];
+      vformat[i] = new char[fmtstr.size() + 2];
+      strcpy(vformat[i],fmtstr.c_str());
     }
 
     vformat[i] = strcat(vformat[i]," ");
