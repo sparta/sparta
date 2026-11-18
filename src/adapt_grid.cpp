@@ -284,6 +284,7 @@ void AdaptGrid::process_args(int narg, char **arg)
         if (suffix[strlen(suffix)-1] != ']')
           error->all(FLERR,"Illegal adapt command");
         valindex = atoi(ptr+1);
+        if (valindex <= 0 && ptr[1] != '*') error->all(FLERR,"Illegal adapt command");
         *ptr = '\0';
       } else valindex = 0;
       n = strlen(suffix) + 1;

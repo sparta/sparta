@@ -112,6 +112,10 @@ FixAveSurf::FixAveSurf(SPARTA *sparta, int narg, char **arg) :
         error->all(FLERR,"Illegal fix ave/surf command");
       }
       argindex[i] = atoi(ptr+1);
+      if (argindex[i] <= 0 && ptr[1] != '*') {
+        delete [] suffix;
+        error->all(FLERR,"Illegal fix ave/surf command");
+      }
       *ptr = '\0';
     } else argindex[i] = 0;
 
@@ -134,7 +138,7 @@ FixAveSurf::FixAveSurf(SPARTA *sparta, int narg, char **arg) :
 
   if (nevery <= 0 || nrepeat <= 0 || per_surf_freq <= 0)
     error->all(FLERR,"Illegal fix ave/surf command");
-  if (per_surf_freq % nevery || (nrepeat-1)*nevery >= per_surf_freq)
+  if (per_surf_freq % nevery || (bigint) (nrepeat-1)*nevery >= per_surf_freq)
     error->all(FLERR,"Illegal fix ave/surf command");
 
   check_values();

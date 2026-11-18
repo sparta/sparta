@@ -70,6 +70,7 @@ FixDtReset::FixDtReset(SPARTA *sparta, int narg, char **arg) :
     if (id_step[strlen(id_step)-1] != ']')
       error->all(FLERR,"Invalid step in fix dt/reset command");
     step_index = atoi(ptr+1);
+    if (step_index <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid step in fix dt/reset command");
     *ptr = '\0';
   } else step_index = 0;
 

@@ -157,6 +157,10 @@ FixAveHisto::FixAveHisto(SPARTA *spa, int narg, char **arg) :
           error->all(FLERR,"Illegal fix ave/histo command");
         }
         argindex[i] = atoi(ptr+1);
+        if (argindex[i] <= 0 && ptr[1] != '*') {
+          delete [] suffix;
+          error->all(FLERR,"Illegal fix ave/histo command");
+        }
         *ptr = '\0';
       } else argindex[i] = 0;
 
@@ -180,7 +184,7 @@ FixAveHisto::FixAveHisto(SPARTA *spa, int narg, char **arg) :
 
   if (nevery <= 0 || nrepeat <= 0 || nfreq <= 0)
     error->all(FLERR,"Illegal fix ave/histo command");
-  if (nfreq % nevery || nrepeat*nevery > nfreq)
+  if (nfreq % nevery || (bigint) nrepeat*nevery > nfreq)
     error->all(FLERR,"Illegal fix ave/histo command");
   if (lo >= hi) error->all(FLERR,"Illegal fix ave/histo command");
   if (nbins <= 0) error->all(FLERR,"Illegal fix ave/histo command");

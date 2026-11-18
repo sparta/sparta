@@ -138,6 +138,7 @@ ComputeReduce::ComputeReduce(SPARTA *spa, int narg, char **arg) :
           error->all(FLERR,"Illegal compute reduce command");
         }
         argindex[nvalues] = atoi(ptr+1);
+        if (argindex[nvalues] <= 0 && ptr[1] != '*') error->all(FLERR,"Illegal compute reduce command");
         *ptr = '\0';
       } else argindex[nvalues] = 0;
 

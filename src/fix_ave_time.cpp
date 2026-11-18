@@ -105,6 +105,10 @@ FixAveTime::FixAveTime(SPARTA *sparta, int narg, char **arg) :
         error->all(FLERR,"Illegal fix ave/time command");
       }
       argindex[i] = atoi(ptr+1);
+      if (argindex[i] <= 0 && ptr[1] != '*') {
+        delete [] suffix;
+        error->all(FLERR,"Illegal fix ave/time command");
+      }
       *ptr = '\0';
     } else argindex[i] = 0;
 
@@ -128,7 +132,7 @@ FixAveTime::FixAveTime(SPARTA *sparta, int narg, char **arg) :
 
   if (nevery <= 0 || nrepeat <= 0 || nfreq <= 0)
     error->all(FLERR,"Illegal fix ave/time command");
-  if (nfreq % nevery || (nrepeat-1)*nevery >= nfreq)
+  if (nfreq % nevery || (bigint) (nrepeat-1)*nevery >= nfreq)
     error->all(FLERR,"Illegal fix ave/time command");
 
   check_values(0);

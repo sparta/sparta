@@ -105,6 +105,7 @@ FixAblate::FixAblate(SPARTA *sparta, int narg, char **arg) :
         error->all(FLERR,"Illegal fix ablate command");
       }
       argindex = atoi(ptr+1);
+      if (argindex <= 0 && ptr[1] != '*') error->all(FLERR,"Illegal fix ablate command");
       *ptr = '\0';
     } else argindex = 0;
 

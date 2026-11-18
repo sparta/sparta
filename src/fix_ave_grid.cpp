@@ -110,6 +110,10 @@ FixAveGrid::FixAveGrid(SPARTA *sparta, int narg, char **arg) :
         error->all(FLERR,"Illegal fix ave/grid command");
       }
       argindex[i] = atoi(ptr+1);
+      if (argindex[i] <= 0 && ptr[1] != '*') {
+        delete [] suffix;
+        error->all(FLERR,"Illegal fix ave/grid command");
+      }
       *ptr = '\0';
     } else argindex[i] = 0;
 
@@ -141,7 +145,7 @@ FixAveGrid::FixAveGrid(SPARTA *sparta, int narg, char **arg) :
 
   if (nevery <= 0 || nrepeat <= 0 || per_grid_freq <= 0)
     error->all(FLERR,"Illegal fix ave/grid command");
-  if (per_grid_freq % nevery || (nrepeat-1)*nevery >= per_grid_freq)
+  if (per_grid_freq % nevery || (bigint) (nrepeat-1)*nevery >= per_grid_freq)
     error->all(FLERR,"Illegal fix ave/grid command");
 
   check_values(0);

@@ -1752,6 +1752,7 @@ int Custom::attribute_bracket(char *aname)
     if (aname[strlen(aname)-1] != ']')
       error->all(FLERR,"Custom command attribute name is invalid");
     ccol = atoi(ptr+1);
+    if (ccol <= 0 && ptr[1] != '*') error->all(FLERR,"Custom command attribute name is invalid");
     *ptr = '\0';
   } else ccol = 0;
 
