@@ -137,6 +137,25 @@ Dump::Dump(SPARTA *sparta, int, char **arg) : Pointers(sparta)
 
 Dump::~Dump()
 {
+  // cannot call error->one() in a destructor, so only warn if the
+  //   final close reports a deferred write error
+
+  if (multifile == 0 && fp != NULL) {
+    if (filewriter) {
+      int ioerr = ferror(fp);
+      if (compressed) {
+        if (pclose(fp) != 0) ioerr = 1;
+      } else {
+        if (fclose(fp) != 0) ioerr = 1;
+      }
+      if (ioerr) {
+        char str[256];
+        snprintf(str,sizeof(str),"Error writing dump file %s",filename);
+        error->warning(FLERR,str);
+      }
+    }
+  }
+
   delete [] id;
   delete [] style;
   delete [] filename;
@@ -157,13 +176,6 @@ Dump::~Dump()
 
   if (multiproc) MPI_Comm_free(&clustercomm);
 
-  if (multifile == 0 && fp != NULL) {
-    if (compressed) {
-      if (filewriter) pclose(fp);
-    } else {
-      if (filewriter) fclose(fp);
-    }
-  }
 }
 
 /* ---------------------------------------------------------------------- */
