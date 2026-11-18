@@ -1322,6 +1322,8 @@ void Particle::read_rotation_file()
       error->one(FLERR,"Invalid species ID in rotation file");
     strcpy(rsp->id,words[0]);
 
+    if (nwords < 2)
+      error->one(FLERR,"Incorrect line format in rotation file");
     rsp->ntemp = atoi(words[1]);
     if (rsp->ntemp != 1 && rsp->ntemp != 3)
       error->one(FLERR,"Invalid N count in rotation file");
@@ -1386,6 +1388,8 @@ void Particle::read_vibration_file()
     //   stands for g oscillators of equal frequency, so the number of listed
     //   modes may be fewer than N when degeneracies exceed 1
 
+    if (nwords < 2)
+      error->one(FLERR,"Incorrect line format in vibration file");
     vsp->ntotal = atoi(words[1]);
     if (vsp->ntotal < 1 || vsp->ntotal > MAXVIBMODE)
       error->one(FLERR,"Invalid N count in vibration file");
@@ -1399,7 +1403,7 @@ void Particle::read_vibration_file()
       vsp->vibtemp[imode] = atof(words[j++]);
       vsp->vibrel[imode] = atof(words[j++]);
       vsp->vibdegen[imode] = atoi(words[j++]);
-      if (vsp->vibdegen[imode] < 1)
+      if (vsp->vibdegen[imode] < 1 || vsp->vibdegen[imode] > vsp->ntotal)
         error->one(FLERR,"Invalid degeneracy in vibration file");
       sumdegen += vsp->vibdegen[imode];
       imode++;

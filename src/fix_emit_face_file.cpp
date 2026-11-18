@@ -813,7 +813,8 @@ void FixEmitFaceFile::read_file(char *file, char *section)
 
   // read and store the matching section
 
-  tmp = fgets(line,MAXLINE,fp);                       // read NIJ or NI
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");                       // read NIJ or NI
   word = strtok(line," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   if (strcmp(word,"NIJ") == 0) {
@@ -837,9 +838,15 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   if (mesh.ni < 2 || (dimension == 3 && mesh.nj < 2))
     error->one(FLERR,"Inflow file grid is too small");
 
+  // mesh coords must fit on a single line of the file
+
+  if (mesh.ni > MAXLINE || mesh.nj > MAXLINE)
+    error->one(FLERR,"Inflow file grid is too large");
+
   // read NV line
 
-  tmp = fgets(line,MAXLINE,fp);
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
   word = strtok(line," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   if (strcmp(word,"NV") != 0)
@@ -847,13 +854,14 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   word = strtok(NULL," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   mesh.nvalues = atoi(word);
-  if (mesh.nvalues <= 0)
+  if (mesh.nvalues <= 0 || mesh.nvalues > MAXLINE)
     error->one(FLERR,"Misformatted section in inflow file");
 
   // read VALUES line and convert names to which vector
 
   mesh.which = new int[mesh.nvalues];
-  tmp = fgets(line,MAXLINE,fp);
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
   word = strtok(line," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   for (i = 0; i < mesh.nvalues; i++) {
@@ -879,7 +887,8 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   mesh.imesh = new double[mesh.ni];
   mesh.jmesh = new double[mesh.nj];
 
-  tmp = fgets(line,MAXLINE,fp);
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
   word = strtok(line," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   if (strcmp(word,"IMESH") != 0)
@@ -895,7 +904,8 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   mesh.hi[0] = mesh.imesh[mesh.ni-1];
 
   if (dimension == 3) {
-    tmp = fgets(line,MAXLINE,fp);
+    if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
     word = strtok(line," \t\n\r");
     if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
     if (strcmp(word,"JMESH") != 0)
@@ -914,13 +924,19 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   // N = Ni by Nj values lines, store values in mesh
   // II,JJ stored with II varying fastest in 2d
 
-  tmp = fgets(line,MAXLINE,fp);    // blank line
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");    // blank line
 
   n = mesh.ni * mesh.nj;
   memory->create(mesh.values,n,mesh.nvalues,"inflow/file:values");
 
+  // each mesh point must be set exactly once
+
+  char *setflag = new char[n]();
+
   for (i = 0; i < n; i++) {
-    tmp = fgets(line,MAXLINE,fp);
+    if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
     word = strtok(line," \t\n\r");
     if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
     ii = atoi(word);
@@ -932,6 +948,9 @@ void FixEmitFaceFile::read_file(char *file, char *section)
     if (ii < 1 || ii > mesh.ni || jj < 1 || jj > mesh.nj)
       error->one(FLERR,"Misformatted section in inflow file");
     offset = (jj-1)*mesh.ni + (ii-1);
+    if (setflag[offset])
+      error->one(FLERR,"Duplicate mesh point in inflow file");
+    setflag[offset] = 1;
     for (m = 0; m < mesh.nvalues; m++) {
       word = strtok(NULL," \t\n\r");
       if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
@@ -939,6 +958,7 @@ void FixEmitFaceFile::read_file(char *file, char *section)
     }
   }
 
+  delete [] setflag;
   fclose(fp);
 }
 
