@@ -1228,7 +1228,8 @@ bigint Custom::read_file(int mode, int colcount,
 
     // line: Nfile Nvalues
 
-    sscanf(line,BIGINT_FORMAT " %d",&nfile,&nvalues);
+    if (sscanf(line,BIGINT_FORMAT " %d",&nfile,&nvalues) != 2 || nfile < 0)
+      error->one(FLERR,"Incorrect line format in custom attribute file");
   }
 
   MPI_Bcast(&nfile,1,MPI_SPARTA_BIGINT,0,world);

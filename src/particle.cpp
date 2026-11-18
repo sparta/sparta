@@ -1476,6 +1476,18 @@ void Particle::read_restart_species(FILE *fp)
   }
   MPI_Bcast(species,nspecies*sizeof(Species),MPI_CHAR,0,world);
 
+  // validate per-species fields that size later arrays and loops
+
+  for (int isp = 0; isp < nspecies; isp++) {
+    Species *sp = &species[isp];
+    sp->id[sizeof(sp->id)-1] = '\0';
+    if (sp->nvibmode < 0 || sp->nvibmode > MAXVIBMODE ||
+        sp->nrottemp < 0 || sp->nrottemp > 3 ||
+        sp->vibdof < 0 || sp->vibdof > 2*MAXVIBMODE ||
+        (sp->rotdof != 0 && sp->rotdof != 2 && sp->rotdof != 3))
+      error->all(FLERR,"Invalid species info in restart file");
+  }
+
   maxvibmode = 0;
   for (int isp = 0; isp < nspecies; isp++)
     maxvibmode = MAX(maxvibmode,species[isp].nvibmode);
