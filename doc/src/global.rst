@@ -456,6 +456,10 @@ The *optmove yes* option cannot be used when surfaces are defined, the
 grid is not uniform, or when fix adapt is enabled, otherwise an error
 will result.
 
+The *optmove* setting is stored in restart files, so a restarted
+simulation uses the same move algorithm unless this keyword is used
+again to change it.
+
 The optimized move supports :doc:`axisymmetric <dimension>` models.  One
 remap of the end-of-step position into the axisymmetric plane replaces
 the remap the normal move performs at every cell crossing, which gives

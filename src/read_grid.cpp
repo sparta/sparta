@@ -222,8 +222,12 @@ void ReadGrid::read_cells()
         eof = fgets(&buffer[m],MAXLINE,fp);
         if (eof == NULL) error->one(FLERR,"Unexpected end of grid file");
         int len = strlen(&buffer[m]);
-        if (len == MAXLINE-1 && buffer[m+len-1] != '\n' && !feof(fp))
-          error->one(FLERR,"Grid file line too long");
+        if (len == 0)
+          error->one(FLERR,"Invalid NUL character in grid file");
+        if (buffer[m+len-1] != '\n' && !feof(fp)) {
+          if (len == MAXLINE-1) error->one(FLERR,"Grid file line too long");
+          else error->one(FLERR,"Invalid NUL character in grid file");
+        }
         m += len;
       }
       if (buffer[m-1] != '\n') strcpy(&buffer[m++],"\n");

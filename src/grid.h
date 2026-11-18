@@ -287,7 +287,7 @@ class Grid : protected Pointers {
   bigint size_restart();
   bigint size_restart(int);
   bigint pack_restart(char *);
-  bigint unpack_restart(char *);
+  bigint unpack_restart(char *, bigint);
 
   virtual bigint memory_usage();
 

@@ -1666,19 +1666,25 @@ void Particle::pack_restart(char *buf, int step, int pass)
    include per-particle custom attributes if defined
 ------------------------------------------------------------------------- */
 
-int Particle::unpack_restart(char *buf)
+int Particle::unpack_restart(char *buf, bigint nchunk)
 {
   int nbytes_particle = sizeof(OnePartRestart);
   int nbytes_custom = sizeof_custom();
   int nbytes = nbytes_particle + nbytes_custom;
 
+  // nchunk = size of chunk in buf, validate particle count against it
+
+  if (nchunk < (bigint) sizeof(int))
+    error->one(FLERR,"Invalid particle chunk in restart file");
+
   char *ptr = buf;
   int *ibuf = (int *) buf;
   nlocal_restart = *ibuf;
-  if (nlocal_restart < 0)
-    error->one(FLERR,"Invalid particle count in restart file");
   ptr += sizeof(int);
   ptr = ROUNDUP(ptr);
+  if (nlocal_restart < 0 ||
+      (ptr-buf) + (bigint) nlocal_restart*nbytes > nchunk)
+    error->one(FLERR,"Invalid particle count in restart file");
 
   particle_restart = (char *)
     memory->smalloc((bigint) nlocal_restart*nbytes,
@@ -1700,14 +1706,19 @@ int Particle::unpack_restart(char *buf)
    NOTE: does not ROUNDUP(ptr) at the end, this is done by caller
 ------------------------------------------------------------------------- */
 
-void Particle::unpack_restart(char *buf, int &nlocal_restart, int step, int pass)
+void Particle::unpack_restart(char *buf, bigint nchunk, int &nlocal_restart,
+                              int step, int pass)
 {
   int nbytes_particle = sizeof(OnePartRestart);
   int nbytes_custom = sizeof_custom();
   int nbytes = nbytes_particle + nbytes_custom;
 
+  // nchunk = size of chunk in buf, validate particle count against it
+
   char *ptr = buf;
   if (pass == 0) {
+    if (nchunk < (bigint) sizeof(int))
+      error->one(FLERR,"Invalid particle chunk in restart file");
     int *ibuf = (int *) buf;
     nlocal_restart = *ibuf;
     if (nlocal_restart < 0)
@@ -1715,10 +1726,12 @@ void Particle::unpack_restart(char *buf, int &nlocal_restart, int step, int pass
     ptr += sizeof(int);
     ptr = ROUNDUP(ptr);
   }
-  int start = step*pass;
-  int end = start+step;
+  bigint start = (bigint) step*pass;
+  bigint end = start+step;
   end = MIN(nlocal_restart,end);
   step = end - start;
+  if (step < 0 || (ptr-buf) + (bigint) step*nbytes > nchunk)
+    error->one(FLERR,"Invalid particle count in restart file");
 
   particle_restart = (char *)
     memory->smalloc((bigint) step*nbytes,"particle:particle_restart");

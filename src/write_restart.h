@@ -45,6 +45,7 @@ class WriteRestart : protected Pointers {
   int fileproc;              // ID of proc in my cluster who writes to file
   int icluster;              // which cluster I am in
 
+  void close_file();
   void header();
   void box_params();
   void particle_params();

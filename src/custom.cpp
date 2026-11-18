@@ -1256,7 +1256,10 @@ bigint Custom::read_file(int mode, int colcount,
       for (i = 0; i < nchunk; i++) {
         eof = fgets(&buffer[m],MAXLINE,fp);
         if (eof == NULL) error->one(FLERR,"Unexpected end of custom attribute file");
-        m += strlen(&buffer[m]);
+        int len = strlen(&buffer[m]);
+        if (len == 0 || (buffer[m+len-1] != '\n' && !feof(fp)))
+          error->one(FLERR,"Invalid line in custom attribute file");
+        m += len;
       }
       if (buffer[m-1] != '\n') strcpy(&buffer[m++],"\n");
       m++;
