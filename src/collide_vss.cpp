@@ -282,6 +282,11 @@ int CollideVSS::perform_collision(Particle::OnePart *&ip,
   double x[3],v[3];
   Particle::OnePart *p3;
 
+  // no 3rd particle unless a reaction creates one
+  // caller passes kp to gas_tally() even if no reaction occurs
+
+  kp = NULL;
+
   // if gas-phase chemistry defined, attempt and perform reaction
   // if a 3rd particle is created, its kspecies >= 0 is returned
   // if 2nd particle is removed, its jspecies is set to -1
