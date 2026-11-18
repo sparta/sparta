@@ -855,6 +855,8 @@ template < int NEARCP, int GASTALLY > void CollideVSSKokkos::collisions_one(COLL
     }
 
     maxcellcount = particle_kk->get_maxcellcount();
+    if (maxcellcount*extra_factor > MAXSMALLINT)
+      error->one(FLERR,"Per-processor particle count is too big");
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (d_plist.extent(1) < maxcellcount_extra) {
       d_plist = {};
@@ -1292,6 +1294,8 @@ template < int DIM, int GASTALLY > void CollideVSSKokkos::collisions_one_subcell
     }
 
     maxcellcount = particle_kk->get_maxcellcount();
+    if (maxcellcount*extra_factor > MAXSMALLINT)
+      error->one(FLERR,"Per-processor particle count is too big");
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (d_plist.extent(1) < maxcellcount_extra) {
       d_plist = {};
@@ -2036,6 +2040,8 @@ void CollideVSSKokkos::collisions_group(COLLIDE_REDUCE &reduce)
     }
 
     maxcellcount = particle_kk->get_maxcellcount();
+    if (maxcellcount*extra_factor > MAXSMALLINT)
+      error->one(FLERR,"Per-processor particle count is too big");
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (d_plist.extent(1) < maxcellcount_extra) {
       d_plist = {};
@@ -2536,6 +2542,8 @@ void CollideVSSKokkos::collisions_group_ambipolar(COLLIDE_REDUCE &reduce)
 
   maxcellcount = particle_kk->get_maxcellcount();
 
+  if (maxcellcount*extra_factor > MAXSMALLINT)
+    error->one(FLERR,"Per-processor particle count is too big");
   int maxelectron_extra = maxcellcount*extra_factor;
   if (int(d_elist.extent(0)) < nglocal || int(d_elist.extent(1)) < maxelectron_extra) {
     d_elist = t_particle_2d(); // reduce memory use by deallocating first
@@ -2555,6 +2563,8 @@ void CollideVSSKokkos::collisions_group_ambipolar(COLLIDE_REDUCE &reduce)
       d_dellist = k_dellist.view_device();
     }
 
+    if (maxcellcount*extra_factor > MAXSMALLINT)
+      error->one(FLERR,"Per-processor particle count is too big");
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (d_plist.extent(1) < maxcellcount_extra) {
       d_plist = {};
@@ -3221,6 +3231,8 @@ void CollideVSSKokkos::collisions_one_ambipolar(COLLIDE_REDUCE &reduce)
 
   maxcellcount = particle_kk->get_maxcellcount();
 
+  if (maxcellcount*extra_factor > MAXSMALLINT)
+    error->one(FLERR,"Per-processor particle count is too big");
   int maxelectron_extra = maxcellcount*extra_factor;
   if (d_elist.extent(0) < nglocal || d_elist.extent(1) < maxelectron_extra) {
     d_elist = t_particle_2d(); // reduce memory use by deallocating first
@@ -3240,6 +3252,8 @@ void CollideVSSKokkos::collisions_one_ambipolar(COLLIDE_REDUCE &reduce)
       d_dellist = k_dellist.view_device();
     }
 
+    if (maxcellcount*extra_factor > MAXSMALLINT)
+      error->one(FLERR,"Per-processor particle count is too big");
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (d_plist.extent(1) < maxcellcount_extra) {
       d_plist = {};
