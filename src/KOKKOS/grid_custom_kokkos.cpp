@@ -381,6 +381,13 @@ void GridKokkos::copy_custom(int icell, int jcell)
   modify(Host,CUSTOM_MASK);
 }
 
+void GridKokkos::zero_custom(int icell)
+{
+  sync(Host,CUSTOM_MASK);
+  Grid::zero_custom(icell);
+  modify(Host,CUSTOM_MASK);
+}
+
 /* ----------------------------------------------------------------------
    pack a custom attributes for a single grid cell ICELL into buf
    memflag = 0/1 = no/yes to actually pack into buf, 0 = just length

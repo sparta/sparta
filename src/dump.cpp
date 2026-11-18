@@ -349,9 +349,16 @@ void Dump::write()
   // if file per timestep, close file if I am filewriter
   // guard on fp: derived dumps that manage their own files leave fp == NULL
 
-  if (multifile && filewriter && fp) {
-    if (compressed) pclose(fp);
-    else fclose(fp);
+  // check for deferred write errors (e.g. disk full), and for a failed
+  //   gzip child, which pclose() reports via its exit status
+
+  if (filewriter && fp) {
+    int ioerr = ferror(fp);
+    if (multifile) {
+      int status = compressed ? pclose(fp) : fclose(fp);
+      if (status != 0) ioerr = 1;
+    }
+    if (ioerr) error->one(FLERR,"Error writing dump file");
   }
 }
 

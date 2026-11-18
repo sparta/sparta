@@ -131,69 +131,7 @@ FixAveTime::FixAveTime(SPARTA *sparta, int narg, char **arg) :
   if (nfreq % nevery || (nrepeat-1)*nevery >= nfreq)
     error->all(FLERR,"Illegal fix ave/time command");
 
-  for (int i = 0; i < nvalues; i++) {
-    if (which[i] == COMPUTE && mode == SCALAR) {
-      int icompute = modify->find_compute(ids[i]);
-      if (icompute < 0)
-        error->all(FLERR,"Compute ID for fix ave/time does not exist");
-      if (argindex[i] == 0 && modify->compute[icompute]->scalar_flag == 0)
-        error->all(FLERR,"Fix ave/time compute does not calculate a scalar");
-      if (argindex[i] && modify->compute[icompute]->vector_flag == 0)
-        error->all(FLERR,"Fix ave/time compute does not calculate a vector");
-      if (argindex[i] && argindex[i] > modify->compute[icompute]->size_vector)
-        error->all(FLERR,
-                   "Fix ave/time compute vector is accessed out-of-range");
-
-    } else if (which[i] == COMPUTE && mode == VECTOR) {
-      int icompute = modify->find_compute(ids[i]);
-      if (icompute < 0)
-        error->all(FLERR,"Compute ID for fix ave/time does not exist");
-      if (argindex[i] == 0 && modify->compute[icompute]->vector_flag == 0)
-        error->all(FLERR,"Fix ave/time compute does not calculate a vector");
-      if (argindex[i] && modify->compute[icompute]->array_flag == 0)
-        error->all(FLERR,"Fix ave/time compute does not calculate an array");
-      if (argindex[i] &&
-          argindex[i] > modify->compute[icompute]->size_array_cols)
-        error->all(FLERR,"Fix ave/time compute array is accessed out-of-range");
-
-    } else if (which[i] == FIX && mode == SCALAR) {
-      int ifix = modify->find_fix(ids[i]);
-      if (ifix < 0)
-        error->all(FLERR,"Fix ID for fix ave/time does not exist");
-      if (argindex[i] == 0 && modify->fix[ifix]->scalar_flag == 0)
-        error->all(FLERR,"Fix ave/time fix does not calculate a scalar");
-      if (argindex[i] && modify->fix[ifix]->vector_flag == 0)
-        error->all(FLERR,"Fix ave/time fix does not calculate a vector");
-      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_vector)
-        error->all(FLERR,"Fix ave/time fix vector is accessed out-of-range");
-      if (nevery % modify->fix[ifix]->global_freq)
-        error->all(FLERR,
-                   "Fix for fix ave/time not computed at compatible time");
-
-    } else if (which[i] == FIX && mode == VECTOR) {
-      int ifix = modify->find_fix(ids[i]);
-      if (ifix < 0)
-        error->all(FLERR,"Fix ID for fix ave/time does not exist");
-      if (argindex[i] == 0 && modify->fix[ifix]->vector_flag == 0)
-        error->all(FLERR,"Fix ave/time fix does not calculate a vector");
-      if (argindex[i] && modify->fix[ifix]->array_flag == 0)
-        error->all(FLERR,"Fix ave/time fix does not calculate an array");
-      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_array_cols)
-        error->all(FLERR,"Fix ave/time fix array is accessed out-of-range");
-      if (nevery % modify->fix[ifix]->global_freq)
-        error->all(FLERR,
-                   "Fix for fix ave/time not computed at compatible time");
-
-    } else if (which[i] == VARIABLE) {
-      int ivariable = input->variable->find(ids[i]);
-      if (ivariable < 0)
-        error->all(FLERR,"Variable name for fix ave/time does not exist");
-      if (input->variable->equal_style(ivariable) == 0)
-        error->all(FLERR,"Fix ave/time variable is not equal-style variable");
-      if (mode == VECTOR)
-        error->all(FLERR,"Fix ave/time cannot use variable with vector mode");
-    }
-  }
+  check_values(0);
 
   // if VECTOR mode, check that all columns are same length
   // nrows = # of rows in output array
@@ -354,6 +292,101 @@ int FixAveTime::setmask()
   return mask;
 }
 
+/* ----------------------------------------------------------------------
+   check that the computes, fixes, variables used as inputs are valid
+   called by constructor and again by init(), since a compute or fix
+     can be deleted and re-defined with a different style or size
+     between runs, while nrows and the per-column storage are fixed
+   initflag = 0/1 if called from constructor/init
+------------------------------------------------------------------------- */
+
+void FixAveTime::check_values(int initflag)
+{
+  for (int i = 0; i < nvalues; i++) {
+    if (which[i] == COMPUTE && mode == SCALAR) {
+      int icompute = modify->find_compute(ids[i]);
+      if (icompute < 0)
+        error->all(FLERR,"Compute ID for fix ave/time does not exist");
+      if (argindex[i] == 0 && modify->compute[icompute]->scalar_flag == 0)
+        error->all(FLERR,"Fix ave/time compute does not calculate a scalar");
+      if (argindex[i] && modify->compute[icompute]->vector_flag == 0)
+        error->all(FLERR,"Fix ave/time compute does not calculate a vector");
+      if (argindex[i] && argindex[i] > modify->compute[icompute]->size_vector)
+        error->all(FLERR,
+                   "Fix ave/time compute vector is accessed out-of-range");
+
+    } else if (which[i] == COMPUTE && mode == VECTOR) {
+      int icompute = modify->find_compute(ids[i]);
+      if (icompute < 0)
+        error->all(FLERR,"Compute ID for fix ave/time does not exist");
+      if (argindex[i] == 0 && modify->compute[icompute]->vector_flag == 0)
+        error->all(FLERR,"Fix ave/time compute does not calculate a vector");
+      if (argindex[i] && modify->compute[icompute]->array_flag == 0)
+        error->all(FLERR,"Fix ave/time compute does not calculate an array");
+      if (argindex[i] &&
+          argindex[i] > modify->compute[icompute]->size_array_cols)
+        error->all(FLERR,"Fix ave/time compute array is accessed out-of-range");
+
+    } else if (which[i] == FIX && mode == SCALAR) {
+      int ifix = modify->find_fix(ids[i]);
+      if (ifix < 0)
+        error->all(FLERR,"Fix ID for fix ave/time does not exist");
+      if (argindex[i] == 0 && modify->fix[ifix]->scalar_flag == 0)
+        error->all(FLERR,"Fix ave/time fix does not calculate a scalar");
+      if (argindex[i] && modify->fix[ifix]->vector_flag == 0)
+        error->all(FLERR,"Fix ave/time fix does not calculate a vector");
+      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_vector)
+        error->all(FLERR,"Fix ave/time fix vector is accessed out-of-range");
+      if (nevery % modify->fix[ifix]->global_freq)
+        error->all(FLERR,
+                   "Fix for fix ave/time not computed at compatible time");
+
+    } else if (which[i] == FIX && mode == VECTOR) {
+      int ifix = modify->find_fix(ids[i]);
+      if (ifix < 0)
+        error->all(FLERR,"Fix ID for fix ave/time does not exist");
+      if (argindex[i] == 0 && modify->fix[ifix]->vector_flag == 0)
+        error->all(FLERR,"Fix ave/time fix does not calculate a vector");
+      if (argindex[i] && modify->fix[ifix]->array_flag == 0)
+        error->all(FLERR,"Fix ave/time fix does not calculate an array");
+      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_array_cols)
+        error->all(FLERR,"Fix ave/time fix array is accessed out-of-range");
+      if (nevery % modify->fix[ifix]->global_freq)
+        error->all(FLERR,
+                   "Fix for fix ave/time not computed at compatible time");
+
+    } else if (which[i] == VARIABLE) {
+      int ivariable = input->variable->find(ids[i]);
+      if (ivariable < 0)
+        error->all(FLERR,"Variable name for fix ave/time does not exist");
+      if (input->variable->equal_style(ivariable) == 0)
+        error->all(FLERR,"Fix ave/time variable is not equal-style variable");
+      if (mode == VECTOR)
+        error->all(FLERR,"Fix ave/time cannot use variable with vector mode");
+    }
+  }
+
+  // if VECTOR mode in init(), column lengths must still match nrows
+
+  if (mode == VECTOR && initflag) {
+    int length;
+
+    for (int i = 0; i < nvalues; i++) {
+      if (which[i] == COMPUTE) {
+        int icompute = modify->find_compute(ids[i]);
+        if (argindex[i] == 0) length = modify->compute[icompute]->size_vector;
+        else length = modify->compute[icompute]->size_array_rows;
+      } else if (which[i] == FIX) {
+        int ifix = modify->find_fix(ids[i]);
+        if (argindex[i] == 0) length = modify->fix[ifix]->size_vector;
+        else length = modify->fix[ifix]->size_array_rows;
+      } else continue;
+      if (length != nrows)
+        error->all(FLERR,"Fix ave/time columns are inconsistent lengths");
+    }
+  }
+}
+
 /* ---------------------------------------------------------------------- */
 
 void FixAveTime::init()
@@ -380,6 +413,10 @@ void FixAveTime::init()
       value2index[i] = ivariable;
     }
   }
+
+  // re-check shape of the inputs, which may have changed since constructor
+
+  check_values(1);
 }
 
 /* ----------------------------------------------------------------------

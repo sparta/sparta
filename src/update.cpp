@@ -236,11 +236,21 @@ void Update::init()
     if (ifieldfix < 0) error->all(FLERR,"External field fix ID not found");
     if (!modify->fix[ifieldfix]->per_particle_field)
       error->all(FLERR,"External field fix does not compute necessary field");
+    if (domain->dimension == 2 && modify->fix[ifieldfix]->field_active[2])
+      error->all(FLERR,"External field in z not allowed for 2d");
+    if (domain->axisymmetric && modify->fix[ifieldfix]->field_active[1])
+      error->all(FLERR,
+                 "External field in y not allowed for axisymmetric model");
   } else if (fstyle == GFIELD) {
     ifieldfix = modify->find_fix(fieldID);
     if (ifieldfix < 0) error->all(FLERR,"External field fix ID not found");
     if (!modify->fix[ifieldfix]->per_grid_field)
       error->all(FLERR,"External field fix does not compute necessary field");
+    if (domain->dimension == 2 && modify->fix[ifieldfix]->field_active[2])
+      error->all(FLERR,"External field in z not allowed for 2d");
+    if (domain->axisymmetric && modify->fix[ifieldfix]->field_active[1])
+      error->all(FLERR,
+                 "External field in y not allowed for axisymmetric model");
   }
 
   // moveperturb method is set if external field perturbs particle motion

@@ -101,6 +101,9 @@ grid groups.  Note that the grid group assignment is transferred to
 new refined or coarsened cells, so that new cells remain eligible for
 adaptation if the adapt\_grid command is invoked again or successive
 adaptations are performed via the :doc:`fix adapt <fix_adapt>` command.
+A refined cell inherits all the grid groups of its parent cell.  A
+coarsened cell becomes a member of every grid group which all of its
+child cells were members of.
 
 The *action1* and *action2* parameters determine whether refinement or
 coarsening is performed and in what order.  *Action2* is optional.  If

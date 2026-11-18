@@ -318,6 +318,7 @@ void Grid::add_child_cell(cellint id, int level, double *lo, double *hi)
   ci->type = OUTSIDE;
   for (int i = 0; i < ncorner; i++) ci->corner[i] = UNKNOWN;
   ci->weight = 1.0;
+  if (ncustom) zero_custom(nlocal);
 
   if (domain->dimension == 3)
     ci->volume = (hi[0]-lo[0]) * (hi[1]-lo[1]) * (hi[2]-lo[2]);

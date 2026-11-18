@@ -985,13 +985,26 @@ int Stats::evaluate_keyword(char *word, double *answer)
     if (update->runflag == 0)
       error->all(FLERR,
                  "Variable stats keyword cannot be used between runs");
+
+    // evaluating from a variable must not advance the differencing
+    //   state used by the stats output line
+
+    double save_time = last_time;
+    double save_cpu = last_tpcpu;
     compute_tpcpu();
+    last_time = save_time;
+    last_tpcpu = save_cpu;
 
   } else if (strcmp(word,"spcpu") == 0) {
     if (update->runflag == 0)
       error->all(FLERR,
                  "Variable stats keyword cannot be used between runs");
+
+    bigint save_step = last_step;
+    double save_cpu = last_spcpu;
     compute_spcpu();
+    last_step = save_step;
+    last_spcpu = save_cpu;
 
   } else if (strcmp(word,"wall") == 0) {
     compute_wall();

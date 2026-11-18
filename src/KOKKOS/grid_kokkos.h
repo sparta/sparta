@@ -47,6 +47,7 @@ class GridKokkos : public Grid {
   void reallocate_custom(int, int) override;
   void remove_custom(int) override;
   void copy_custom(int,int) override;
+  void zero_custom(int) override;
   int pack_custom(int, char *, int) override;
   int unpack_custom(char *, int) override;
 
