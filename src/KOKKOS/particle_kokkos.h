@@ -227,6 +227,12 @@ int ParticleKokkos::add_particle_kokkos(t_particle_1d particles, int index, int 
   enum{PKEEP,PINSERT,PDONE,PDISCARD,PENTRY,PEXIT,PSURF};  // same as .cpp file
   tmp.flag = PKEEP;
 
+  // base Particle::add_particle() relies on Particle::grow() zeroing
+  //   new slots, so init the remaining members to the same values
+
+  tmp.dtremain = 0.0;
+  tmp.weight = 0.0;
+
   int realloc = 0;
 
   if (index < particles.extent(0)) {
