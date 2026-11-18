@@ -3337,7 +3337,13 @@ int Variable::int_between_brackets(char *&ptr, int varallow, const char *caller)
     char *var = retrieve(id);
     if (var == NULL)
       error->all(FLERR,"Invalid variable evaluation in variable formula");
-    index = static_cast<int> (atof(var));
+    double dindex = atof(var);
+    if (dindex < 1.0 || dindex > MAXSMALLINT) {
+      char str[128];
+      snprintf(str,sizeof(str),"Index between brackets must be positive in %s",caller);
+      error->all(FLERR,str);
+    }
+    index = static_cast<int> (dindex);
 
   } else {
     index = atoi(start);
