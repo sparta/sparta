@@ -460,8 +460,11 @@ void FixEmitSurfKokkos::perform_task()
 #endif
 
   auto ninsert_dim1 = perspecies ? nspecies : 1;
-  if (d_ninsert.extent(0) < ntask * ninsert_dim1)
-    d_ninsert = DAT::t_int_1d("ninsert", ntask * ninsert_dim1);
+  const bigint nninsert = static_cast<bigint> (ntask) * ninsert_dim1;
+  if (nninsert > MAXSMALLINT)
+    error->one(FLERR,"Per-processor emit count is too big");
+  if (d_ninsert.extent(0) < nninsert)
+    d_ninsert = DAT::t_int_1d("ninsert", nninsert);
 
   copymode = 1;
   Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagFixEmitSurf_ninsert>(0,ntask),*this);
@@ -737,7 +740,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
         else vnmag = beta_un*vscale + indot;
 
         const double theta = MY_2PI * rand_gen.drand();
-        const double vr = vscale * sqrt(-log(rand_gen.drand()));
+        const double vr = vscale * sqrt(-log(drand_open(rand_gen)));
 
         double vamag,vbmag;
         if (normalflag) {
@@ -847,7 +850,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
       else vnmag = beta_un*vscale + indot;
 
       const double theta = MY_2PI * rand_gen.drand();
-      const double vr = vscale * sqrt(-log(rand_gen.drand()));
+      const double vr = vscale * sqrt(-log(drand_open(rand_gen)));
 
       double vamag,vbmag;
       if (normalflag) {

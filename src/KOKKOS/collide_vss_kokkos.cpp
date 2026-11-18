@@ -1080,12 +1080,12 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOne< NEARCP, GASTALLY, ATO
   // test if collision actually occurs
 
   for (int m = 0; m < nattempt; m++) {
-    const int i = np * rand_gen.drand();
+    const int i = rand_index(rand_gen, np);
     int j;
     if (NEARCP) j = find_nn(rand_gen,i,np,icell);
     else {
-      j = np * rand_gen.drand();
-      while (i == j) j = np * rand_gen.drand();
+      j = rand_index(rand_gen, np);
+      while (i == j) j = rand_index(rand_gen, np);
     }
 
     Particle::OnePart* ipart = &d_particles[d_plist(icell,i)];
@@ -1118,8 +1118,8 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOne< NEARCP, GASTALLY, ATO
         //react->recomb_species = -1;
         recomb_species = -1;
       else {
-        int k = np * rand_gen.drand();
-        while (k == i || k == j) k = np * rand_gen.drand();
+        int k = rand_index(rand_gen, np);
+        while (k == i || k == j) k = rand_index(rand_gen, np);
         // NOT thread safe
         //react->recomb_part3 = &particles[plist[k]];
         //react->recomb_species = react->recomb_part3->ispecies;
@@ -1536,7 +1536,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneSubcell< DIM, GASTALLY,
   // test if collision actually occurs
 
   for (int m = 0; m < nattempt; m++) {
-    const int i = np * rand_gen.drand();
+    const int i = rand_index(rand_gen, np);
     const int j = find_nn_subcell<DIM>(rand_gen,i,np,icell,nsub,nsubsq);
 
     Particle::OnePart* ipart = &d_particles[d_plist(icell,i)];
@@ -1564,8 +1564,8 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneSubcell< DIM, GASTALLY,
       else if (np <= 2)
         recomb_species = -1;
       else {
-        int k = np * rand_gen.drand();
-        while (k == i || k == j) k = np * rand_gen.drand();
+        int k = rand_index(rand_gen, np);
+        while (k == i || k == j) k = rand_index(rand_gen, np);
         recomb_part3 = &d_particles[d_plist(icell,k)];
         recomb_species = recomb_part3->ispecies;
         recomb_density = np * fnum / volume;
@@ -1810,7 +1810,7 @@ int CollideVSSKokkos::find_nn_subcell(rand_type &rand_gen, int i, int np, int ic
   int scount = d_subcell_count(icell,isc);
   if (scount >= 2) {
     do {
-      jcand = static_cast<int> (scount*rand_gen.drand());
+      jcand = rand_index(rand_gen, scount);
       j = d_subcell_first(icell,isc);
       while (jcand--) j = d_subcell_next(icell,j);
     } while (j == i);
@@ -1819,7 +1819,7 @@ int CollideVSSKokkos::find_nn_subcell(rand_type &rand_gen, int i, int np, int ic
       jexcl = j;
       if (scount > 2) {
         do {
-          jcand = static_cast<int> (scount*rand_gen.drand());
+          jcand = rand_index(rand_gen, scount);
           j = d_subcell_first(icell,isc);
           while (jcand--) j = d_subcell_next(icell,j);
         } while (j == i || j == jexcl);
@@ -1899,7 +1899,7 @@ int CollideVSSKokkos::find_nn_subcell(rand_type &rand_gen, int i, int np, int ic
 
       // select random particle from all candidates in shell
 
-      jcand = static_cast<int> (ncand*rand_gen.drand());
+      jcand = rand_index(rand_gen, ncand);
       int jsc = d_subcell_ring(icell,0);
       for (int mm = 0; mm < nring; mm++) {
         jsc = d_subcell_ring(icell,mm);
@@ -1917,7 +1917,7 @@ int CollideVSSKokkos::find_nn_subcell(rand_type &rand_gen, int i, int np, int ic
         jexcl = j;
         if (ncand > 1) {
           do {
-            jcand = static_cast<int> (ncand*rand_gen.drand());
+            jcand = rand_index(rand_gen, ncand);
             for (int mm = 0; mm < nring; mm++) {
               jsc = d_subcell_ring(icell,mm);
               if (jcand < d_subcell_count(icell,jsc)) break;
@@ -2285,13 +2285,13 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
         const int ni = d_gcount(icell,ig);
         const int nj = d_gcount(icell,jg);
 
-        int i = ni * rand_gen.drand();
+        int i = rand_index(rand_gen, ni);
         int j;
         if (NEARCP) j = find_nn_group(rand_gen,icell,i,ig,jg,ni,nj);
         else {
-          j = nj * rand_gen.drand();
+          j = rand_index(rand_gen, nj);
           if (ig == jg)
-            while (i == j) j = nj * rand_gen.drand();
+            while (i == j) j = rand_index(rand_gen, nj);
         }
 
         const int ii = d_glist(icell,ig,i);
@@ -2323,8 +2323,8 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
           else if (np <= 2)
             recomb_species = -1;
           else {
-            int k = np * rand_gen.drand();
-            while (k == ii || k == jj) k = np * rand_gen.drand();
+            int k = rand_index(rand_gen, np);
+            while (k == ii || k == jj) k = rand_index(rand_gen, np);
             recomb_part3 = &d_particles[d_plist(icell,k)];
             recomb_species = recomb_part3->ispecies;
             recomb_density = np * fnum / volume;
@@ -2874,10 +2874,10 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
         const int ni = d_gcount(icell,aig);
         const int nj = d_gcount(icell,ajg);
 
-        int i = ni * rand_gen.drand();
-        int j = nj * rand_gen.drand();
+        int i = rand_index(rand_gen, ni);
+        int j = rand_index(rand_gen, nj);
         if (aig == ajg)
-          while (i == j) j = nj * rand_gen.drand();
+          while (i == j) j = rand_index(rand_gen, nj);
 
         // ii/jj are plist indices, captured before any regrouping moves them
         // for the electron side there is no plist entry: elist is indexed by
@@ -2910,8 +2910,8 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
           else if (np <= 2)
             recomb_species = -1;
           else {
-            int k = np * rand_gen.drand();
-            while (k == ii || k == jj) k = np * rand_gen.drand();
+            int k = rand_index(rand_gen, np);
+            while (k == ii || k == jj) k = rand_index(rand_gen, np);
             recomb_part3 = &d_particles[d_plist(icell,k)];
             recomb_species = recomb_part3->ispecies;
             recomb_density = np * fnum / volume;
@@ -3517,9 +3517,9 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneAmbipolar< GASTALLY, AT
   // if chemistry occurs, exit attempt loop if group count goes to 0
 
   for (int iattempt = 0; iattempt < nattempt; iattempt++) {
-    i = nptotal * rand_gen.drand();
-    j = nptotal * rand_gen.drand();
-    while (i == j) j = nptotal * rand_gen.drand();
+    i = rand_index(rand_gen, nptotal);
+    j = rand_index(rand_gen, nptotal);
+    while (i == j) j = rand_index(rand_gen, nptotal);
 
     // ipart,jpart = heavy particles or electrons
 
@@ -3571,8 +3571,8 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneAmbipolar< GASTALLY, AT
       else if (np == 2 && jpart->ispecies != ambispecies)
         recomb_species = -1;
       else {
-        int k = np * rand_gen.drand();
-        while (k == i || k == j) k = np * rand_gen.drand();
+        int k = rand_index(rand_gen, np);
+        while (k == i || k == j) k = rand_index(rand_gen, np);
         // NOT thread safe
         //react->recomb_part3 = &particles[plist[k]];
         //react->recomb_species = react->recomb_part3->ispecies;
@@ -4739,9 +4739,9 @@ int CollideVSSKokkos::find_nn_group(rand_type &rand_gen, int icell, int i,
   // jneigh = collision partner when exit loop
   //   set to initial J as default in case no Nlimit J meets criteria
 
-  int j = nj * rand_gen.drand();
+  int j = rand_index(rand_gen, nj);
   if (same)
-    while (i == j) j = nj * rand_gen.drand();
+    while (i == j) j = rand_index(rand_gen, nj);
   jneigh = j;
 
   while (count < nlimit) {
@@ -4828,8 +4828,8 @@ int CollideVSSKokkos::find_nn(rand_type &rand_gen, int i, int np, int icell) con
   // jneigh = collision partner when exit loop
   //   set to initial J as default in case no Nlimit J meets criteria
 
-  int j = np * rand_gen.drand();
-  while (i == j) j = np * rand_gen.drand();
+  int j = rand_index(rand_gen, np);
+  while (i == j) j = rand_index(rand_gen, np);
   jneigh = j;
 
   while (count < nlimit) {

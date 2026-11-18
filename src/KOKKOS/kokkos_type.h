@@ -215,6 +215,34 @@ typedef Kokkos::SYCLHostUSMSpace SPAPinnedHostType;
 typedef Kokkos::Serial SPAPinnedHostType;
 #endif
 
+// Kokkos generators can return drand() == 0.0 or 1.0 (urand64()/MAX_URAND64
+//   rounds to 1.0 for the top ~1000 values), unlike the (0,1) range of RanKnuth
+// use these where an endpoint is fatal: log(), array index, discrete energy draws
+
+namespace SPARTA_NS {
+
+template<class RNG>
+KOKKOS_INLINE_FUNCTION
+double drand_open(RNG &rng)
+{
+  const double u = rng.drand();
+  if (u <= 0.0) return 0x1.0p-64;
+  if (u >= 1.0) return 1.0 - 0x1.0p-53;
+  return u;
+}
+
+// random integer in [0,n-1], never n, even if n*drand() rounds up to n
+
+template<class RNG>
+KOKKOS_INLINE_FUNCTION
+int rand_index(RNG &rng, int n)
+{
+  const int i = static_cast<int> (n*rng.drand());
+  return (i < n) ? i : n-1;
+}
+
+}
+
 // Determine memory traits for atomic arrays
 template<int NEED_ATOMICS>
 struct AtomicView {

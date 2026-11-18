@@ -265,8 +265,11 @@ void FixEmitFaceKokkos::perform_task()
   if (perspecies) k_ntargetsp.sync_device();
 
   auto ninsert_dim1 = perspecies ? nspecies : 1;
-  if (d_ninsert.extent(0) < ntask * ninsert_dim1)
-    d_ninsert = DAT::t_int_1d("ninsert", ntask * ninsert_dim1);
+  const bigint nninsert = static_cast<bigint> (ntask) * ninsert_dim1;
+  if (nninsert > MAXSMALLINT)
+    error->one(FLERR,"Per-processor emit count is too big");
+  if (d_ninsert.extent(0) < nninsert)
+    d_ninsert = DAT::t_int_1d("ninsert", nninsert);
 
   copymode = 1;
   Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagFixEmitFace_ninsert>(0,ntask),*this);
@@ -540,7 +543,7 @@ void FixEmitFaceKokkos::operator()(TagFixEmitFace_perform_task, const int &i, in
         d_beta_un(cand) = beta_un;
 
         d_theta(cand) = MY_2PI * rand_gen.drand();
-        d_vr(cand) = vscale_val * sqrt(-log(rand_gen.drand()));
+        d_vr(cand) = vscale_val * sqrt(-log(drand_open(rand_gen)));
         d_erot(cand) = particle_kk_copy.obj.erot(ispecies,temp_rot,rand_gen);
         d_evib(cand) = particle_kk_copy.obj.evib(ispecies,temp_vib,rand_gen);
         d_id(cand) = MAXSMALLINT*rand_gen.drand();
@@ -596,7 +599,7 @@ void FixEmitFaceKokkos::operator()(TagFixEmitFace_perform_task, const int &i, in
       d_beta_un(cand) = beta_un;
 
       d_theta(cand) = MY_2PI * rand_gen.drand();
-      d_vr(cand) = vscale_val * sqrt(-log(rand_gen.drand()));
+      d_vr(cand) = vscale_val * sqrt(-log(drand_open(rand_gen)));
       d_erot(cand) = particle_kk_copy.obj.erot(ispecies,temp_rot,rand_gen);
       d_evib(cand) = particle_kk_copy.obj.evib(ispecies,temp_vib,rand_gen);
       d_id(cand) = MAXSMALLINT*rand_gen.drand();
