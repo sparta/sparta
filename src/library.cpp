@@ -275,6 +275,7 @@ void sparta_close(void *ptr)
 void sparta_file(void *ptr, const char *str)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!sparta || !str) return;
 
   BEGIN_CAPTURE {
     sparta->input->file(str);
@@ -290,6 +291,7 @@ char *sparta_command(void *ptr, const char *str)
 {
   SPARTA *sparta = (SPARTA *) ptr;
   char *result = NULL;
+  if (!sparta || !str) return NULL;
 
   BEGIN_CAPTURE {
     result = sparta->input->one(str);
@@ -308,7 +310,7 @@ char *sparta_command(void *ptr, const char *str)
 void sparta_commands_string(void *ptr, const char *str)
 {
   SPARTA *sparta = (SPARTA *) ptr;
-  if (!str) return;
+  if (!sparta || !str) return;
 
   BEGIN_CAPTURE {
     sparta->input->line_num = 0;
@@ -380,6 +382,7 @@ void sparta_free(void *ptr)
 void *sparta_extract_global(void *ptr, const char *name)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!name) return NULL;
 
   // these entries do not require an instance,
   // e.g. so a version check can be done before calling sparta_open()
@@ -439,6 +442,7 @@ void *sparta_extract_compute(void *ptr, const char *id, int style, int type)
 {
   SPARTA *sparta = (SPARTA *) ptr;
   void *result = NULL;
+  if (!sparta || !id) return NULL;
 
   BEGIN_CAPTURE {
 
@@ -565,6 +569,7 @@ void *sparta_extract_fix(void *ptr, const char *id, int style, int type)
 {
   SPARTA *sparta = (SPARTA *) ptr;
   void *result = NULL;
+  if (!sparta || !id) return NULL;
 
   BEGIN_CAPTURE {
 
@@ -642,6 +647,7 @@ void *sparta_extract_variable(void *ptr, const char *name)
 {
   SPARTA *sparta = (SPARTA *) ptr;
   void *result = NULL;
+  if (!sparta || !name) return NULL;
 
   BEGIN_CAPTURE {
 
@@ -673,6 +679,7 @@ void *sparta_extract_variable(void *ptr, const char *name)
 int sparta_extract_variable_datatype(void *ptr, const char *name)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!sparta || !name) return -1;
   Variable *variable = sparta->input->variable;
 
   int ivar = variable->find((char *) name);
@@ -694,8 +701,10 @@ int sparta_extract_variable_datatype(void *ptr, const char *name)
 int sparta_extract_setting(void *ptr, const char *name)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!name) return -1;
 
   if (strcmp(name,"bigint") == 0) return sizeof(bigint);
+  if (!sparta) return -1;
 
   if (strcmp(name,"dimension") == 0) return sparta->domain->dimension;
   if (strcmp(name,"box_exist") == 0) return sparta->domain->box_exist;
@@ -749,6 +758,7 @@ double sparta_get_thermo(void *ptr, const char *name)
 {
   SPARTA *sparta = (SPARTA *) ptr;
   double dvalue = 0.0;
+  if (!sparta || !name) return dvalue;
 
   BEGIN_CAPTURE {
 
@@ -802,6 +812,7 @@ double sparta_get_thermo(void *ptr, const char *name)
 void *sparta_last_thermo(void *ptr, const char *what, int index)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!sparta || !what) return NULL;
   return sparta->output->stats->last_thermo(what,index);
 }
 
@@ -827,6 +838,7 @@ int sparta_version(void *)
 
 int sparta_style_count(void *, const char *category)
 {
+  if (!category) return 0;
   const std::map<std::string,std::vector<std::string> > &smap = style_map();
   std::map<std::string,std::vector<std::string> >::const_iterator entry =
     smap.find(category);
@@ -842,6 +854,7 @@ int sparta_style_count(void *, const char *category)
 int sparta_style_name(void *, const char *category, int idx,
                       char *buffer, int buf_size)
 {
+  if (!category) return 0;
   const std::map<std::string,std::vector<std::string> > &smap = style_map();
   std::map<std::string,std::vector<std::string> >::const_iterator entry =
     smap.find(category);
@@ -860,6 +873,7 @@ int sparta_style_name(void *, const char *category, int idx,
 int sparta_id_count(void *ptr, const char *category)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!sparta || !category) return -1;
 
   if (strcmp(category,"compute") == 0) return sparta->modify->ncompute;
   if (strcmp(category,"dump") == 0) return sparta->output->ndump;
@@ -886,7 +900,7 @@ int sparta_id_name(void *ptr, const char *category, int idx,
 {
   SPARTA *sparta = (SPARTA *) ptr;
 
-  if (idx < 0) return 0;
+  if (!sparta || !category || idx < 0) return 0;
 
   if (strcmp(category,"compute") == 0) {
     if (idx >= sparta->modify->ncompute) return 0;
@@ -942,6 +956,7 @@ int sparta_id_name(void *ptr, const char *category, int idx,
 
 int sparta_has_id(void *ptr, const char *category, const char *name)
 {
+  if (!name) return -1;
   int count = sparta_id_count(ptr,category);
   if (count < 0) return -1;
 
@@ -972,7 +987,8 @@ int sparta_variable_info(void *ptr, int idx, char *buffer, int buf_size)
 {
   SPARTA *sparta = (SPARTA *) ptr;
 
-  if (idx < 0 || idx >= sparta->input->variable->nvar_active()) return 0;
+  if (!sparta || idx < 0 || idx >= sparta->input->variable->nvar_active())
+    return 0;
   std::string info = sparta->input->variable->get_info(idx);
   return copy_string(info.c_str(),buffer,buf_size);
 }
@@ -988,6 +1004,7 @@ int sparta_variable_info(void *ptr, int idx, char *buffer, int buf_size)
 int sparta_is_running(void *ptr)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!sparta) return 0;
   return sparta->update->runflag;
 }
 
@@ -999,6 +1016,7 @@ int sparta_is_running(void *ptr)
 void sparta_force_timeout(void *ptr)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!sparta) return;
   sparta->timer->force_timeout();
 }
 
@@ -1013,6 +1031,7 @@ void sparta_force_timeout(void *ptr)
 int sparta_has_error(void *ptr)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!sparta) return 0;
   return (sparta->error->get_last_error_type() != Error::ERROR_NONE) ? 1 : 0;
 }
 
@@ -1025,6 +1044,10 @@ int sparta_has_error(void *ptr)
 int sparta_get_last_error_message(void *ptr, char *buffer, int buf_size)
 {
   SPARTA *sparta = (SPARTA *) ptr;
+  if (!sparta) {
+    if (buffer && buf_size > 0) buffer[0] = '\0';
+    return 0;
+  }
   Error *error = sparta->error;
 
   if (error->get_last_error_type() == Error::ERROR_NONE) {
@@ -1109,6 +1132,7 @@ int sparta_config_has_exceptions()
 
 int sparta_config_has_package(const char *name)
 {
+  if (!name) return 0;
   if (strcmp(name,"KOKKOS") == 0) {
 #ifdef SPARTA_KOKKOS
     return 1;
@@ -1135,6 +1159,7 @@ int sparta_config_has_package(const char *name)
 int sparta_config_accelerator(const char *package, const char *category,
                               const char *setting)
 {
+  if (!package || !category || !setting) return 0;
 #ifdef SPARTA_KOKKOS
   if (strcmp(package,"KOKKOS") == 0) {
     if (strcmp(category,"api") == 0) {
