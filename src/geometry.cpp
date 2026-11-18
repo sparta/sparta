@@ -15,8 +15,8 @@
 #include "geometry.h"
 #include "math_extra.h"
 
-#define MIN(A,B) ((A) < (B)) ? (A) : (B)
-#define MAX(A,B) ((A) > (B)) ? (A) : (B)
+#define MIN(A,B) (((A) < (B)) ? (A) : (B))
+#define MAX(A,B) (((A) > (B)) ? (A) : (B))
 
 #define EPSSQ 1.0e-16
 #define EPSSQNEG -1.0e-16
