@@ -381,9 +381,13 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
       p->evib = 0.0;
 
     else if (vibstyle == DISCRETE && vibdof == 2) {
+      // evib_star = random energy within the incident vibrational level,
+      //   Boltzmann distributed at twall over [0,k*vibtemp)
+
       double evib_star =
         -log(1 - rand_gen.drand() *
-             (1 - exp(-boltz*d_species[ispecies].vibtemp[0])));
+             (1 - exp(-d_species[ispecies].vibtemp[0]/twall))) *
+        boltz * twall;
       evib_val = p->evib + evib_star;
       evib_mag = sqrt(evib_val*(1-acc_vib)/(boltz*twall));
       r_vib = sqrt(-acc_vib*log(drand_open(rand_gen)));

@@ -148,7 +148,8 @@ void FixEmitFaceKokkos::init()
   auto h_fraction = k_fraction.view_host();
 
   for (int isp = 0; isp < nspecies; ++isp) {
-    h_mix_vscale(isp) = particle->mixture[imix]->vscale[isp];
+    h_mix_vscale(isp) = (subsonic_style == PTBOTH) ? vscale_sub[isp] :
+      particle->mixture[imix]->vscale[isp];
     h_cummulative(isp) = particle->mixture[imix]->cummulative[isp];
     h_mspecies(isp) = particle->mixture[imix]->species[isp];
     h_fraction(isp) = particle->mixture[imix]->fraction[isp];
@@ -850,14 +851,14 @@ void FixEmitFaceKokkos::operator()(TagFixEmitFace_subsonic_grid, const int &i) c
 
     const double press_cell = nrho_cell * boltz * temp_thermal_cell;
     double soundspeed_cell;
+    const double mass_cell = np ? masstot / np : mass_mixture;
     if (np && temp_thermal_cell > 0.0) {
-      const double mass_cell = masstot / np;
       const double gamma_cell = gamma / np;
       soundspeed_cell = sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
     } else soundspeed_cell = soundspeed_mixture;
 
     d_tasks(i).nrho = nrho_cell +
-      (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell);
+      (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell*mass_cell);
     temp_thermal_cell = psubsonic / (boltz * d_tasks(i).nrho);
     if (!subsonic_warning && temp_thermal_cell > TEMPLIMIT)
       Kokkos::atomic_max(&d_tempmax(),temp_thermal_cell);

@@ -62,7 +62,7 @@ class FixEmitFaceFile : public FixEmit {
   int imix,iface,subsonic,subsonic_style,subsonic_warning;
   int npertask,nthresh,twopass;
   double frac_user;
-  double tprefactor,soundspeed_mixture;
+  double tprefactor,soundspeed_mixture,mass_mixture;
 
   double normal[3];             // inward normal from external boundary face
   int ndim;                     // dim (0,1,2) normal to face

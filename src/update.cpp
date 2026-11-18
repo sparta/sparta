@@ -985,10 +985,14 @@ template < int DIM, int SURF, int OPT > void Update::move()
         }
 
         if (DIM == 1) {
-          if (x[1] == lo[1] && (pflag == PEXIT || v[1] < 0.0)) {
+          // a particle on the axis (lo[1] = 0) cannot cross it, the straight
+          //   y,z move is remapped to r >= 0 by axi_remap() at the end of the move
+          //   skip both tests, else axi_horizontal_line() returns a crossing at t = 0
+
+          if (lo[1] > 0.0 && x[1] == lo[1] && (pflag == PEXIT || v[1] < 0.0)) {
             frac = 0.0;
             outface = YLO;
-          } else if (Geometry::
+          } else if ((lo[1] > 0.0 || x[1] > 0.0) && Geometry::
                      axi_horizontal_line(dtremain,x,v,lo[1],itmp,tc,tmp)) {
             newfrac = tc/dtremain;
             if (newfrac < frac) {

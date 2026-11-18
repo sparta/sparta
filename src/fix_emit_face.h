@@ -63,12 +63,13 @@ class FixEmitFace : public FixEmit {
 
  protected:
   int imix,subsonic,subsonic_style,subsonic_warning;
+  double *vscale_sub;    // per-species vscale at Tsub, only for subsonic_style PTBOTH
   int faces[6];
   int npertask,nthresh,twopass;
   double np;             // # of particles to insert per step (n option, may be non-integer)
   double npremain_pertask;  // fractional remainder of np spread stochastically per task
   double psubsonic,tsubsonic,nsubsonic;
-  double tprefactor,soundspeed_mixture;
+  double tprefactor,soundspeed_mixture,mass_mixture;
 
   int imodvar;
   char *modvar;

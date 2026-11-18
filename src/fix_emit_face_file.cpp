@@ -202,6 +202,7 @@ void FixEmitFaceFile::init()
                                (3.0 + particle->species[ispecies].rotdof));
   }
 
+  mass_mixture = avemass;
   soundspeed_mixture = sqrt(avegamma * update->boltz *
                             particle->mixture[imix]->temp_thermal / avemass);
 
@@ -1491,14 +1492,18 @@ void FixEmitFaceFile::subsonic_grid()
         if (ke <= 1.0e-10 * mv[3]/np) temp_thermal_cell = 0.0;
       } else temp_thermal_cell = particle->mixture[imix]->temp_thermal;
       press_cell = nrho_cell * boltz * temp_thermal_cell;
+      mass_cell = np ? masstot / np : mass_mixture;
       if (np && temp_thermal_cell > 0.0) {
-        mass_cell = masstot / np;
         gamma_cell = gamma / np;
         soundspeed_cell = sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
       } else soundspeed_cell = soundspeed_mixture;
 
+      // characteristic relation drho = dp/c^2 is a mass density,
+      //   divide by mass to get a number density
+
       tasks[i].nrho = nrho_cell +
-        (tasks[i].press - press_cell) / (soundspeed_cell*soundspeed_cell);
+        (tasks[i].press - press_cell) /
+        (soundspeed_cell*soundspeed_cell*mass_cell);
       temp_thermal_cell = tasks[i].press / (boltz * tasks[i].nrho);
       if (temp_thermal_cell > TEMPLIMIT) {
         temp_exceed_flag = 1;
