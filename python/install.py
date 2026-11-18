@@ -34,9 +34,11 @@ else:
   if libdir not in libpaths:
     print("WARNING: libdir %s not in LD_LIBRARY_PATH" % libdir)
 
-str = "cp ../install/lib/libsparta.so %s" % libdir
-print(str)
-outstr = subprocess.check_output(str, shell=True)
+# pass args as a list (no shell), so paths with shell metacharacters are safe
+
+cmd = ["cp","../install/lib/libsparta.so",libdir]
+print(" ".join(cmd))
+outstr = subprocess.check_output(cmd)
 if len(outstr.strip()): print(outstr)
 
 # copy sparta.py to pydir if it exists
@@ -46,8 +48,8 @@ if pydir:
   if not os.path.isdir(pydir):
     print("ERROR: pydir %s does not exist" % pydir)
     sys.exit()
-  str = "cp ../python/sparta.py %s" % pydir
-  outstr = subprocess.check_output(str, shell=True)
+  cmd = ["cp","../python/sparta.py",pydir]
+  outstr = subprocess.check_output(cmd)
   if len(outstr.strip()): print(outstr)
   sys.exit()
 

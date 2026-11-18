@@ -413,9 +413,12 @@ void *sparta_extract_global(void *ptr, const char *name)
            may be int/bigint ubuf data, up to caller to decode correctly
    type
      for style global: 0 for scalar, 1 for vector, 2 for array
-     for style = particle, grid, surf:
-       type = 0 if compute produces a vector
-       type = 1 to N if compute produces an array, type = which column of array
+     for style = particle, grid, surf, tally:
+       type = 0 or 1 if compute produces a vector
+       type > 1 if compute produces an array
+       column selection is not supported: the whole array is returned
+       (except for grid computes with post-processing, where
+        type is the column and a vector of that column is returned)
    for global data, returns a pointer to the
      compute's internal data structure for the entity
      caller should cast it to (double *) for a scalar or vector
@@ -493,6 +496,7 @@ void *sparta_extract_compute(void *ptr, const char *id, int style, int type)
       if (compute->invoked_per_grid != sparta->update->ntimestep)
         compute->compute_per_grid();
       if (compute->post_process_grid_flag) {
+        if (type > compute->size_per_grid_cols) return NULL;
         compute->post_process_grid(type,1,NULL,NULL,NULL,1);
         result = (void *) compute->vector_grid;
       } else if (compute->post_process_isurf_grid_flag) {
@@ -549,8 +553,8 @@ void *sparta_extract_compute(void *ptr, const char *id, int style, int type)
        which the caller must free via sparta_free() to avoid a leak
        for a vector the length is the size_vector member of the fix
      for style = particle, grid, surf:
-       type = 0 if fix produces a vector
-       type = 1 to N if fix produces an array, type = which column of array
+       type = 0 or 1 if fix produces a vector
+       type > 1 if fix produces an array, the whole array is returned
        returns a pointer to the fix's internal data structure
    returns a NULL if id is not recognized or style/type not supported
    IMPORTANT: SPARTA cannot easily check here if the fix data is current,

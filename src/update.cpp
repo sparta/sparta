@@ -2207,7 +2207,7 @@ void Update::global(int narg, char **arg)
 void Update::reset_timestep(int narg, char **arg)
 {
   if (narg != 1) error->all(FLERR,"Illegal reset_timestep command");
-  bigint newstep = ATOBIGINT(arg[0]);
+  bigint newstep = input->bnumeric(FLERR,arg[0]);
   reset_timestep(newstep);
 }
 
@@ -2225,9 +2225,15 @@ void Update::reset_timestep(int narg, char **arg)
 
 void Update::reset_timestep(bigint newstep)
 {
+  if (newstep < 0) error->all(FLERR,"Timestep must be >= 0");
+  if (newstep > MAXBIGINT) error->all(FLERR,"Too big a timestep");
+
+  // flush elapsed time up to the old timestep, so simulation time stays
+  // continuous across the reset instead of being recomputed from the new step
+
+  time += (ntimestep - time_last_update) * dt;
   ntimestep = newstep;
-  if (ntimestep < 0) error->all(FLERR,"Timestep must be >= 0");
-  if (ntimestep > MAXBIGINT) error->all(FLERR,"Too big a timestep");
+  time_last_update = ntimestep;
 
   output->reset_timestep(ntimestep);
 

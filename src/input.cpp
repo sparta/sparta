@@ -17,6 +17,10 @@
 #include "stdlib.h"
 #include "string.h"
 #include "ctype.h"
+#include "errno.h"
+#include "limits.h"
+#include "math.h"
+#include <cmath>
 #include "unistd.h"
 #include "sys/stat.h"
 #include "input.h"
@@ -1396,7 +1400,10 @@ void Input::collide_command()
 {
   if (narg < 1) error->all(FLERR,"Illegal collide command");
 
+  // NULL after delete, so a style constructor that throws leaves no dangling pointer
+
   delete collide;
+  collide = NULL;
 
   if (sparta->suffix_enable) {
     if (sparta->suffix) {
@@ -1453,9 +1460,10 @@ void Input::dimension()
   if (narg != 1) error->all(FLERR,"Illegal dimension command");
   if (domain->box_exist)
     error->all(FLERR,"Dimension command after simulation box is defined");
-  domain->dimension = atoi(arg[0]);
-  if (domain->dimension != 2 && domain->dimension != 3)
+  int dimension = inumeric(FLERR,arg[0]);
+  if (dimension != 2 && dimension != 3)
     error->all(FLERR,"Illegal dimension command");
+  domain->dimension = dimension;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1530,7 +1538,10 @@ void Input::react_command()
 {
   if (narg < 1) error->all(FLERR,"Illegal react command");
 
+  // NULL after delete, so a style constructor that throws leaves no dangling pointer
+
   delete react;
+  react = NULL;
 
   if (sparta->suffix_enable) {
     if (sparta->suffix) {
@@ -1600,7 +1611,7 @@ void Input::seed()
 {
   if (narg != 1) error->all(FLERR,"Illegal seed command");
 
-  int seed = atoi(arg[0]);
+  int seed = inumeric(FLERR,arg[0]);
   if (seed <= 0) error->all(FLERR,"Illegal seed command");
 
   update->ranmaster->init(seed);
@@ -1667,8 +1678,13 @@ void Input::surf_react()
 void Input::timestep()
 {
   if (narg != 1) error->all(FLERR,"Illegal timestep command");
-  double dt = atof(arg[0]);
+  double dt = numeric(FLERR,arg[0]);
   if (dt <= 0.0) error->all(FLERR,"Illegal timestep command");
+
+  // flush elapsed time at the old dt, so changing dt is not retroactive
+
+  update->time += (update->ntimestep - update->time_last_update) * update->dt;
+  update->time_last_update = update->ntimestep;
   update->dt = dt;
 }
 
@@ -1734,7 +1750,15 @@ double Input::numeric(const char *file, int line, const char *str)
                "in input script or data file");
   }
 
-  return atof(str);
+  // also require that the entire string is one valid number, e.g. not 1e5e5
+
+  char *endptr;
+  double value = strtod(str,&endptr);
+  if (*endptr != '\0' || !std::isfinite(value))
+    error->all(file,line,"Expected floating point parameter "
+               "in input script or data file");
+
+  return value;
 }
 
 /* ----------------------------------------------------------------------
@@ -1759,7 +1783,16 @@ int Input::inumeric(const char *file, int line, char *str)
                "Expected integer parameter in input script or data file");
   }
 
-  return atoi(str);
+  // also require that the entire string is one valid in-range integer
+
+  char *endptr;
+  errno = 0;
+  long value = strtol(str,&endptr,10);
+  if (*endptr != '\0' || errno == ERANGE || value > INT_MAX || value < INT_MIN)
+    error->all(file,line,
+               "Expected integer parameter in input script or data file");
+
+  return static_cast<int> (value);
 }
 
 /* ----------------------------------------------------------------------
@@ -1784,7 +1817,16 @@ bigint Input::bnumeric(const char *file, int line, char *str)
                "Expected integer parameter in input script or data file");
   }
 
-  return ATOBIGINT(str);
+  // also require that the entire string is one valid in-range integer
+
+  char *endptr;
+  errno = 0;
+  long long value = strtoll(str,&endptr,10);
+  if (*endptr != '\0' || errno == ERANGE || value > MAXBIGINT || value < -MAXBIGINT)
+    error->all(file,line,
+               "Expected integer parameter in input script or data file");
+
+  return static_cast<bigint> (value);
 }
 
 /* ----------------------------------------------------------------------

@@ -79,6 +79,17 @@ using namespace MathConst;
 
 #define MYROUND(a) (( a-floor(a) ) >= .5) ? ceil(a) : floor(a)
 
+// RAII flag marking a variable as being evaluated, to detect circular
+// dependencies; the destructor clears it even if evaluation throws an error,
+// else every later use of the variable would report a circular dependency
+
+struct EvalGuard {
+  int *&flags;
+  int ivar;
+  EvalGuard(int *&f, int i) : flags(f), ivar(i) { flags[ivar] = 1; }
+  ~EvalGuard() { flags[ivar] = 0; }
+};
+
 enum{INDEX,LOOP,WORLD,UNIVERSE,ULOOP,STRING,GETENV,
   SCALARFILE,FORMAT,EQUAL,PARTICLE,GRID,SURF,INTERNAL,PYTHON};
 enum{ARG,OP};
@@ -819,7 +830,7 @@ double Variable::compute_equal(int ivar)
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
 
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   double value;
   if (style[ivar] == EQUAL) value = evaluate(data[ivar][0],NULL);
@@ -829,7 +840,6 @@ double Variable::compute_equal(int ivar)
   // round to zero on underflow
   //if (fabs(value) < std::numeric_limits<double>::min()) value = 0.0;
 
-  eval_in_progress[ivar] = 0;
   return value;
 }
 
@@ -857,7 +867,7 @@ void Variable::compute_particle(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = PARTICLE;
@@ -883,7 +893,6 @@ void Variable::compute_particle(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -900,7 +909,7 @@ void Variable::compute_grid(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = GRID;
@@ -926,7 +935,6 @@ void Variable::compute_grid(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -945,7 +953,7 @@ void Variable::compute_surf(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = SURF;
@@ -971,7 +979,6 @@ void Variable::compute_surf(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
