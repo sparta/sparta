@@ -88,7 +88,9 @@ energies. The participating internal degrees of freedom are computed
 directly by the code and do not need to be inputted by the user. The
 vibrational energy model used has an impact on the internal degrees of
 freedom used in the TCE model in that case. This option is ignored for
-the QK reaction model.
+the QK reaction model.  The *tce/qk* reaction model always uses the
+partial energy model for its TCE reactions; if *partial\_energy* is set
+to *no*, SPARTA prints a warning and ignores the setting.
 
 
 ----------

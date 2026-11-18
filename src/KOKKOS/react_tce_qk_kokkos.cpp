@@ -56,6 +56,15 @@ void ReactTCEQKKokkos::init()
     error->all(FLERR,"React tce/qk does not currently support the "
                "'react_modify compute_chem_rates' option");
 
+  // same partial_energy and TCE bounds handling as ReactTCEQK::init()
+
+  if (!partialEnergy) {
+    error->warning(FLERR,"React tce/qk always uses the partial energy TCE "
+                   "model, react_modify partial_energy no is ignored");
+    partialEnergy = 1;
+  }
+  check_tce_bounds();
+
   boltz = update->boltz;
 
   // flatten VSS omega for all species pairs to device

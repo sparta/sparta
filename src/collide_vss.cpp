@@ -505,6 +505,9 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
         if (relaxflag == VARIABLE) rotn_phi = rotrel(sp,E_Dispose+p->erot);
         if (rotn_phi >= random->uniform()) {
           if (rotstyle == NONE) {
+            // return any rotational energy (e.g. from a restart file)
+            //   to the translational pool, so energy is conserved
+            E_Dispose += p->erot;
             p->erot = 0.0;
           } else if (rotstyle != NONE && rotdof == 2) {
             E_Dispose += p->erot;
@@ -531,6 +534,9 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
         if (relaxflag == VARIABLE) vibn_phi = vibrel(sp,E_Dispose+p->evib);
         if (vibn_phi >= random->uniform()) {
           if (vibstyle == NONE) {
+            // return any vibrational energy (e.g. from a restart file)
+            //   to the translational pool, so energy is conserved
+            E_Dispose += p->evib;
             p->evib = 0.0;
 
           } else if (vibdof == 2) {

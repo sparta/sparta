@@ -158,6 +158,9 @@ has never been set for M species out of the total N species in the
 mixture, then when a simulation is run, the *frac* value for each of
 the M species is set to (1 - sum)/M, where sum is the sum of the
 *frac* values for the N-M assigned species.
+If the *frac* values are set for all N species and their sum is less
+than 1.0, SPARTA prints a warning and assigns the remainder to the last
+species in the mixture.
 
 
 ----------

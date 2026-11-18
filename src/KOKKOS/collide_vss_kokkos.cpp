@@ -2798,6 +2798,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
       ep->v[1] = d_velambi(ip,1);
       ep->v[2] = d_velambi(ip,2);
       ep->ispecies = ambispecies;
+      ep->erot = ep->evib = 0.0;
       nelectron++;
       d_gcount(icell,egroup)++;
     }
@@ -2818,9 +2819,15 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
         d_nattempt_pair(icell,ig,jg) = 0;
         continue;
       }
+
+      // electron group is always the J side of the pair, so use the flipped
+      //   indices for vremax/remain, as test_collision() updates them
+
+      const int aig = (ig == egroup) ? jg : ig;
+      const int ajg = (ig == egroup) ? ig : jg;
       const double attempt =
-        attempt_collision_kokkos(icell,ig,jg,d_gcount(icell,ig),
-                                 d_gcount(icell,jg),volume,rand_gen);
+        attempt_collision_kokkos(icell,aig,ajg,d_gcount(icell,aig),
+                                 d_gcount(icell,ajg),volume,rand_gen);
       const int nattempt = static_cast<int> (attempt);
       d_nattempt_pair(icell,ig,jg) = nattempt;
       if (nattempt) {
@@ -3467,6 +3474,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneAmbipolar< GASTALLY, AT
       ep->v[1] = d_velambi(d_plist(icell,i),1);
       ep->v[2] = d_velambi(d_plist(icell,i),2);
       ep->ispecies = ambispecies;
+      ep->erot = ep->evib = 0.0;
       nelectron++;
     }
   }
@@ -4195,6 +4203,7 @@ void CollideVSSKokkos::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
         if (relaxflag == VARIABLE) rotn_phi = rotrel(sp,E_Dispose+p->erot);
         if (rotn_phi >= rand_gen.drand()) {
           if (rotstyle == NONE) {
+            E_Dispose += p->erot;
             p->erot = 0.0 ;
 
           } else if (rotstyle != NONE && rotdof == 2) {
@@ -4222,6 +4231,7 @@ void CollideVSSKokkos::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
         if (relaxflag == VARIABLE) vibn_phi = vibrel(sp,E_Dispose+p->evib);
         if (vibn_phi >= rand_gen.drand()) {
           if (vibstyle == NONE) {
+            E_Dispose += p->evib;
             p->evib = 0.0;
 
           } else if (vibdof == 2) {
