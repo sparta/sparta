@@ -919,8 +919,11 @@ void ReadSurf::read_points()
   int i,m,n,nchunk;
   char *next,*buf;
 
-  bigint nbytes = (bigint) npoint_file * sizeof(Point);
-  pts = (Point *) memory->smalloc(nbytes,"readsurf:pts");
+  // grow pts one CHUNK at a time as points are actually read, so a bogus
+  //   huge npoint_file in a short file fails at EOF, not in a huge allocation
+
+  bigint maxpts = 0;
+  pts = NULL;
 
   // read and broadcast one CHUNK of points at a time
 
@@ -930,6 +933,11 @@ void ReadSurf::read_points()
     if (npoint_file-nread > CHUNK) nchunk = CHUNK;
     else nchunk = npoint_file - nread;
     if (filereader) m = read_chunk(nchunk);
+    if (nread+nchunk > maxpts) {
+      maxpts = MAX((bigint) nread + nchunk,2*maxpts);
+      if (maxpts > npoint_file) maxpts = npoint_file;
+      pts = (Point *) memory->srealloc(pts,maxpts*sizeof(Point),"readsurf:pts");
+    }
     MPI_Bcast(&m,1,MPI_INT,0,filecomm);
     MPI_Bcast(buffer,m,MPI_CHAR,0,filecomm);
 
