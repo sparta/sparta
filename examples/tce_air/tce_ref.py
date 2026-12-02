@@ -362,6 +362,38 @@ def R_instdof(T, thA, thB, z0, om, eta, Ea, Tvib=None):
     return float(np.sum(np.exp(lw[keep]) * J))
 
 
+def R_incl_instdof(T, ladA, ladB, thA, thB, z0, om, eta, Ea, Tpop=None):
+    """equilibrium rate / input rate of the legacy combination: discrete
+    (SHO) vibration with the instantaneous DOF (z inside P is
+    z0 + i ln(1+1/i) + j ln(1+1/j)) and the pair's electronic energy added
+    to the collision energy with no DOF of its own.  Vibration is thermal at
+    T; the electronic states are populated at Tpop (default T, frozen
+    otherwise).  Relative to the input rate at T.  With ground-state-only
+    ladders it is R_instdof; with theta = 0 it is R_inclusion."""
+    ea = Ea / (KB * T)
+    Tp = T if Tpop is None else Tpop
+    eA, pA, zA = _sho(thA, T, Ea / KB)
+    eB, pB, zB = _sho(thB, T, Ea / KB)
+    Ev = (eA[:, None] + eB[None, :]).ravel()
+    with np.errstate(divide="ignore"):
+        lv = (np.log(pA)[:, None] + np.log(pB)[None, :]).ravel()
+    Zv = (z0 + zA[:, None] + zB[None, :]).ravel()
+    QA = sum(g * math.exp(-t / Tp) for t, g in ladA)
+    QB = sum(g * math.exp(-t / Tp) for t, g in ladB)
+    tot = 0.0
+    for ta, ga in ladA:
+        for tb, gb in ladB:
+            le = math.log(ga * gb / (QA * QB)) - (ta + tb) / Tp
+            E = (Ev + ta + tb) / T
+            lw = lv + le + E
+            keep = lw > -80.0
+            if not keep.any():
+                continue
+            J = avgP_scaled(E[keep], Zv[keep], z0, om, eta, ea)
+            tot += float(np.sum(np.exp(lw[keep]) * J))
+    return tot
+
+
 # ------------------------- microcanonical factor out of equilibrium
 def micro_ratio(T, z0, om, eta, Ea, ladders_eq, ladders_frozen=(), du_K=None):
     """rate with the microcanonical factor, Eq. (11), when the pair's
