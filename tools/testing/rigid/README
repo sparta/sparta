@@ -83,6 +83,11 @@ vacate        gas collisions (collide vss) with a fast body spanning whole
               uncovers within a step holds particles at zero flow volume
               until the end-of-step re-cut, and the collision step must
               skip such a cell rather than abort; Np constant, no deletions
+ghostmove     examples/rigid/in.moving.tris cut to 1400 steps: on 4
+              procs the in-place split restructure moves a ghost cell
+              next to an owned split cell, and the sub cells' copies of
+              the split cell's neighbor links must be repaired too, else
+              a particle bounces between two cells for ever (a hang)
 prenofix      negative: a fix rigid re-defined between runs, then
               "run pre no" (setup skipped): the run must be refused
               rather than advance a deleted body's state, by run's own

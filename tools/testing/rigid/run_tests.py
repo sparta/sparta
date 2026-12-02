@@ -30,19 +30,19 @@ MASS_N = 2.325e-26
 FNUM = 0.001
 
 
-def run_deck(exe_cmd, deck, extra=None):
+def run_deck(exe_cmd, deck, extra=None, timeout=600):
     """Run one deck, return (returncode, stdout+stderr)."""
     cmd = exe_cmd + ["-in", deck] + (extra or [])
     try:
         proc = subprocess.run(cmd, cwd=THISDIR, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True,
-                              timeout=600)
+                              timeout=timeout)
     except subprocess.TimeoutExpired as e:
         # a hang (e.g. a collective entered by only some ranks) is a
         # failure, not a reason to stall the suite
         out = e.stdout.decode() if isinstance(e.stdout, bytes) else \
             (e.stdout or "")
-        return -1, out + "\nTIMEOUT after 600 s\n"
+        return -1, out + "\nTIMEOUT after %d s\n" % timeout
     return proc.returncode, proc.stdout
 
 
@@ -897,6 +897,24 @@ def test_vacate(exe_cmd):
         fails.append("body barely moved (xcm = %.6g), test is too weak"
                      % rows[-1]["f_1[1]"])
     return fails
+
+
+def test_ghostmove(exe_cmd):
+    # examples/rigid/in.moving.tris cut to 1400 steps: on 4 procs a ghost
+    # cell next to an owned split cell moves during the in-place split
+    # restructure, and the sub cells' copies of the split cell's
+    # neighbor links must follow, else a particle bounces between two
+    # cells for ever at step 1308.  The run takes about a second; a
+    # hang is caught by the short timeout
+    rc, out = run_deck(exe_cmd, "in.test.ghostmove", timeout=120)
+    if rc == -1:
+        return ["run hung (timed out after 120 s)"]
+    if rc:
+        return ["run failed with exit code %d" % rc]
+    rows = parse_stats(out)
+    if not rows or rows[-1]["Step"] != 1400:
+        return ["run did not reach step 1400"]
+    return []
 
 
 def test_prenofix(exe_cmd):
@@ -2215,6 +2233,7 @@ TESTS = [
     ("zerothick", test_zerothick),
     ("inward", test_inward),
     ("refix", test_refix),
+    ("ghostmove", test_ghostmove),
     ("prenofix", test_prenofix),
     ("vacate", test_vacate),
     ("facetbounce", test_facetbounce),

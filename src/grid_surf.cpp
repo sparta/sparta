@@ -2123,13 +2123,17 @@ void Grid::move_cell(int src, int dst)
     for (i = 0; i < 6; i++) {
       int nflag = neigh_decode(nmask,i);
       if (nflag != NCHILD && nflag != NPBCHILD) continue;
-      if (neigh[i] == src) neigh[i] = dst;
+      if (neigh[i] == src) {
+        neigh[i] = dst;
+        relink_sub_cells(dst,i,src,dst);
+      }
       n = neigh[i];
       j = i ^ 1;
       int jflag = neigh_decode(cells[n].nmask,j);
       if ((jflag == NCHILD || jflag == NPBCHILD) && cells[n].neigh[j] == src) {
         cells[n].neigh[j] = dst;
         if (journalflag) journal_cell(n);
+        relink_sub_cells(n,j,src,dst);
       } else if (!uniform) neighscan = 1;
     }
     if (!uniform) neighscan = 1;
@@ -2153,6 +2157,30 @@ void Grid::move_cell(int src, int dst)
   movedfrom[nmoved] = src;
   movedto[nmoved] = dst;
   nmoved++;
+}
+
+/* ----------------------------------------------------------------------
+   the sub cells of split cell icell copy its neighbor links when they
+     are created, and the mover reads a sub cell's own copy for the
+     particles in it, so a link of icell repaired from src to dst is
+     repaired in its sub cells too
+   without this, a sub cell next to a moved ghost cell keeps the ghost's
+     old index, which may now hold an unrelated cell: a particle leaving
+     the sub cell through that face is handed to the wrong cell, and on
+     several procs a particle can bounce between two cells for ever
+------------------------------------------------------------------------- */
+
+void Grid::relink_sub_cells(int icell, int iface, int src, int dst)
+{
+  if (cells[icell].nsplit <= 1 || cells[icell].isplit < 0) return;
+  int *mycsubs = sinfo[cells[icell].isplit].csubs;
+  if (!mycsubs) return;
+  for (int k = 0; k < cells[icell].nsplit; k++) {
+    int isub = mycsubs[k];
+    if (cells[isub].neigh[iface] != src) continue;
+    cells[isub].neigh[iface] = dst;
+    if (journalflag) journal_cell(isub);
+  }
 }
 
 /* ----------------------------------------------------------------------
