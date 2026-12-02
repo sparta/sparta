@@ -25,6 +25,7 @@
 #define EPSRECOIL 1.0e-8    // same as Geometry
 #define EPSREFINE 1.0e-15   // same as Geometry
 #define MAXREFINE 10        // same as Geometry
+#define MAXREENTRY 60       // same as Geometry
 
 enum{OUTSIDE,INSIDE,ONSURF2OUT,ONSURF2IN};    // same as Update
 
@@ -1631,6 +1632,138 @@ void refine_moving_param(const double *start, const double *stop,
 }
 
 /* ----------------------------------------------------------------------
+   find a re-entry into a moving body element which the chord test
+     cannot see, for a path which starts on the body's surface and
+     curves back into it
+   same method and semantics as Geometry::moving_reentry(), where the
+     mechanism is derived; v2 = nullptr for a 2d line segment
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+bool moving_reentry(const double *start, const double *stop,
+                    double t0, double tsub,
+                    const double *v0, const double *v1, const double *v2,
+                    const double *norm,
+                    const double *xcm0, const double *vcm,
+                    const double *omega,
+                    const double *y0, const double *y1, double &h)
+{
+  double x[3],y[3],dy[3],u[3],delta[3];
+
+  if (omega[0] == 0.0 && omega[1] == 0.0 && omega[2] == 0.0) return false;
+  if (tsub == 0.0) return false;
+
+  MathExtraKokkos::sub3(y1,v0,delta);
+  double f1 = MathExtraKokkos::dot3(delta,norm);
+  if (f1 >= 0.0) return false;
+  MathExtraKokkos::sub3(y0,v0,delta);
+  double f0 = MathExtraKokkos::dot3(delta,norm);
+
+  u[0] = (stop[0]-start[0])/tsub - vcm[0];
+  u[1] = (stop[1]-start[1])/tsub - vcm[1];
+  u[2] = (stop[2]-start[2])/tsub - vcm[2];
+
+  body_frame_state(start,u,t0,xcm0,vcm,omega,y,dy);
+  double g0 = tsub*MathExtraKokkos::dot3(dy,norm);
+  body_frame_state(stop,u,t0+tsub,xcm0,vcm,omega,y,dy);
+  double g1 = tsub*MathExtraKokkos::dot3(dy,norm);
+
+  double a2 = 3.0*(f1-f0) - 2.0*g0 - g1;
+  double a3 = 2.0*(f0-f1) + g0 + g1;
+
+  double roots[2];
+  int nroot = 0;
+  if (a3 == 0.0) {
+    if (a2 != 0.0) roots[nroot++] = -0.5*g0/a2;
+  } else {
+    double disc = a2*a2 - 3.0*a3*g0;
+    if (disc >= 0.0) {
+      double sq = sqrt(disc);
+      roots[nroot++] = (-a2 + sq) / (3.0*a3);
+      roots[nroot++] = (-a2 - sq) / (3.0*a3);
+    }
+  }
+
+  double hm = 0.0;
+  double pm = f0;
+  for (int k = 0; k < nroot; k++) {
+    double r = roots[k];
+    if (r <= 0.0 || r >= 1.0) continue;
+    double p = f0 + r*(g0 + r*(a2 + r*a3));
+    if (p > pm) {
+      hm = r;
+      pm = p;
+    }
+  }
+  if (hm == 0.0) return false;
+
+  x[0] = start[0] + hm*(stop[0]-start[0]);
+  x[1] = start[1] + hm*(stop[1]-start[1]);
+  x[2] = start[2] + hm*(stop[2]-start[2]);
+  body_frame_state(x,u,t0+hm*tsub,xcm0,vcm,omega,y,dy);
+  MathExtraKokkos::sub3(y,v0,delta);
+  double fm = MathExtraKokkos::dot3(delta,norm);
+  if (fm <= 0.0) return false;
+
+  double lo = hm;
+  double hi = 1.0;
+  double hh = hm + (1.0-hm)*fm/(fm-f1);
+
+  for (int iter = 0; iter < MAXREENTRY; iter++) {
+    x[0] = start[0] + hh*(stop[0]-start[0]);
+    x[1] = start[1] + hh*(stop[1]-start[1]);
+    x[2] = start[2] + hh*(stop[2]-start[2]);
+    body_frame_state(x,u,t0+hh*tsub,xcm0,vcm,omega,y,dy);
+    MathExtraKokkos::sub3(y,v0,delta);
+    double f = MathExtraKokkos::dot3(delta,norm);
+    if (f == 0.0) break;
+    if (f > 0.0) lo = hh;
+    else hi = hh;
+
+    double df = tsub*MathExtraKokkos::dot3(dy,norm);
+    double hnew = (df != 0.0) ? hh - f/df : 0.5*(lo+hi);
+    if (fabs(hnew-hh) <= EPSREFINE) {
+      hh = hnew;
+      break;
+    }
+    if (hnew <= lo || hnew >= hi) hnew = 0.5*(lo+hi);
+    if (hi-lo <= EPSREFINE) {
+      hh = hnew;
+      break;
+    }
+    hh = hnew;
+  }
+
+  x[0] = start[0] + hh*(stop[0]-start[0]);
+  x[1] = start[1] + hh*(stop[1]-start[1]);
+  x[2] = start[2] + hh*(stop[2]-start[2]);
+  body_frame_point(x,t0+hh*tsub,xcm0,vcm,omega,y);
+
+  if (v2 == nullptr) {
+    double e[3];
+    MathExtraKokkos::sub3(v1,v0,e);
+    MathExtraKokkos::sub3(y,v0,delta);
+    double len2 = e[0]*e[0] + e[1]*e[1];
+    double s = (delta[0]*e[0] + delta[1]*e[1]) / len2;
+    if (s < 0.0 || s > 1.0) return false;
+  } else {
+    double e[3],c[3];
+    const double *a[3] = {v0,v1,v2};
+    for (int k = 0; k < 3; k++) {
+      const double *p = a[k];
+      const double *q = a[(k+1)%3];
+      MathExtraKokkos::sub3(q,p,e);
+      MathExtraKokkos::sub3(y,p,delta);
+      MathExtraKokkos::cross3(e,delta,c);
+      if (MathExtraKokkos::dot3(c,norm) < 0.0) return false;
+    }
+  }
+
+  h = hh;
+  return true;
+}
+
+/* ----------------------------------------------------------------------
    detect intersection between the path of a moving particle and
      a line segment which is part of a moving rigid body
    same args and semantics as Geometry::line_line_moving_intersect()
@@ -1642,20 +1775,35 @@ bool line_line_moving_intersect(double *start, double *stop,
                                 double *v0, double *v1, double *norm,
                                 const double *xcm0, const double *vcm,
                                 const double *omega,
-                                double *y0, double *y1,
+                                double *y0, double *y1, int reentry,
                                 double *point, double *nhit, double *vwall,
                                 double &param, int &side)
 {
   double yc[3];
 
   bool hit = line_line_intersect(y0,y1,v0,v1,norm,yc,param,side);
-  if (!hit) return false;
 
   // the chord is only a first-order-accurate stand-in for the mapped
   //   path of a rotating body: refine the hit fraction on the exact
   //   mapped path before deriving anything from it
 
-  refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,y0,y1,param);
+  if (hit)
+    refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,
+                        y0,y1,param);
+
+  // a path which starts on this body's surface and curves back into it
+  //   can re-enter where the chord sees no crossing
+
+  double hre;
+  if (reentry && moving_reentry(start,stop,t0,tsub,v0,v1,nullptr,norm,
+                                xcm0,vcm,omega,y0,y1,hre) &&
+      (!hit || side != OUTSIDE || hre < param)) {
+    hit = true;
+    param = hre;
+    side = OUTSIDE;
+  }
+
+  if (!hit) return false;
 
   double thit = t0 + param*tsub;
   point[0] = start[0] + param*(stop[0]-start[0]);
@@ -1690,18 +1838,31 @@ bool line_tri_moving_intersect(double *start, double *stop,
                                double *norm,
                                const double *xcm0, const double *vcm,
                                const double *omega,
-                               double *y0, double *y1,
+                               double *y0, double *y1, int reentry,
                                double *point, double *nhit, double *vwall,
                                double &param, int &side)
 {
   double yc[3];
 
   bool hit = line_tri_intersect(y0,y1,v0,v1,v2,norm,yc,param,side);
+
+  // refine the hit fraction on the exact mapped path, and look for a
+  //   curved-path re-entry the chord cannot see, as in 2d
+
+  if (hit)
+    refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,
+                        y0,y1,param);
+
+  double hre;
+  if (reentry && moving_reentry(start,stop,t0,tsub,v0,v1,v2,norm,
+                                xcm0,vcm,omega,y0,y1,hre) &&
+      (!hit || side != OUTSIDE || hre < param)) {
+    hit = true;
+    param = hre;
+    side = OUTSIDE;
+  }
+
   if (!hit) return false;
-
-  // refine the hit fraction on the exact mapped path, as in 2d
-
-  refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,y0,y1,param);
 
   double thit = t0 + param*tsub;
   point[0] = start[0] + param*(stop[0]-start[0]);

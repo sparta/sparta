@@ -1884,6 +1884,7 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
         //   element is tested, so it is reused across a body's elements
 
         int mapbody = -1;
+        int reentry = 0;
         double mxcm[3],mvcm[3],momega[3],ymap0[3],ymap1[3];
 
         for (int m = 0; m < nsurf; m++) {
@@ -1922,6 +1923,24 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
               if (DIM == 2) ymap0[2] = ymap1[2] = 0.0;
             }
             mapbody = ibody;
+
+            // path starts on this body's surface and has curved back
+            //   behind the plane of the element it left, as in
+            //   Update::move(): test the body's elements on the exact path
+
+            reentry = 0;
+            if (DIM > 1 && exclude >= 0 && d_rigidmap(exclude) == ibody) {
+              const double *ep,*en;
+              if (DIM == 3) {
+                ep = d_tris[exclude].p1;
+                en = d_tris[exclude].norm;
+              } else {
+                ep = d_lines[exclude].p1;
+                en = d_lines[exclude].norm;
+              }
+              if ((ymap1[0]-ep[0])*en[0] + (ymap1[1]-ep[1])*en[1] +
+                  (ymap1[2]-ep[2])*en[2] < 0.0) reentry = 1;
+            }
           }
 
           if (DIM == 3) {
@@ -1931,7 +1950,7 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
                 line_tri_moving_intersect(x,xnew,dt-dtremain,dtsurf,
                                           tri->p1,tri->p2,tri->p3,
                                           tri->norm,mxcm,mvcm,momega,
-                                          ymap0,ymap1,
+                                          ymap0,ymap1,reentry,
                                           xc,nhit,vwallhit,param,side);
             } else {
               hitflag = GeometryKokkos::
@@ -1947,7 +1966,7 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
                 line_line_moving_intersect(x,xnew,dt-dtremain,dtsurf,
                                            line->p1,line->p2,
                                            line->norm,mxcm,mvcm,momega,
-                                           ymap0,ymap1,
+                                           ymap0,ymap1,reentry,
                                            xc,nhit,vwallhit,param,side);
             } else {
               hitflag = GeometryKokkos::
@@ -2035,7 +2054,8 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
           }
 #endif
 
-          if (rigid_on && hitflag && isurf == exclude && param < EPSREHIT)
+          if (rigid_on && hitflag && isurf == exclude && param < EPSREHIT &&
+              !reentry)
             hitflag = 0;
 
           if (hitflag && param < minparam && side == OUTSIDE) {

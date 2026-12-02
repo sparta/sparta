@@ -26,6 +26,12 @@ recoil        one particle hits a body only 10x heavier, head-on,
               conservation to 1e-10
 overrun       body sweeping 40% of a cell per step through resting
               gas: no particles overrun (deletion counter constant)
+spinleak      diffuse 24-gon spinning at 0.08 rad/step in resting gas:
+              a particle the Coriolis term bends back into the body
+              within the step is reflected again, not deleted (no
+              deletions, particle count exactly conserved)
+spinleak3d    the same for a cube spinning about a skew axis, where
+              curved paths also re-enter through neighboring faces
 remap         cutcell and incremental remap modes produce identical
               deterministic trajectories
 multiremap    two gas-driven bodies give identical trajectories in
@@ -228,9 +234,9 @@ typeadd, and the per-body parameters come from a data.*.bodies infile.
 The ballistic, force, bounce, twobody, and pushpair tests contain no
 particles, and the recoil test a single particle; they must produce
 identical results on any number of procs.
-The momentum and overrun tests run through statistical gas, but their
-checks are exact: the lag-corrected momentum invariant holds to 1e-11
-and the overrun deletion count must be exactly zero.
+The momentum, overrun and spinleak tests run through statistical gas,
+but their checks are exact: the lag-corrected momentum invariant holds
+to 1e-11 and the deletion counts must be exactly zero.
 
 Usage:
 

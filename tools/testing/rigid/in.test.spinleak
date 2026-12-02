@@ -1,0 +1,43 @@
+# TEST: a diffuse body spinning at 0.08 radian per step in resting gas
+# seen from the rotating body a particle's path is curved, and the
+# Coriolis term bends one that leaves the surface slowly back into it
+# within the same step.  the moving-surf collision test must catch that
+# second collision: in a closed periodic box with no gas collisions the
+# number of particles is exactly conserved, so the cumulative count of
+# particles deleted inside the body (fix scalar) must stay zero.  the
+# spin is held constant by a huge moment of inertia
+#   in.test.spinleak3d is the same test for a cube spinning about a
+#   skew axis, which also re-enters through neighboring faces
+
+seed                12345
+
+variable            dist index 0
+if "${dist} == 1" then "global surfs explicit/distributed"
+dimension           2
+boundary            p p p
+
+create_box          0 10 0 10 -0.5 0.5
+create_grid         20 20 1
+
+global              nrho 1.0e18 fnum 2.0e15
+
+species             air.species N
+mixture             air N vstream 0 0 0 temp 300.0
+
+read_surf           data.circle24 group body
+surf_collide        1 diffuse 300.0 1.0
+surf_modify         all collide 1
+
+create_particles    air n 0
+
+timestep            2.0e-4
+global              rigid yes
+
+# omega = 400 rad/s = 0.08 radian per step
+fix                 1 rigid body single body &
+                    mass 1.0e6 com 5 5 0 vcom 0 0 0 &
+                    moi 5.0e5 5.0e5 1.0e6 0 0 0 angmom 0 0 4.0e8
+
+stats               100
+stats_style         step np f_1 f_1[15]
+run                 2000

@@ -647,7 +647,7 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
   cellint *neigh;
   double dtremain,frac,newfrac,param,minparam,rnew,dtsurf,tc,tmp;
   double xnew[3],xhold[3],xc[3],vc[3],minxc[3],minvc[3];
-  int minmoving,minbody,mapbody;
+  int minmoving,minbody,mapbody,reentry;
   double nhit[3],vwallhit[3],minnorm[3],minvwall[3],vpre[3];
   int isppre = 0;                // species of the particle before a hit on
   double wtpre = 1.0;            //   a moving body surf, and its weight
@@ -1180,9 +1180,9 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
             // skip collisions with previous surf,
             //   but not for axisymmetric or moving rigid-body surfs
             //   a rotating surf can sweep back into a particle it just
-            //   reflected, but only after a finite fraction of the path,
-            //   so a re-hit of the previous surf at param ~ 0 is round-off
-            //   and is rejected below
+            //   reflected; a re-hit of the previous surf at param ~ 0 is
+            //   round-off and is rejected below, unless the path has
+            //   curved back into the body (reentry, set below)
             // not considered collision if 2 params are tied and one INSIDE surf
             // if collision occurs, perform collision with surface model
             // reset x,v,xnew,dtremain and continue single particle trajectory
@@ -1196,6 +1196,7 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
             minparam = 2.0;
             minmoving = 0;
             mapbody = -1;
+            reentry = 0;
 
             for (m = 0; m < nsurf; m++) {
               isurf = csurfs[m];
@@ -1213,6 +1214,12 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
               //   rest of that body's elements in this cell
               // in 2d the mapped z is zero up to round-off; it is set to
               //   zero exactly, as the static line test expects
+              // reentry = path starts on this body's surface (the particle
+              //   was just reflected by it) and its mapped end lies behind
+              //   the plane of the element it left: seen from a rotating
+              //   body the path has curved back, and the body's elements
+              //   are also tested on the exact curved path, which the
+              //   chord from a point on the surface cannot stand in for
 
               if (DIM > 1 && RIGID && rigidmap[isurf] >= 0 &&
                   rigidmap[isurf] != mapbody) {
@@ -1222,6 +1229,19 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
                                           fixrigid->omega[ib],ymap0,ymap1);
                 if (DIM == 2) ymap0[2] = ymap1[2] = 0.0;
                 mapbody = ib;
+                reentry = 0;
+                if (exclude >= 0 && rigidmap[exclude] == ib) {
+                  double *ep,*en;
+                  if (DIM == 3) {
+                    ep = tris[exclude].p1;
+                    en = tris[exclude].norm;
+                  } else {
+                    ep = lines[exclude].p1;
+                    en = lines[exclude].norm;
+                  }
+                  if ((ymap1[0]-ep[0])*en[0] + (ymap1[1]-ep[1])*en[1] +
+                      (ymap1[2]-ep[2])*en[2] < 0.0) reentry = 1;
+                }
               }
 
               if (DIM == 3) {
@@ -1234,6 +1254,7 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
                                               tri->norm,fixrigid->xcm[ib],
                                               fixrigid->vcm[ib],
                                               fixrigid->omega[ib],ymap0,ymap1,
+                                              reentry,
                                               xc,nhit,vwallhit,param,side);
                 } else {
                   hitflag = Geometry::
@@ -1251,6 +1272,7 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
                                                line->norm,fixrigid->xcm[ib],
                                                fixrigid->vcm[ib],
                                                fixrigid->omega[ib],ymap0,ymap1,
+                                               reentry,
                                                xc,nhit,vwallhit,param,side);
                 } else {
                   hitflag = Geometry::
@@ -1340,7 +1362,12 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
               }
 #endif
 
-              if (RIGID && hitflag && isurf == exclude && param < EPSREHIT)
+              // a re-hit of the surf just hit at param ~ 0 is round-off,
+              //   unless the path has curved back into the body (reentry),
+              //   in which case any re-hit is a real second collision
+
+              if (RIGID && hitflag && isurf == exclude && param < EPSREHIT &&
+                  !reentry)
                 hitflag = 0;
 
               if (hitflag && param < minparam && side == OUTSIDE) {

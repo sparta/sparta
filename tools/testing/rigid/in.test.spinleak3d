@@ -1,0 +1,38 @@
+# TEST: a diffuse cube spinning at 0.06 radian per step about a skew
+# axis in resting gas; same test as in.test.spinleak, in 3d, where a
+# curved path also re-enters through the faces next to the one it left
+# the particle count is exactly conserved and no particle may be
+# deleted inside the body
+
+seed                12345
+
+variable            dist index 0
+if "${dist} == 1" then "global surfs explicit/distributed"
+dimension           3
+boundary            p p p
+
+create_box          0 4 0 4 0 4
+create_grid         16 16 16
+
+global              nrho 1.0e18 fnum 1.0e15
+
+species             air.species N
+mixture             air N vstream 0 0 0 temp 300.0
+
+read_surf           sdata.cube group body rotate 30 1 1 0 trans 2.03 1.97 2.01
+surf_collide        1 diffuse 300.0 1.0
+surf_modify         all collide 1
+
+create_particles    air n 0
+
+timestep            2.0e-4
+global              rigid yes
+
+# |omega| = 300 rad/s = 0.06 radian per step about (0.8,0,0.6)
+fix                 1 rigid body single body &
+                    mass 1.0e6 com 2.03 1.97 2.01 vcom 0 0 0 &
+                    moi 1.0e6 1.0e6 1.0e6 0 0 0 angmom 2.4e8 0 1.8e8
+
+stats               100
+stats_style         step np f_1
+run                 1500
