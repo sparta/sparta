@@ -175,14 +175,38 @@ def prepare(run):
             os.symlink(os.path.abspath(src), dst)
 
 
+_BIND = None
+
+
+def mpi_launch(np):
+    """the MPI launcher for np ranks.  Open MPI binds the ranks of a small
+    job to cores counted from core 0 in every separate mpirun, so
+    concurrent single-rank jobs would all share core 0; binding is turned
+    off for Open MPI.  SPARTA_MPIRUN_ARGS, when set, replaces that choice
+    (e.g. "" for a site launcher that binds sensibly by itself)."""
+    global _BIND
+    launcher = shlex.split(os.environ.get("SPARTA_MPIRUN", "mpirun"))
+    extra = os.environ.get("SPARTA_MPIRUN_ARGS")
+    if extra is None:
+        if _BIND is None:
+            try:
+                v = subprocess.run(launcher + ["--version"],
+                                   capture_output=True, text=True,
+                                   timeout=60).stdout
+            except (OSError, subprocess.SubprocessError):
+                v = ""
+            _BIND = "--bind-to none" if "Open MPI" in v else ""
+        extra = _BIND
+    return launcher + shlex.split(extra) + ["-np", str(np)]
+
+
 def start_cpu(run, np=None):
     """start one run on the CPU with np MPI ranks, without waiting"""
     if not have(run.kind):
         raise FileNotFoundError("no '%s' executable: run ./build.sh first"
                                 % run.kind)
     prepare(run)
-    cmd = shlex.split(os.environ.get("SPARTA_MPIRUN", "mpirun")) + \
-        ["-np", str(np or int(os.environ.get("SPARTA_NP", "4")))] + \
+    cmd = mpi_launch(np or int(os.environ.get("SPARTA_NP", "4"))) + \
         run.command()
     env = dict(os.environ, OMPI_ALLOW_RUN_AS_ROOT="1",
                OMPI_ALLOW_RUN_AS_ROOT_CONFIRM="1")
