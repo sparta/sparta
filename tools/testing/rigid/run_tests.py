@@ -359,6 +359,38 @@ def test_overrun(exe_cmd):
     return fails
 
 
+def spin_leak(exe_cmd, deck):
+    rc, out = run_deck(exe_cmd, deck)
+    if rc:
+        return ["run failed with exit code %d" % rc]
+    rows = parse_stats(out)
+    if not rows:
+        return ["no stats output"]
+    fails = []
+    # f_1 (scalar) = cumulative particles deleted inside the body
+    # a particle leaving the spinning surface slowly is bent back into
+    # the body by the Coriolis term of the rotating frame; the mover
+    # must find that second collision on the exact curved path, which
+    # the chord from the hit point cannot see.  the box is periodic and
+    # the gas collisionless, so the particle count is exactly conserved
+    ndel = rows[-1]["f_1"] - rows[0]["f_1"]
+    if ndel != 0:
+        fails.append("deleted %g particles inside the spinning body: a "
+                     "particle curving back into it was not caught" % ndel)
+    if rows[-1]["Np"] != rows[0]["Np"]:
+        fails.append("particle count changed from %g to %g"
+                     % (rows[0]["Np"], rows[-1]["Np"]))
+    return fails
+
+
+def test_spinleak(exe_cmd):
+    return spin_leak(exe_cmd, "in.test.spinleak")
+
+
+def test_spinleak3d(exe_cmd):
+    return spin_leak(exe_cmd, "in.test.spinleak3d")
+
+
 def compare_remap_modes(exe_cmd, deck, keys, labels):
     """Run deck in both remap modes, require identical final values."""
     results = {}
@@ -2216,6 +2248,8 @@ TESTS = [
     ("momentum", test_momentum),
     ("recoil", test_recoil),
     ("overrun", test_overrun),
+    ("spinleak", test_spinleak),
+    ("spinleak3d", test_spinleak3d),
     ("remap", test_remap),
     ("multiremap", test_multiremap),
     ("transplane", test_transplane),
@@ -2282,7 +2316,7 @@ TESTS = [
 
 DIST_TESTS = {"ballistic", "force", "rotation", "bounce", "restitution",
               "momentum",
-              "overrun",
+              "overrun", "spinleak", "spinleak3d",
               "remap", "multiremap", "transplane", "staticdist",
               "staticdist3d",
               "splitcell", "gridchange", "exitbox", "twobody", "pushpair",

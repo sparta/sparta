@@ -390,12 +390,28 @@ when the crossing lies near the edge between two elements: the chord
 meets the plane of an element at a slightly different place than the
 curved path does, so a crossing close to a shared edge can be
 attributed to the neighboring element, or fall just off the end of
-both.  This is not a leakage path.  The chord is a single segment
-tested against every element of the body, so a watertight body stays
-watertight in the mapped frame and a particle cannot pass through the
-surface undetected; a missed crossing of this kind is a grazing
-contact which leaves the particle on the side it started, having
-transferred almost no momentum.  The effect scales with the rotation
+both.  This is not a leakage path.  For a path which starts outside
+the body, the chord is a single segment tested against every element
+of the body, so a watertight body stays watertight in the mapped frame
+and a particle cannot pass through the surface undetected; a missed
+crossing of this kind is a grazing contact which leaves the particle
+on the side it started, having transferred almost no momentum.
+
+A path which starts *on* the body, i.e. the rest of the step of a
+particle the body has just reflected, needs one more test.  Seen from
+the rotating body, the Coriolis term bends a particle which leaves the
+surface slowly back towards it, and one whose normal speed relative to
+the wall is below about \|w\| times its speed times dt re-crosses the
+surface within the step.  The chord from the hit point then runs
+inside the body and crosses no element.  Such a path is recognized by
+its mapped end lying behind the plane of the element it left, which a
+departing particle can only reach by curving back; this happens for
+about 1 in 10^4 reflections from a body spinning at 0.01 to 0.02
+radian per step.  For those paths only, the elements of the body are
+also tested on the exact curved path, and the particle collides again
+with the element it re-enters through, which may be the one it left or
+a neighbor.  Without this test such particles ended the step inside
+the body and were deleted.  The effect scales with the rotation
 angle per step, which is why a warning is issued when that angle
 exceeds 0.1 radian (see below).
 

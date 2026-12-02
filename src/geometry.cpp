@@ -26,6 +26,7 @@
 #define NOFACE -1           // outface value matching no cell face
 #define EPSREFINE 1.0e-15   // converged hit-fraction Newton step
 #define MAXREFINE 10        // iteration cap for the same
+#define MAXREENTRY 60       // iteration cap for a curved-path re-entry
 
 enum{OUTSIDE,INSIDE,ONSURF2OUT,ONSURF2IN};    // same as Update
 
@@ -953,6 +954,178 @@ static void refine_moving_param(double *start, double *stop,
 }
 
 /* ----------------------------------------------------------------------
+   find a re-entry into a moving body element which the chord test
+     cannot see, for a particle path which starts on the surface of the
+     body, i.e. a particle the body has just reflected
+   seen from a rotating body the particle path is curved: the Coriolis
+     term 2 omega x u bends a particle moving at speed u relative to the
+     body by up to 2 |omega| |u|, so a particle which leaves the surface
+     with a normal speed below about |omega| |u| tsub can be bent back
+     across the surface within the same step.  the chord through the
+     mapped path endpoints then starts on the surface and runs inside the
+     body, crossing no element, and the particle ends the step inside the
+     body.  it can re-enter through the element it left, or through a
+     neighbor whose plane the curved path crosses twice, out beyond the
+     shared edge and back in, while the chord does not cross it at all
+   the caller only asks for paths which start on this body's surface and
+     whose mapped end lies behind the plane of the element just hit; a
+     departing path can only get there by curving back, so this is rare
+     (about 1e-4 of the reflections from a body spinning at 0.01 to 0.02
+     radian per step), and the exact work below is done only then
+   f(h) = normal distance of the exactly mapped particle position from
+     the plane of the element, h = fraction of the path
+   an inward crossing needs f(1) < 0 and f > 0 somewhere before it.  a
+     cubic Hermite model of f, from its exact values and slopes at the
+     two ends of the path, locates the outward excursion: the rotation
+     per step is small, so f is close to a quadratic and the maximum of
+     the model is close to the true one.  f is evaluated exactly there,
+     and if it is positive the inward crossing is bracketed between that
+     point and the end of the path and found by the same safeguarded
+     Newton iteration as refine_moving_param()
+   the crossing counts only if the mapped crossing point lies within the
+     element: the segment v0-v1 in 2d (v2 = NULL), the triangle v0-v1-v2
+     with outward normal (v1-v0) x (v2-v0) in 3d
+   return true and the hit fraction h of the path if so
+------------------------------------------------------------------------- */
+
+static bool moving_reentry(double *start, double *stop,
+                           double t0, double tsub,
+                           double *v0, double *v1, double *v2, double *norm,
+                           double *xcm0, double *vcm, double *omega,
+                           double *y0, double *y1, double &h)
+{
+  double x[3],y[3],dy[3],u[3],delta[3];
+
+  if (omega[0] == 0.0 && omega[1] == 0.0 && omega[2] == 0.0) return false;
+  if (tsub == 0.0) return false;
+
+  MathExtra::sub3(y1,v0,delta);
+  double f1 = MathExtra::dot3(delta,norm);
+  if (f1 >= 0.0) return false;
+  MathExtra::sub3(y0,v0,delta);
+  double f0 = MathExtra::dot3(delta,norm);
+
+  u[0] = (stop[0]-start[0])/tsub - vcm[0];
+  u[1] = (stop[1]-start[1])/tsub - vcm[1];
+  u[2] = (stop[2]-start[2])/tsub - vcm[2];
+
+  // slopes df/dh at the two ends of the path
+
+  body_frame_state(start,u,t0,xcm0,vcm,omega,y,dy);
+  double g0 = tsub*MathExtra::dot3(dy,norm);
+  body_frame_state(stop,u,t0+tsub,xcm0,vcm,omega,y,dy);
+  double g1 = tsub*MathExtra::dot3(dy,norm);
+
+  // Hermite model p(h) = f0 + g0 h + a2 h^2 + a3 h^3
+  // its largest value on [0,1) is at h = 0 or at a root of
+  //   p'(h) = g0 + 2 a2 h + 3 a3 h^2 inside (0,1)
+  // a maximum at h = 0 with f0 > 0 is a single crossing, which the chord
+  //   test already finds, so only an interior maximum is of interest
+
+  double a2 = 3.0*(f1-f0) - 2.0*g0 - g1;
+  double a3 = 2.0*(f0-f1) + g0 + g1;
+
+  double roots[2];
+  int nroot = 0;
+  if (a3 == 0.0) {
+    if (a2 != 0.0) roots[nroot++] = -0.5*g0/a2;
+  } else {
+    double disc = a2*a2 - 3.0*a3*g0;
+    if (disc >= 0.0) {
+      double sq = sqrt(disc);
+      roots[nroot++] = (-a2 + sq) / (3.0*a3);
+      roots[nroot++] = (-a2 - sq) / (3.0*a3);
+    }
+  }
+
+  double hm = 0.0;
+  double pm = f0;
+  for (int k = 0; k < nroot; k++) {
+    double r = roots[k];
+    if (r <= 0.0 || r >= 1.0) continue;
+    double p = f0 + r*(g0 + r*(a2 + r*a3));
+    if (p > pm) {
+      hm = r;
+      pm = p;
+    }
+  }
+  if (hm == 0.0) return false;
+
+  // exact f at the model's maximum
+
+  x[0] = start[0] + hm*(stop[0]-start[0]);
+  x[1] = start[1] + hm*(stop[1]-start[1]);
+  x[2] = start[2] + hm*(stop[2]-start[2]);
+  body_frame_state(x,u,t0+hm*tsub,xcm0,vcm,omega,y,dy);
+  MathExtra::sub3(y,v0,delta);
+  double fm = MathExtra::dot3(delta,norm);
+  if (fm <= 0.0) return false;
+
+  // inward crossing bracketed by f(hm) > 0 > f(1)
+  // Newton from the secant estimate, bisection when a step leaves the
+  //   bracket; bisection alone reaches round-off in MAXREENTRY steps
+
+  double lo = hm;
+  double hi = 1.0;
+  double hh = hm + (1.0-hm)*fm/(fm-f1);
+
+  for (int iter = 0; iter < MAXREENTRY; iter++) {
+    x[0] = start[0] + hh*(stop[0]-start[0]);
+    x[1] = start[1] + hh*(stop[1]-start[1]);
+    x[2] = start[2] + hh*(stop[2]-start[2]);
+    body_frame_state(x,u,t0+hh*tsub,xcm0,vcm,omega,y,dy);
+    MathExtra::sub3(y,v0,delta);
+    double f = MathExtra::dot3(delta,norm);
+    if (f == 0.0) break;
+    if (f > 0.0) lo = hh;
+    else hi = hh;
+
+    double df = tsub*MathExtra::dot3(dy,norm);
+    double hnew = (df != 0.0) ? hh - f/df : 0.5*(lo+hi);
+    if (fabs(hnew-hh) <= EPSREFINE) {
+      hh = hnew;
+      break;
+    }
+    if (hnew <= lo || hnew >= hi) hnew = 0.5*(lo+hi);
+    if (hi-lo <= EPSREFINE) {
+      hh = hnew;
+      break;
+    }
+    hh = hnew;
+  }
+
+  // mapped crossing point, and whether it lies within the element
+
+  x[0] = start[0] + hh*(stop[0]-start[0]);
+  x[1] = start[1] + hh*(stop[1]-start[1]);
+  x[2] = start[2] + hh*(stop[2]-start[2]);
+  body_frame_point(x,t0+hh*tsub,xcm0,vcm,omega,y);
+
+  if (v2 == nullptr) {
+    double e[3];
+    MathExtra::sub3(v1,v0,e);
+    MathExtra::sub3(y,v0,delta);
+    double len2 = e[0]*e[0] + e[1]*e[1];
+    double s = (delta[0]*e[0] + delta[1]*e[1]) / len2;
+    if (s < 0.0 || s > 1.0) return false;
+  } else {
+    double e[3],c[3];
+    double *a[3] = {v0,v1,v2};
+    for (int k = 0; k < 3; k++) {
+      double *p = a[k];
+      double *q = a[(k+1)%3];
+      MathExtra::sub3(q,p,e);
+      MathExtra::sub3(y,p,delta);
+      MathExtra::cross3(e,delta,c);
+      if (MathExtra::dot3(c,norm) < 0.0) return false;
+    }
+  }
+
+  h = hh;
+  return true;
+}
+
+/* ----------------------------------------------------------------------
    detect intersection between the path of a moving particle and
      a line segment which is part of a moving rigid body
    start,stop = particle path endpoints at times T0 and T0+TSUB
@@ -971,12 +1144,17 @@ static void refine_moving_param(double *start, double *stop,
      the element, so the caller shares them across the body's elements
      in 2d the caller sets their z to exactly zero, as the static line
      test expects of its path endpoints
+   reentry = 1 if the path starts on this body's surface and its mapped
+     end lies behind the plane of the element just hit, i.e. the path
+     has curved back towards the body; set once per path by the caller
    method: use the static line_line_intersect() on the chord through the
      mapped points
    exact for a translating body; for a rotating body the mapped path is
      curved, and the chord through its endpoints mis-times the crossing
      by a fraction of the step which is first order in the rotation per
-     step (see refine_moving_param(), which corrects it)
+     step (see refine_moving_param(), which corrects it), and misses a
+     re-entry of a path starting on the surface (see moving_reentry(),
+     which finds it when reentry is set)
    a nearly stationary particle swept over by an advancing surf IS
      detected, since the mapped path reflects the relative motion
    return TRUE if there is an intersection, else FALSE
@@ -993,20 +1171,35 @@ bool line_line_moving_intersect(double *start, double *stop,
                                 double t0, double tsub,
                                 double *v0, double *v1, double *norm,
                                 double *xcm0, double *vcm, double *omega,
-                                double *y0, double *y1,
+                                double *y0, double *y1, int reentry,
                                 double *point, double *nhit, double *vwall,
                                 double &param, int &side)
 {
   double yc[3];
 
   bool hit = line_line_intersect(y0,y1,v0,v1,norm,yc,param,side);
-  if (!hit) return false;
 
   // the chord is only a first-order-accurate stand-in for the mapped
   //   path of a rotating body: refine the hit fraction on the exact
   //   mapped path before deriving anything from it
 
-  refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,y0,y1,param);
+  if (hit)
+    refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,
+                        y0,y1,param);
+
+  // a path which starts on this body's surface and curves back into it
+  //   can re-enter where the chord sees no crossing, see moving_reentry()
+
+  double hre;
+  if (reentry && moving_reentry(start,stop,t0,tsub,v0,v1,nullptr,norm,
+                                xcm0,vcm,omega,y0,y1,hre) &&
+      (!hit || side != OUTSIDE || hre < param)) {
+    hit = true;
+    param = hre;
+    side = OUTSIDE;
+  }
+
+  if (!hit) return false;
 
   // thit = time of collision measured from start of step
   // hit pt is along the particle's straight space-frame path
@@ -1542,18 +1735,31 @@ bool line_tri_moving_intersect(double *start, double *stop,
                                double *v0, double *v1, double *v2,
                                double *norm,
                                double *xcm0, double *vcm, double *omega,
-                               double *y0, double *y1,
+                               double *y0, double *y1, int reentry,
                                double *point, double *nhit, double *vwall,
                                double &param, int &side)
 {
   double yc[3];
 
   bool hit = line_tri_intersect(y0,y1,v0,v1,v2,norm,yc,param,side);
+
+  // refine the hit fraction on the exact mapped path, and look for a
+  //   curved-path re-entry the chord cannot see, as in 2d
+
+  if (hit)
+    refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,
+                        y0,y1,param);
+
+  double hre;
+  if (reentry && moving_reentry(start,stop,t0,tsub,v0,v1,v2,norm,
+                                xcm0,vcm,omega,y0,y1,hre) &&
+      (!hit || side != OUTSIDE || hre < param)) {
+    hit = true;
+    param = hre;
+    side = OUTSIDE;
+  }
+
   if (!hit) return false;
-
-  // refine the hit fraction on the exact mapped path, as in 2d
-
-  refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,y0,y1,param);
 
   // thit = time of collision measured from start of step
   // hit pt is along the particle's straight space-frame path
