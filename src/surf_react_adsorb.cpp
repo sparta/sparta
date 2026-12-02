@@ -167,6 +167,8 @@ SurfReactAdsorb::SurfReactAdsorb(SPARTA *sparta, int narg, char **arg) :
   nu_react = NULL;
   nu_tau = NULL;
   rxn_occur = NULL;
+  face_tau = NULL;
+  tau = NULL;
 
   // initialize PS added particle data structs
 
@@ -344,9 +346,11 @@ SurfReactAdsorb::~SurfReactAdsorb()
     surf->remove_custom(area_index);
     weight_index = surf->find_custom((char *) "weight");
     surf->remove_custom(weight_index);
+    // tau is only created in init(), so may not exist if no run was done
+
     if (psflag) {
       tau_index = surf->find_custom((char *) "tau");
-      surf->remove_custom(tau_index);
+      if (tau_index >= 0) surf->remove_custom(tau_index);
     }
   }
 
@@ -463,6 +467,10 @@ void SurfReactAdsorb::create_per_surf_state()
   } else if (flag < 0)
     error->all(FLERR,"Surf react/adsorb custom attribute(s) already exist");
 
+  else if (surf->esize[species_state_index] != nspecies_surf)
+    error->all(FLERR,"Surf react/adsorb custom attribute nstick_species "
+               "has wrong number of surface species");
+
   // allocate and intialize surf_species_delta
   // stores changes in each nlocal+nghost surf due to reactions
 
@@ -470,7 +478,7 @@ void SurfReactAdsorb::create_per_surf_state()
   memory->create(surf_species_delta,nall,nspecies_surf,
                  "react/adsorb:surf_species_delta");
   if (nall) memset(&surf_species_delta[0][0],0,
-		   (bigint) nall*nspecies_surf*sizeof(int));
+                   (bigint) nall*nspecies_surf*sizeof(int));
 
   species_delta = surf_species_delta;
 
@@ -485,7 +493,7 @@ void SurfReactAdsorb::create_per_surf_state()
 
   // clear mark vector
 
-  memset(mark,0,nall*sizeof(int));
+  if (nall) memset(mark,0,nall*sizeof(int));
 }
 
 /* ---------------------------------------------------------------------- */
@@ -531,7 +539,10 @@ void SurfReactAdsorb::init()
     } else if (mode == SURF) {
       tau_index = surf->find_custom((char *) "tau");
       if (tau_index < 0)
-	tau_index = surf->add_custom((char *) "tau",DOUBLE,nactive_ps);
+        tau_index = surf->add_custom((char *) "tau",DOUBLE,nactive_ps);
+      else if (surf->esize[tau_index] != nactive_ps)
+        error->all(FLERR,"Surf react/adsorb custom attribute tau "
+                   "has wrong number of PS reactions");
       tau = surf->edarray[surf->ewhich[tau_index]];
     }
   }
@@ -560,41 +571,41 @@ void SurfReactAdsorb::init()
     if (domain->dimension == 2) {
       int m = 0;
       for (int isurf = me; isurf < nslocal; isurf += nprocs) {
-	isr = lines[isurf].isr;
-	if (isr >= 0 && surf->sr[isr] == this) {
-	  area[m] = surf->line_size(&lines[isurf]);
-	  weight[m] = 1.0;
-	}
-	m++;
+        isr = lines[isurf].isr;
+        if (isr >= 0 && surf->sr[isr] == this) {
+          area[m] = surf->line_size(&lines[isurf]);
+          weight[m] = 1.0;
+        }
+        m++;
       }
     } else {
       double tmp;
       int m = 0;
       for (int isurf = me; isurf < nslocal; isurf += nprocs) {
-	isr = tris[isurf].isr;
-	if (isr >= 0 && surf->sr[isr] == this) {
-	  area[m] = surf->tri_size(&tris[isurf],tmp);
-	  weight[m] = 1.0;
-	}
-	m++;
+        isr = tris[isurf].isr;
+        if (isr >= 0 && surf->sr[isr] == this) {
+          area[m] = surf->tri_size(&tris[isurf],tmp);
+          weight[m] = 1.0;
+        }
+        m++;
       }
     }
 
   } else if (distributed) {
     if (domain->dimension == 2) {
       for (int isurf = 0; isurf < nsown; isurf++) {
-	isr = mylines[isurf].isr;
-	if (isr < 0 || surf->sr[isr] != this) continue;
-	area[isurf] = surf->line_size(&mylines[isurf]);
-	weight[isurf] = 1.0;
+        isr = mylines[isurf].isr;
+        if (isr < 0 || surf->sr[isr] != this) continue;
+        area[isurf] = surf->line_size(&mylines[isurf]);
+        weight[isurf] = 1.0;
       }
     } else {
       double tmp;
       for (int isurf = 0; isurf < nsown; isurf++) {
-	isr = mytris[isurf].isr;
-	if (isr < 0 || surf->sr[isr] != this) continue;
-	area[isurf] = surf->tri_size(&mytris[isurf],tmp);
-	weight[isurf] = 1.0;
+        isr = mytris[isurf].isr;
+        if (isr < 0 || surf->sr[isr] != this) continue;
+        area[isurf] = surf->tri_size(&mytris[isurf],tmp);
+        weight[isurf] = 1.0;
       }
     }
   }
@@ -675,11 +686,10 @@ int SurfReactAdsorb::react(Particle::OnePart *&ip, int isurf, double *norm,
   double scatter_prob = 0.0, correction = 1.0;
   //int check_ads = 0, ads_index = -1;
 
-  int coeff_val = 1;
-
   for (int i = 0; i < n; i++) {
     r = &rlist_gs[list[i]];
 
+    int coeff_val = 1;
     if (r->style == ARRHENIUS) coeff_val = 3;
 
     switch (r->type) {
@@ -1236,7 +1246,7 @@ void SurfReactAdsorb::grid_changed()
 
   if (update->ntimestep % nsync)
     error->all(FLERR,"Grid changed on timestep when "
-	       "surf_react adsorb sync did not occur");
+               "surf_react adsorb sync did not occur");
 
   // realloc species_delta and mark, init to zeroes
 
@@ -1245,12 +1255,12 @@ void SurfReactAdsorb::grid_changed()
   memory->create(surf_species_delta,nall,nspecies_surf,
                  "react/adsorb:surf_species_delta");
   if (nall) memset(&surf_species_delta[0][0],0,
-		   (bigint) nall*nspecies_surf*sizeof(int));
+                   (bigint) nall*nspecies_surf*sizeof(int));
   species_delta = surf_species_delta;
 
   memory->destroy(mark);
   memory->create(mark,nall,"react/adsorb:mark");
-  memset(mark,0,nall*sizeof(int));
+  if (nall) memset(mark,0,nall*sizeof(int));
 
   // inverse spread of tau from local to owned custom values
   // needed because local unique surfs have been performing PS chem
@@ -1313,8 +1323,8 @@ void SurfReactAdsorb::PS_chemistry()
     if (me == 0) {
       for (int iface = 0; iface < nface; iface++) {
         if (domain->surf_react[iface] != this_index) continue;
-	isc = domain->surf_collide[iface];
-	PS_react(iface,isc,face_norm[iface]);
+        isc = domain->surf_collide[iface];
+        PS_react(iface,isc,face_norm[iface]);
       }
     }
 
@@ -1322,19 +1332,19 @@ void SurfReactAdsorb::PS_chemistry()
     if (!distributed) {
       int nslocal = surf->nlocal;
       if (domain->dimension == 2) {
-	for (int isurf = me; isurf < nslocal; isurf += nprocs) {
-	  if (lines[isurf].isr != this_index) continue;
-	  isc = lines[isurf].isc;
-	  PS_react(isurf,isc,lines[isurf].norm);
-	  mark[isurf] = 1;
-	}
+        for (int isurf = me; isurf < nslocal; isurf += nprocs) {
+          if (lines[isurf].isr != this_index) continue;
+          isc = lines[isurf].isc;
+          PS_react(isurf,isc,lines[isurf].norm);
+          mark[isurf] = 1;
+        }
       } else {
-	for (int isurf = me; isurf < nslocal; isurf += nprocs) {
-	  if (tris[isurf].isr != this_index) continue;
-	  isc = tris[isurf].isc;
-	  PS_react(isurf,isc,tris[isurf].norm);
-	  mark[isurf] = 1;
-	}
+        for (int isurf = me; isurf < nslocal; isurf += nprocs) {
+          if (tris[isurf].isr != this_index) continue;
+          isc = tris[isurf].isc;
+          PS_react(isurf,isc,tris[isurf].norm);
+          mark[isurf] = 1;
+        }
       }
 
     } else {
@@ -1343,21 +1353,21 @@ void SurfReactAdsorb::PS_chemistry()
       int isurf;
 
       if (domain->dimension == 2) {
-	for (int m = 0; m < nunique; m++) {
-	  isurf = unique[m];
-	  if (lines[isurf].isr != this_index) continue;
-	  isc = lines[isurf].isc;
-	  PS_react(isurf,isc,lines[isurf].norm);
-	  mark[isurf] = 1;
-	}
+        for (int m = 0; m < nunique; m++) {
+          isurf = unique[m];
+          if (lines[isurf].isr != this_index) continue;
+          isc = lines[isurf].isc;
+          PS_react(isurf,isc,lines[isurf].norm);
+          mark[isurf] = 1;
+        }
       } else {
-	for (int m = 0; m < nunique; m++) {
-	  isurf = unique[m];
-	  if (tris[isurf].isr != this_index) continue;
-	  isc = tris[isurf].isc;
-	  PS_react(isurf,isc,tris[isurf].norm);
-	  mark[isurf] = 1;
-	}
+        for (int m = 0; m < nunique; m++) {
+          isurf = unique[m];
+          if (tris[isurf].isr != this_index) continue;
+          isc = tris[isurf].isc;
+          PS_react(isurf,isc,tris[isurf].norm);
+          mark[isurf] = 1;
+        }
       }
     }
   }
@@ -1493,7 +1503,7 @@ void SurfReactAdsorb::update_state_surf()
         maxtally += DELTA_TALLY;
         memory->grow(tally2surf,maxtally,"react/adsorb:tally2surf");
         memory->grow(incollate,maxtally,nspecies_surf,
-		     "react/adsorb:incollate");
+                     "react/adsorb:incollate");
       }
 
       tally2surf[ntally] = lines[i].id;
@@ -2410,8 +2420,14 @@ char *SurfReactAdsorb::reactionID(int m)
 
 int SurfReactAdsorb::match_reactant(char *species, int m)
 {
-  for (int i = 0; i < rlist_gs[m].nreactant; i++)
-    if (strcmp(species,rlist_gs[m].id_reactants[i]) == 0) return 1;
+  if (m < nlist_gs) {
+    for (int i = 0; i < rlist_gs[m].nreactant; i++)
+      if (strcmp(species,rlist_gs[m].id_reactants[i]) == 0) return 1;
+  } else {
+    OneReaction_PS *r = &rlist_ps[m-nlist_gs];
+    for (int i = 0; i < r->nreactant; i++)
+      if (strcmp(species,r->id_reactants[i]) == 0) return 1;
+  }
   return 0;
 }
 
@@ -2419,8 +2435,14 @@ int SurfReactAdsorb::match_reactant(char *species, int m)
 
 int SurfReactAdsorb::match_product(char *species, int m)
 {
-  for (int i = 0; i < rlist_gs[m].nproduct; i++)
-    if (strcmp(species,rlist_gs[m].id_products[i]) == 0) return 1;
+  if (m < nlist_gs) {
+    for (int i = 0; i < rlist_gs[m].nproduct; i++)
+      if (strcmp(species,rlist_gs[m].id_products[i]) == 0) return 1;
+  } else {
+    OneReaction_PS *r = &rlist_ps[m-nlist_gs];
+    for (int i = 0; i < r->nproduct; i++)
+      if (strcmp(species,r->id_products[i]) == 0) return 1;
+  }
   return 0;
 }
 
@@ -3095,9 +3117,17 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
         nsingle++;
         ireaction = nlist_gs + reactions_ps_list[i];
         tally_single[ireaction]++;
-        if (ncompute_tally)
-          for (m = 0; m < ncompute_tally; m++)
-            clist_active[m]->surf_tally(0.0,isurf,-1,ireaction+1,NULL,NULL,NULL);
+        // for box faces, isurf = face index and computes are boundary computes
+
+        if (ncompute_tally) {
+          if (mode == FACE)
+            for (m = 0; m < ncompute_tally; m++)
+              clist_active[m]->boundary_tally(0.0,isurf,domain->bflag[isurf],
+                                              ireaction+1,NULL,NULL,NULL);
+          else
+            for (m = 0; m < ncompute_tally; m++)
+              clist_active[m]->surf_tally(0.0,isurf,-1,ireaction+1,NULL,NULL,NULL);
+        }
 
         // update tau
 
@@ -3527,6 +3557,8 @@ void SurfReactAdsorb::random_point(int isurf, double *x)
         break;
       }
     }
+
+    if (domain->dimension == 2) x[2] = 0.0;
 
   } else if (mode == SURF) {
     if (domain->dimension == 2) {

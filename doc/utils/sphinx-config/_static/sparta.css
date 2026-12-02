@@ -1,0 +1,31 @@
+/* The SPARTA logo at the top of the sidebar: a round badge, so keep it
+   modest rather than the full sidebar width the theme allows. */
+.wy-side-nav-search .wy-dropdown > a img.logo,
+.wy-side-nav-search > a img.logo {
+  max-width: 140px;
+}
+
+/* The small logo beside the "Commands" link in the breadcrumbs. */
+.sparta-breadcrumbs-logo {
+  vertical-align: text-bottom;
+}
+
+/* The logo in the top bar on phones.  The theme styles ".wy-nav-top img"
+   as a 45px badge on a blue disc, sized for a larger logo; this one is
+   small and already round. */
+.wy-nav-top img.sparta-mobile-logo {
+  height: 30px;
+  width: 30px;
+  padding: 0;
+  margin-right: 8px;
+  background: none;
+  vertical-align: middle;
+}
+
+/* The theme hides the breadcrumbs' right-hand side on phones; keep the
+   logo and the "Commands" link, which are as useful there. */
+@media screen and (max-width: 480px) {
+  .wy-breadcrumbs li.wy-breadcrumbs-aside {
+    display: block;
+  }
+}

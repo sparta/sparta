@@ -91,6 +91,8 @@ class ReadSurf : protected Pointers {
   void read_points();
   void read_lines();
   void read_tris();
+  double numeric_one(char *);
+  int inumeric_one(char *);
 
   void add_line(surfint, int, double *, double *);
   void add_tri(surfint, int, double *, double *, double *);
@@ -182,7 +184,7 @@ Self-explanatory.
 
 E: Invalid read_surf geometry transformation for 2d simulation
 
-Cannot perform a transformation that changes z cooridinates of points
+Cannot perform a transformation that changes z coordinates of points
 for a 2d simulation.
 
 E: Unexpected end of data file
@@ -311,6 +313,6 @@ executable can be found and run.
 E: %d read_surf point pairs are too close
 
 A pair of points is very close together, relative to grid size,
-inidicating the grid is too large, or an ill-formed surface.
+indicating the grid is too large, or an ill-formed surface.
 
 */

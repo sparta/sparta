@@ -1,6 +1,6 @@
 /* ----------------------------------------------------------------------
    SPARTA - Stochastic PArallel Rarefied-gas Time-accurate Analyzer
-   http://sparta.sandia.gov
+   https://sparta.github.io
    Steve Plimpton, sjplimp@gmail.com, Michael Gallis, magalli@sandia.gov
    Sandia National Laboratories
 
@@ -331,6 +331,14 @@ int MPI_Group_incl(MPI_Group group, int n, int *ranks, MPI_Group *newgroup)
    else
      *newgroup = group;
    return 0;
+}
+
+/* ---------------------------------------------------------------------- */
+
+int MPI_Group_free(MPI_Group *group)
+{
+  *group = MPI_GROUP_NULL;
+  return 0;
 }
 /* ---------------------------------------------------------------------- */
 

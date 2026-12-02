@@ -886,7 +886,7 @@ void MarchingCubes::cleanup()
     // else delete now and add 2 tris to delete list
 
     if (nfacetri[icell][iface] == 2) {
-      norm = tris[facetris[icell][iface][0]].norm;
+      norm = surf->tris[facetris[icell][iface][0]].norm;
       idim = iface/2;
       if (iface % 2 && norm[idim] < 0.0) inwardnorm = 1;
       else if (iface % 2 == 0 && norm[idim] > 0.0) inwardnorm = 1;
@@ -931,13 +931,21 @@ void MarchingCubes::cleanup()
 
   if (!grid->hashfilled) grid->rehash();
 
-  qsort(dellist,ndelete,sizeof(int),compare_indices);
+  if (ndelete) qsort(dellist,ndelete,sizeof(int),compare_indices);
 
   tris = surf->tris;
   int nslocal = surf->nlocal;
   for (i = 0; i < ndelete; i++) {
     m = dellist[i];
-    if (m != nslocal-1) memcpy(&tris[m],&tris[nslocal-1],sizeof(Surf::Tri));
+
+    // deleted tri is last in list, nothing is moved so no csurfs to repoint
+
+    if (m == nslocal-1) {
+      nslocal--;
+      continue;
+    }
+
+    memcpy(&tris[m],&tris[nslocal-1],sizeof(Surf::Tri));
     nslocal--;
 
     icell = (*grid->hash)[tris[m].id];
@@ -1400,7 +1408,15 @@ bool MarchingCubes::test_interior(int s, int icase)
   return s<0;
 }
 
-/* ---------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------
+   modified interior test for cases 4, 6, 7, 10 and 12
+   this function, interior_ambiguity(), interior_ambiguity_verification()
+     and interior_test_case13() are adapted from the C-MC33 code by
+     L. Custodio, T. Etiene, S. Pesco and C. Silva, "Practical
+     considerations on Marching Cubes 33 topological correctness",
+     Computers & Graphics, 37, 840-850 (2013),
+     https://github.com/liscustodio/C_MC33
+------------------------------------------------------------------------- */
 
 bool MarchingCubes::modified_test_interior(int s, int icase)
 {
@@ -1491,7 +1507,7 @@ bool MarchingCubes::modified_test_interior(int s, int icase)
 
 int MarchingCubes::interior_ambiguity(int amb_face, int s)
 {
-  int edge;
+  int edge = -1;
 
   switch (amb_face) {
   case 1:
@@ -1529,6 +1545,12 @@ int MarchingCubes::interior_ambiguity_verification(int edge)
 {
   double t, At = 0.0, Bt = 0.0, Ct = 0.0, Dt = 0.0, a = 0.0, b = 0.0;
   double verify;
+
+  // no diagonal corner pair matched in interior_ambiguity(), only possible
+  //   when a corner value equals thresh exactly: no tunnel, same as the
+  //   default return at the end of this function (0 would select tunnel)
+
+  if (edge < 0) return 1;
 
   switch (edge) {
 
@@ -1857,7 +1879,10 @@ int MarchingCubes::interior_ambiguity_verification(int edge)
 }
 
 /* ----------------------------------------------------------------------
+   interior test for case 13
    return true if the interior is empty (two faces)
+   adapted from the C-MC33 code by Custodio et al.,
+     see modified_test_interior() above
 ------------------------------------------------------------------------- */
 
 bool MarchingCubes::interior_test_case13()
@@ -1925,6 +1950,7 @@ int compare_indices(const void *iptr, const void *jptr)
 
 void MarchingCubes::print_cube()
 {
-  fprintf(screen,"\t %d %d %d %d %d %d %d %d\n",
-         v000,v001,v011,v010,v100,v101,v111,v110);
+  if (screen)
+    fprintf(screen,"\t %d %d %d %d %d %d %d %d\n",
+            v000,v001,v011,v010,v100,v101,v111,v110);
 }

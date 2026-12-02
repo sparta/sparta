@@ -1,6 +1,6 @@
 /* ----------------------------------------------------------------------
    SPARTA - Stochastic PArallel Rarefied-gas Time-accurate Analyzer
-   http://sparta.sandia.gov
+   https://sparta.github.io
    Steve Plimpton, sjplimp@gmail.com, Michael Gallis, magalli@sandia.gov
    Sandia National Laboratories
 
@@ -147,6 +147,10 @@ void ComputeSurfCollisionTally::surf_tally(double dtremain, int isurf,
   // reactions can be tallied by compute surf/reaction/tally command
 
   if (reaction) return;
+
+  // skip if no original particle, e.g. emission by FixEmitSurf
+
+  if (!iorig) return;
 
   // skip if isurf not in surface group
 

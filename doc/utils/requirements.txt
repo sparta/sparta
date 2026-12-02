@@ -1,0 +1,7 @@
+Sphinx >= 6, < 9.2.0
+sphinx-rtd-theme
+sphinxcontrib-jquery
+Pygments
+docutils > 0.18, < 0.23
+sphinxcontrib-spelling
+sphinx-sitemap

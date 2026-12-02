@@ -1,6 +1,6 @@
 /* ----------------------------------------------------------------------
    SPARTA - Stochastic PArallel Rarefied-gas Time-accurate Analyzer
-   http://sparta.sandia.gov
+   https://sparta.github.io
    Steve Plimpton, sjplimp@gmail.com, Michael Gallis, magalli@sandia.gov
    Sandia National Laboratories
 
@@ -45,6 +45,7 @@ ComputeGasReactionGrid::ComputeGasReactionGrid(SPARTA *sparta, int narg, char **
 
   selectlist = NULL;
   reaction2col = NULL;
+  nlist_define = react->nlist;
 
   if (strcmp(arg[4],"all") == 0) {
     if (narg != 5) error->all(FLERR,"Illegal compute gas/reaction/grid command");
@@ -113,6 +114,14 @@ ComputeGasReactionGrid::~ComputeGasReactionGrid()
 
 void ComputeGasReactionGrid::init()
 {
+  // ncol and reaction2col were sized from react->nlist at construction,
+  //   a re-issued react command with more reactions would index them
+  //   out of bounds; fewer reactions, or none (react none), are safe
+
+  if (mode != ALL && react && react->nlist > nlist_define)
+    error->all(FLERR,"Compute gas/reaction/grid reactions changed "
+               "since compute was defined");
+
   reallocate();
 }
 

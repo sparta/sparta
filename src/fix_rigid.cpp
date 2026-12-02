@@ -192,42 +192,42 @@ FixRigid::FixRigid(SPARTA *sparta, int narg, char **arg) :
     while (jarg < iarg+22) {
       if (strcmp(arg[jarg],"mass") == 0) {
         BODY_ARGS(2);
-	massflag = 1;
-	massone = input->numeric(FLERR,arg[jarg+1]);
-	jarg += 2;
+        massflag = 1;
+        massone = input->numeric(FLERR,arg[jarg+1]);
+        jarg += 2;
       } else if (strcmp(arg[jarg],"com") == 0) {
         BODY_ARGS(4);
-	comflag = 1;
-	xcmone[0] = input->numeric(FLERR,arg[jarg+1]);
-	xcmone[1] = input->numeric(FLERR,arg[jarg+2]);
-	xcmone[2] = input->numeric(FLERR,arg[jarg+3]);
-	jarg += 4;
+        comflag = 1;
+        xcmone[0] = input->numeric(FLERR,arg[jarg+1]);
+        xcmone[1] = input->numeric(FLERR,arg[jarg+2]);
+        xcmone[2] = input->numeric(FLERR,arg[jarg+3]);
+        jarg += 4;
       } else if (strcmp(arg[jarg],"moi") == 0) {
         BODY_ARGS(7);
-	moiflag = 1;
-	moione[0] = input->numeric(FLERR,arg[jarg+1]);
-	moione[1] = input->numeric(FLERR,arg[jarg+2]);
-	moione[2] = input->numeric(FLERR,arg[jarg+3]);
-	moione[3] = input->numeric(FLERR,arg[jarg+4]);
-	moione[4] = input->numeric(FLERR,arg[jarg+5]);
-	moione[5] = input->numeric(FLERR,arg[jarg+6]);
-	jarg += 7;
+        moiflag = 1;
+        moione[0] = input->numeric(FLERR,arg[jarg+1]);
+        moione[1] = input->numeric(FLERR,arg[jarg+2]);
+        moione[2] = input->numeric(FLERR,arg[jarg+3]);
+        moione[3] = input->numeric(FLERR,arg[jarg+4]);
+        moione[4] = input->numeric(FLERR,arg[jarg+5]);
+        moione[5] = input->numeric(FLERR,arg[jarg+6]);
+        jarg += 7;
       } else if (strcmp(arg[jarg],"vcom") == 0) {
         BODY_ARGS(4);
-	vcomflag = 1;
-	vcmone[0] = input->numeric(FLERR,arg[jarg+1]);
-	vcmone[1] = input->numeric(FLERR,arg[jarg+2]);
-	vcmone[2] = input->numeric(FLERR,arg[jarg+3]);
-	jarg += 4;
+        vcomflag = 1;
+        vcmone[0] = input->numeric(FLERR,arg[jarg+1]);
+        vcmone[1] = input->numeric(FLERR,arg[jarg+2]);
+        vcmone[2] = input->numeric(FLERR,arg[jarg+3]);
+        jarg += 4;
       } else if (strcmp(arg[jarg],"angmom") == 0) {
         BODY_ARGS(4);
-	angmomflag = 1;
-	angmomone[0] = input->numeric(FLERR,arg[jarg+1]);
-	angmomone[1] = input->numeric(FLERR,arg[jarg+2]);
-	angmomone[2] = input->numeric(FLERR,arg[jarg+3]);
-	jarg += 4;
+        angmomflag = 1;
+        angmomone[0] = input->numeric(FLERR,arg[jarg+1]);
+        angmomone[1] = input->numeric(FLERR,arg[jarg+2]);
+        angmomone[2] = input->numeric(FLERR,arg[jarg+3]);
+        jarg += 4;
       } else
-	error->all(FLERR,"Fix rigid body keyword not recognized");
+        error->all(FLERR,"Fix rigid body keyword not recognized");
 
     }
 

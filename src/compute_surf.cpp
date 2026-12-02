@@ -87,6 +87,8 @@ ComputeSurf::ComputeSurf(SPARTA *sparta, int narg, char **arg) :
     iarg++;
   }
 
+  if (nvalue == 0) error->all(FLERR,"Illegal compute surf command");
+
   // process optional keywords
 
   normarea = 1;
@@ -409,10 +411,12 @@ void ComputeSurf::surf_tally(double /*dtremain*/, int isurf, int icell, int reac
     // counts and fluxes
 
     case NUM:
-      vec[k++] += 1.0;
+      if (iorig) vec[k] += 1.0;
+      k++;
       break;
     case NUMWT:
-      vec[k++] += weight;
+      if (iorig) vec[k] += weight;
+      k++;
       break;
     case NFLUX:
       if (iorig) vec[k] += weight * fluxscale;
@@ -423,7 +427,7 @@ void ComputeSurf::surf_tally(double /*dtremain*/, int isurf, int icell, int reac
       k++;
       break;
     case NFLUXIN:
-      vec[k] += weight * fluxscale;
+      if (iorig) vec[k] += weight * fluxscale;
       k++;
       break;
     case MFLUX:
