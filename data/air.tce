@@ -174,14 +174,16 @@ D A 1.0 1.04089e-18 8.302e-15 0.00 -1.04089e-18
 N + O --> NO + NO
 R B 0.0 0.0 0.0 0.0 0.0
 
+# NO + O and NO + N: Park's 1.1e17 cm^3/mol/s is 1.826e-13 m^3/s (the
+# legacy file had the transposition 1.862e-13, 2% high).
 NO + O --> N + O + O
-D A 1.0 1.04089e-18 1.862e-13 0.0 -1.04089e-18
+D A 1.0 1.04089e-18 1.826e-13 0.0 -1.04089e-18
 
 N + O --> NO + O
 R B 0.0 0.0 0.0 0.0 0.0
 
 NO + N --> N + O + N
-D A 1.0 1.04089e-18 1.862e-13 0.0 -1.04089e-18
+D A 1.0 1.04089e-18 1.826e-13 0.0 -1.04089e-18
 
 N + O --> NO + N
 R B 0.0 0.0 0.0 0.0 0.0
@@ -301,8 +303,14 @@ E A 0.0 5.619e-19 1.6439e-17 0.00 -5.61777e-19
 N2+ + O2 --> N2 + O2+
 E B 0.0 0.0 0.0 0.0 0.0
 
+# Park 1993 (Table 2) and Boyd 2007 (Table II) give 1.5111e-18 T^0.36
+# exp(-22 800/T); the legacy file had dropped the T^0.36 (a transcription
+# error, 25-35 times too slow at 8000-20000 K).  The published eta = 0.36
+# exceeds the upper bound 1 - omega = 0.23 of the O+,N2 pair; refit to
+# eta = 0.22 (just inside the bound) matched at 15000 K (deviation < 10%
+# over 8000-30000 K).
 O+ + N2 --> O + N2+
-E A 0.0 3.148e-19 1.5111e-18 0.00 -3.14452e-19
+E A 0.0 3.148e-19 5.8069e-18 0.22 -3.14452e-19
 
 N2+ + O --> N2 + O+
 E B 0.0 0.0 0.0 0.0 0.0
