@@ -11,6 +11,14 @@
 #               1 otherwise); used in the partition functions that derive
 #               detailed-balance reverse reaction rates.  Optional,
 #               default 1.
+#
+# NO: its ground state X2Pi is split into two spin-orbit components,
+# X2Pi_1/2 and X2Pi_3/2 (120 cm^-1 apart), with effective rotational
+# constants 1.67195 and 1.72016 cm^-1 (Huber & Herzberg 1979).  Above a few
+# hundred K both are about equally populated, and air.elec lumps them into
+# one ground level (degeneracy 4), so theta_rot is from their mean,
+# 1.69605 cm^-1: 2.44 K.  The X2Pi_1/2 constant alone gives 2.41 K, a 1.4%
+# difference in the rotational partition function of NO.
 
 N2  1 2.88 2
 O2  1 2.07 2
