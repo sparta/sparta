@@ -59,6 +59,10 @@ CAP = 1.5         # error-bar caps
 
 
 def apply():
+    import os
+    # reproducible PDF files: no creation date, so an unchanged figure
+    # gives an identical file
+    os.environ.setdefault("SOURCE_DATE_EPOCH", "0")
     matplotlib.rcParams.update({
         "font.family": "sans-serif",
         "font.sans-serif": ["Arial", "Helvetica", "Liberation Sans",

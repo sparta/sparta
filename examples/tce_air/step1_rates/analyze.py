@@ -284,7 +284,9 @@ def _fig1(out, fig1, chan, curves):
     b.set_xticks(x)
     b.set_xticklabels([n for _, n in names], fontsize=7)
     b.set_ylabel("reactions per run ($10^3$)")
-    b.legend(loc="upper left", fontsize=7)
+    top = max(max(chan[k][0], chan[k][1]) for k, _ in names) / 1e3
+    b.set_ylim(0, 1.28 * top)          # headroom: the legend sits above the bars
+    b.legend(loc="upper left", ncol=2, fontsize=7)
     b.grid(axis="x", visible=False)
     ps.panel(b, "(b)")
     fig.tight_layout()

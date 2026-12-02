@@ -314,10 +314,11 @@ def _fig6(out, vib, J, Jv, qk, eta, Ea_K):
          "o", "SPARTA")
     a.set_xscale("log")
     a.set_yscale("log")
-    a.set_ylim(1e-3, 5)
+    a.set_ylim(1e-3, 60)               # headroom: the legend sits above the curves
     a.set_xlabel("$T_{\\mathrm{vib}}$ (kK)")
     a.set_ylabel("$k(T, T_{\\mathrm{vib}})/k(T)$")
-    a.legend(fontsize=7, loc="lower right")
+    a.legend(loc="upper left", ncol=2, fontsize=6.5, columnspacing=1.0,
+             handlelength=2.2)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_qk_compare.pdf"))
     plt.close(fig)
