@@ -206,6 +206,7 @@ def _fig(out, Tf, curves, leg):
     ax.set_yscale("log")
     ps.plain_log(ax, "y", subs=(0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0))
     ax.set_xlabel("$T$ (kK)")
+    ps.ticks(ax, 5)
     ax.set_ylabel("$K_{\\mathrm{eq}}^{\\mathrm{files}}/"
                   "K_{\\mathrm{eq}}^{\\mathrm{CEA}}$")
     from matplotlib.lines import Line2D
@@ -215,7 +216,8 @@ def _fig(out, Tf, curves, leg):
                Line2D([], [], color="k", lw=ps.LW_THIN, ls=":"),
                Line2D([], [], color="k", lw=ps.LW_THIN, ls="--")],
               ["released files", "Morse vibration", "legacy reaction energy"],
-              loc="lower center", bbox_to_anchor=(0.36, 0.0))
+              loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3,
+              fontsize=6, handlelength=1.6, columnspacing=1.0)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_keq_cea.pdf"))
     plt.close(fig)

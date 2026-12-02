@@ -222,7 +222,7 @@ def _fig(out, rows, refs):
     ps.apply()
     pairs = list(PAIRS)
     fig, axs = plt.subplots(2, len(pairs), figsize=(ps.PAGE, 4.3), sharex=True)
-    Tg = np.linspace(min(TYPES_T) * 0.92, max(TYPES_T) * 1.04, 12)
+    Tg = np.linspace(min(TYPES_T) * 0.92, max(TYPES_T) * 1.04, 25)
     style = {"micro": (ps.BLUE, "o", "microcanonical (this work)"),
              "incl": (ps.OTHER, "s", "electronic energy added"),
              "inst": (ps.LEGACY, "^", "instantaneous vibrational DOF")}
@@ -258,6 +258,7 @@ def _fig(out, rows, refs):
         bx.text(0.04, 0.95, "reverse " + blab, transform=bx.transAxes, va="top",
                 fontsize=7)
         bx.set_xlabel("$T$ (kK)")
+        ps.ticks(bx, 4)
         if j == 0:
             bx.set_ylabel("$k_b/(k_f/K_{eq})$ (derived reverse)")
         ps.panel(ax, "(%s)" % "abc"[j])

@@ -154,6 +154,13 @@ def curve(ax, x, y, color=PRED, ls="-", label=None, lw=LW, **kw):
     return ax.plot(x, y, color=color, ls=ls, lw=lw, label=label, **kw)
 
 
+def ticks(ax, step, axis="x"):
+    """major ticks every step (kK axes in whole numbers: no 7.5, 12.5)"""
+    from matplotlib.ticker import MultipleLocator
+    (ax.xaxis if axis == "x" else ax.yaxis).set_major_locator(
+        MultipleLocator(step))
+
+
 def plain_log(ax, axis="y", subs=(1.0, 2.0, 5.0)):
     """Log axis labelled with plain numbers (0.5, 1, 2, ...), not 2x10^0."""
     from matplotlib.ticker import LogLocator, FuncFormatter, NullFormatter

@@ -319,6 +319,7 @@ def _fig3(out, tab6, th, z0, om, eta, Ea):
                        label=lab)
     a.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     a.set_xlabel("$T$ (kK)")
+    ps.ticks(a, 5)
     a.set_ylabel("$k/k_{\\mathrm{Arr}}$")
     a.legend(loc="upper right", fontsize=7)
     fig.tight_layout()

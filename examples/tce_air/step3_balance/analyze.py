@@ -333,9 +333,13 @@ def _fig7(out, zel, D, fwd, lf, lb):
                    color=ps.BLUE, mfc="white", ls="none", elinewidth=ps.LW_THIN,
                    label="SPARTA")
     a.set_yscale("log")
-    a.yaxis.set_major_locator(__import__("matplotlib").ticker.LogLocator(subs=(1.0, 2.0, 3.0, 5.0)))
+    from matplotlib.ticker import LogLocator, FuncFormatter, NullFormatter
+    a.yaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 3.0, 5.0)))
+    a.yaxis.set_major_formatter(FuncFormatter(lambda v, _: "%g" % round(v * 1e17, 6)))
+    a.yaxis.set_minor_formatter(NullFormatter())
     a.set_xlabel("$T$ (kK)")
-    a.set_ylabel("$k_r$ (m$^3$ s$^{-1}$)")
+    ps.ticks(a, 2)
+    a.set_ylabel("$k_r$ ($10^{-17}$ m$^3$ s$^{-1}$)")
     a.legend(loc="upper right")
     ps.panel(a, "(a)")
     Tb = np.linspace(2000.0, 20000.0, 80)
@@ -343,6 +347,7 @@ def _fig7(out, zel, D, fwd, lf, lb):
                       for T in Tb], color=ps.VERM)
     b.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     b.set_xlabel("$T$ (kK)")
+    ps.ticks(b, 5)
     b.set_ylabel("$K_{\\mathrm{eq}}^{\\mathrm{fits}}/K_{\\mathrm{eq}}$")
     ps.panel(b, "(b)")
     pts = [(T, zel[T][0], zel[T][1]) for T in ZELD_T if T in zel]
@@ -352,6 +357,7 @@ def _fig7(out, zel, D, fwd, lf, lb):
                    color=ps.BLUE, mfc="white", ls="none", elinewidth=ps.LW_THIN)
     c.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     c.set_xlabel("$T$ (kK)")
+    ps.ticks(c, 2)
     c.set_ylabel("$(N_f/N_r)/K_{\\mathrm{eq}}$")
     ps.panel(c, "(c)")
     fig.tight_layout()
