@@ -1,0 +1,60 @@
+# VERIFY: a free plate accelerated by a cold beam, against the exact
+#   solution, and the convergence of the gas-body coupling in dt
+#
+# A plate of height h = 1 m faces a cold collimated beam of density rho
+# and speed U along +x, specular, collisionless, and is free to move.
+# Each particle reflects off the moving plate with relative speed U - v
+# reversed, giving it 2 m (U - v); the flux onto it is n (U - v) h, so
+#
+#   M dv/dt = 2 rho h (U - v)^2
+#   v(t) = U - U / (1 + kappa U t),   kappa = 2 rho h / M
+#   x(t) = x0 + U t - ln(1 + kappa U t) / kappa
+#
+# The box is periodic in y and exactly as tall as the beam needs, so
+# the flux is uniform across the plate; reflected particles move
+# straight back upstream and leave through xlo.
+#
+#   -var nsteps <n>  (run time is fixed at T = 0.065 s, dt = T/nsteps)
+#   -var sd <seed>   -var nout <n>
+
+variable            nsteps index 2000
+variable            sd     index 12345
+variable            nout   index 10
+variable            tend   equal 0.065
+variable            dtv    equal v_tend/v_nsteps
+
+seed                ${sd}
+
+dimension           2
+boundary            o p p
+
+create_box          0 3 0 1.2 -0.5 0.5
+create_grid         30 12 1
+balance_grid        rcb cell
+
+global              nrho 1.0e18 fnum 1.08e13
+
+species             air.species N
+mixture             air N vstream 100.0 0 0 temp 1.0e-4
+
+read_surf           data.plate group body
+surf_collide        1 specular
+surf_modify         all collide 1
+
+create_particles    air n 0
+fix                 in emit/face air xlo
+
+timestep            ${dtv}
+
+global              rigid yes
+
+# M = 3.0225e-7 kg, so kappa*U*T = 1 and the plate reaches U/2;
+# the moments are large, so torque noise does not rotate it
+fix                 1 rigid body single body &
+                    mass 3.0225e-7 com 0.55 0.6 0 vcom 0 0 0 &
+                    moi 1.0e3 1.0e3 1.0e3 0 0 0 angmom 0 0 0
+
+stats               ${nout}
+stats_style         step np f_1[1] f_1[4] f_1[7]
+stats_modify        format float %24.17e
+run                 ${nsteps}

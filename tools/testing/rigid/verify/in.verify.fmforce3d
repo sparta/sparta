@@ -1,0 +1,53 @@
+# VERIFY: free-molecular force and torque in 3d
+#
+# The 3d counterpart of in.verify.fmforce: a unit cube (sdata.cube,
+# 12 triangles) held fixed in a cold collimated beam along +x, specular,
+# collisionless.  Only the upstream face is hit, so the force is
+# 2 rho U^2 A along x, and with the COM moved off the face centre by
+# (dy,dz) the torque is (0, -dz Fx, dy Fx) about the COM.
+#
+#   -var cy -var cz   COM offset from the cube centre (1.2, 1.5, 1.5)
+#   -var nsteps <n>
+
+seed                12345
+
+variable            cy     index 0.0
+variable            cz     index 0.0
+variable            U      index 100.0
+variable            nsteps index 6000
+variable            fnum   index 2.5e14
+variable            ycom   equal 1.5+v_cy
+variable            zcom   equal 1.5+v_cz
+
+dimension           3
+boundary            o o o
+
+create_box          0 3 0 3 0 3
+create_grid         15 15 15
+balance_grid        rcb cell
+
+global              nrho 1.0e18 fnum ${fnum}
+
+species             air.species N
+mixture             air N vstream ${U} 0 0 temp 1.0e-4
+
+read_surf           sdata.cube group body trans 1.2 1.5 1.5
+surf_collide        1 specular
+surf_modify         all collide 1
+
+create_particles    air n 0
+fix                 in emit/face air xlo
+
+timestep            2.5e-3
+
+global              rigid yes
+
+fix                 1 rigid body single body &
+                    mass 1.0e6 com 1.2 ${ycom} ${zcom} vcom 0 0 0 &
+                    moi 1.0e6 1.0e6 1.0e6 0 0 0 angmom 0 0 0
+
+stats               1
+stats_style         step np f_1[1] f_1[2] f_1[3] f_1[7] f_1[8] f_1[9] &
+                    f_1[10] f_1[11] f_1[12]
+stats_modify        format float %24.17e
+run                 ${nsteps}

@@ -1,0 +1,65 @@
+# VERIFY: free-molecular force and torque on a body held fixed
+#
+# A cold, collimated beam of N atoms (vstream U along +x, temperature
+# 1e-4 K, so the thermal speed is 1/300 of U at U = 100 m/s) streams
+# from the xlo face past a body whose mass is so large that it does not
+# move.  There is no collide command, so the gas is collisionless:
+# free-molecular flow, for which the force on a convex polygon has a
+# closed form (see m_force.py).  The fix reports the force and torque
+# it tallied each step; the driver averages them and compares.
+#
+#   -var surf <file>      body geometry, written by m_force.py
+#   -var cx -var cy       body center of mass (torque reference)
+#   -var U <m/s>          beam speed
+#   -var sc specular|diffuse  -var tw <K>   body surface model
+#   -var fnum <f>  -var dtv <s>  -var nsteps <n>  -var nout <n>
+
+seed                12345
+
+variable            surf   index data.fm.plate
+variable            cx     index 1.05
+variable            cy     index 1.5
+variable            U      index 100.0
+variable            sc     index specular
+variable            tw     index 300.0
+variable            nrho   index 1.0e18
+variable            fnum   index 1.25e14
+variable            dtv    index 2.5e-3
+variable            nsteps index 20000
+variable            nout   index 1
+
+dimension           2
+boundary            o o p
+
+create_box          0 3 0 3 -0.5 0.5
+create_grid         30 30 1
+balance_grid        rcb cell
+
+global              nrho ${nrho} fnum ${fnum}
+
+species             air.species N
+mixture             air N vstream ${U} 0 0 temp 1.0e-4
+
+read_surf           ${surf} group body
+if "${sc} == specular" then "surf_collide 1 specular" &
+   else "surf_collide 1 diffuse ${tw} 1.0"
+surf_modify         all collide 1
+
+# fill the box with the beam so the flow is steady from the start,
+# then feed it from xlo
+create_particles    air n 0
+fix                 in emit/face air xlo
+
+timestep            ${dtv}
+
+global              rigid yes
+
+# a body this heavy moves by well under a micron over the run
+fix                 1 rigid body single body &
+                    mass 1.0e6 com ${cx} ${cy} 0 vcom 0 0 0 &
+                    moi 1.0e6 1.0e6 1.0e6 0 0 0 angmom 0 0 0
+
+stats               ${nout}
+stats_style         step np f_1[1] f_1[2] f_1[7] f_1[8] f_1[12]
+stats_modify        format float %24.17e
+run                 ${nsteps}

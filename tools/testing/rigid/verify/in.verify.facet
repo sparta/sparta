@@ -1,0 +1,43 @@
+# VERIFY: energy conservation of push-off contact with a faceted
+#   curved static surface
+#
+# A square, no gas, is launched at a 200-segment static circle and
+# rebounds through elastic contacts whose closest feature is mostly a
+# segment end point.  The contact force is the gradient of the spring
+# potential, so the rebound kinetic energy must equal the launch energy
+# up to time-integration error only: second order in the timestep, no
+# drift.  The same geometry as tools/testing/rigid/in.test.facetbounce,
+# with the timestep and run length as variables.
+#
+#   -var dtv <s>  -var nsteps <n>  -var nout <n>
+
+seed                12345
+
+variable            dtv    index 1.0e-4
+variable            nsteps index 2000
+variable            nout   index 2000
+
+dimension           2
+boundary            r r p
+create_box          0 10 0 10 -0.5 0.5
+create_grid         20 20 1
+global              nrho 1.0 fnum 0.001
+species             air.species N
+mixture             air N vstream 0 0 0 temp 273.0
+read_surf           data.square group body trans -2.0 -2.4 0
+read_surf           data.circle200 group wall
+surf_collide        1 specular
+surf_modify         all collide 1
+timestep            ${dtv}
+global              rigid yes
+fix                 1 rigid body single body mass 1.0e-21 com 3 2.6 0 &
+                    vcom 40 0 0 moi 1.7e-22 1.7e-22 3.4e-22 0 0 0 &
+                    angmom 0 0 0 push 2.0e-17 0.3
+
+# translational + rotational kinetic energy of the body
+variable            ke equal 0.5*1.0e-21*(f_1[4]^2+f_1[5]^2)+0.5*3.4e-22*f_1[15]^2
+
+stats               ${nout}
+stats_style         step f_1[1] f_1[2] f_1[4] f_1[5] f_1[15] f_1[20] f_1[21] v_ke
+stats_modify        format float %24.17e
+run                 ${nsteps}

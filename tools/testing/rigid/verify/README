@@ -1,0 +1,248 @@
+Verification of fix rigid against exact and closed-form results
+================================================================
+
+This directory holds the precision measurements behind the fix rigid
+verification memo.  Each numbered step below is one SPARTA input deck
+(or a sweep of runs of one deck), the exact result it is compared
+with, a plot, and an acceptance criterion.  They complement the
+pass/fail regression decks one level up (tools/testing/rigid), which
+check behaviour and robustness to looser tolerances.
+
+Everything needed is here: a SPARTA executable, Python 3 with numpy and
+matplotlib, and the data files in this directory.
+
+
+Running
+-------
+
+  cd tools/testing/rigid/verify
+  python3 run_verify.py --exe ../../../../src/spa_mpi --mpi "mpirun -np 4"
+
+runs steps 1-11 (about an hour on 4 cores), writes results.json and
+plots/NN_*.png, and prints PASS or FAIL for each step.  Run a subset
+with --steps 1,4,7, and list the steps with --list.  Steps 12 and 13
+are run by the commands given under them.  Each step can also be run
+by hand: the deck header says what it does and which -var settings it
+takes, and the m_*.py module named under the step reads its output.
+
+A run is deterministic for a given executable, seed and processor
+count; the statistical steps (6, 10, 11) report standard errors, and
+their criteria are stated in units of them.
+
+
+1. Torque-free rotation: polhode period
+---------------------------------------
+Deck   in.verify.freerot (-var sym 0 -var rot richardson)
+Code   m_freerot.rotation        Plot  plots/01_polhode_period.png
+
+An asymmetric body (I = 2, 3, 4e-23) with no gas and no contacts,
+angular momentum (1,1,1)e-23, tumbles for 100 s.  |omega| is periodic
+with period 2K(m)/lambda, the Jacobi elliptic solution of Euler's
+equations (Landau, Mechanics, sec. 37); vlib.polhode_period() evaluates
+it with the arithmetic-geometric mean.  The measured period is the
+spacing of the |omega| maxima over the whole record.
+Pass   relative error below 1e-6.
+
+
+2. Torque-free rotation: angular momentum
+-----------------------------------------
+Deck   in.verify.freerot (same run, outfile L.am)
+Code   m_freerot.angmom          Plot  plots/02_angular_momentum.png
+
+With zero torque the space-frame angular momentum is constant.  Two
+checks: the value the fix writes to its outfile must equal the input
+bit for bit, and L rebuilt independently as R I R^T omega from the
+reported quaternion and angular velocity must equal it to roundoff.
+Pass   largest rebuilt deviation below 1e-13 relative.
+
+
+3. Order of the orientation update
+----------------------------------
+Deck   in.verify.freerot (-var dtv, -var nsteps, -var rot)
+Code   m_freerot.order           Plot  plots/03_integrator_order.png
+
+The orientation at t = 1 s, over ten halvings of the timestep from
+1e-3 s, against a richardson reference at 1e-3/2^10 s.  The angle
+between quaternions is evaluated in a form that keeps full precision
+for small angles (vlib.quat_angle).  The observed order is the fitted
+slope over the points above the comparison floor.
+Pass   rotate euler within 0.05 of 1, rotate richardson within 0.05 of 2.
+
+
+4. Push-off contact: restitution against its closed form
+--------------------------------------------------------
+Deck   in.verify.contact          Code  m_contact.restitution
+Plot   plots/04_contact_restitution.png
+
+A unit square, no gas, meets the xlo boundary face-on (pushbound yes)
+with a linear spring-dashpot, k = 1e-18, gamma = 3e-21, m = 1e-22.  The
+documentation says each (corner point, element) pair is one contact,
+and a 2d square has two corners on the leading face, each on two body
+lines: N = 4 contacts, stiffness 4k and damping 4 gamma, with no torque.
+The force is clamped at zero (it pushes but never pulls), so the body
+leaves when the force reaches zero, and
+
+  e = exp(-zeta (pi - 2 asin zeta) / sqrt(1 - zeta^2)),
+  zeta = 4 gamma / (2 sqrt(m 4k)) = 0.3,   e = 0.450975...
+
+The step also reads the force law back from a fine trajectory: a least
+squares fit of the push force against compression and approach speed.
+The dashpot is evaluated with the velocity the body moved with during
+the step, the mid-step velocity of velocity Verlet,
+v(n+1/2) = v(n+1) - dt F / 2M, not the end-of-step velocity the fix
+reports; fitted against the reported velocity, both coefficients come
+out scaled by 1 + 4 gamma dt / 2M.  Together with the dashpot force
+jumping from 0 to 4 gamma times the approach speed when the contact
+starts, this makes the damped contact first order in dt, where the
+elastic contact of step 5 is second order.
+Pass   e at the finest timestep within 1e-3 of the closed form, and the
+       fitted stiffness and damping (mid-step velocity) equal to 4k and
+       4 gamma to 1e-9.
+
+
+5. Push-off contact: energy error is second order
+-------------------------------------------------
+Decks  in.verify.contact (-var pdamp 0), in.verify.facet
+Code   m_contact.energy          Plot  plots/05_contact_energy.png
+
+Elastic contacts (no dashpot) conserve energy up to the time
+integration error alone: the contact force is the gradient of its
+spring potential and the body is integrated with velocity Verlet.  Two
+cases: the flat boundary of step 4, and a square rebounding from a
+200-segment static circle, where the closest feature is mostly a
+segment end point.
+Pass   observed order of the relative energy error within 0.3 of 2.
+
+
+6. Free-molecular force and torque, 2d
+--------------------------------------
+Deck   in.verify.fmforce          Code  m_force.force
+Plot   plots/06_free_molecular_force.png (and the table in results.json)
+
+A body held fixed (mass 1e6) in a cold collimated beam (1e-4 K) with no
+collide command.  For a convex polygon a face of length l and outward
+normal n facing the beam (cos a = -n_x > 0) receives a flux n U l cos a,
+and the force on it is, per unit depth,
+
+  specular   -2 rho U^2 l cos^2 a  n
+  diffuse    rho U l cos a (U x - c n),   c = sqrt(pi k Tw / 2 m)
+
+acting at the face midpoint (m_force.closed_form).  Five cases: a plate
+normal to the beam (specular, and diffuse at 300 K), the plate inclined
+30 degrees, a 64-segment circle, and the plate with its COM moved off
+centre for a torque.  20000 steps, 50-block standard errors.
+Pass   every non-zero component within 3 standard errors.
+
+
+7. Gas + body linear momentum
+-----------------------------
+Deck   in.verify.momentum         Code  m_gas.momentum
+Plot   plots/07_momentum_invariant.png
+
+A periodic box, gas drifting at 100 m/s, body at rest, gas collisions
+on.  The body's impulse is applied half at the end of each step and half
+at the start of the next, so half a step of impulse is always in
+flight; with it counted, gas + body momentum is constant to roundoff.
+The plot also shows the bare sum and the sum with a full step, which
+are not.
+Pass   largest deviation of the invariant below 1e-12 relative.
+
+
+8. Gas + body + wall angular momentum
+-------------------------------------
+Deck   in.verify.angmom           Code  m_gas.angmom
+Plot   plots/08_angular_momentum_exchange.png
+
+A diffuse disc spins down at the centre of a closed square container of
+specular static walls, in a collisionless gas (collisions between
+particles in DSMC do not conserve angular momentum, so they are off).
+A square box does not conserve the gas's angular momentum by itself:
+its walls exert torque on the gas, which compute surf tallies.  About
+the container centre,
+
+  L_gas + L_body + dt tau_body / 2 + sum over steps of dt tau_walls
+
+is exactly conserved, except for what a particle takes with it when the
+fix deletes it inside the body.  The spinning disc does lose a few
+particles that way (2 to 4 in the runs so far; the count varies from
+run to run, since particle communication is not sorted), and the
+invariant jumps at exactly those steps.  That is reported as a finding;
+the step judges the exchange on the other steps.
+Pass   on every step without a deletion the invariant changes by less
+       than 1e-10 of the initial spin, and it changes on no other step.
+
+
+9. Per-step update of the body
+------------------------------
+Deck   in.verify.angmom (same run)   Code  m_gas.pusher
+Plot   plots/09_pusher_identity.png
+
+From the per-step output of step 8:  Izz (w(n) - w(n-1)) =
+dt/2 (tau(n-1) + tau(n)), the velocity Verlet form the documentation
+gives.  The plot also shows that the single-step form dt tau(n) fails.
+Pass   largest residual below 1e-8 of the rms per-step impulse.
+
+
+10. Free-molecular force in 3d and in an axisymmetric domain
+-------------------------------------------------------------
+Decks  in.verify.fmforce3d, in.verify.axiforce   Code  m_force.force_extra
+Plot   plots/10_force_3d_axisymmetric.png (and the table in results.json)
+
+The 3d counterpart of step 6: a 12-triangle unit cube face-on to the
+beam, centred and with its COM moved off centre (force 2 rho U^2 A,
+torque from the face centroid).  And a specular sphere in an
+axisymmetric domain, whose drag is rho U^2 pi R^2 exactly, also for the
+inscribed faceted profile.
+Pass   every non-zero component within 3 standard errors.
+
+
+11. A free plate driven by the beam
+-----------------------------------
+Deck   in.verify.plate            Code  m_dynamic.plate
+Plot   plots/11_free_plate_dynamics.png (and the table in results.json)
+
+A free plate (h = 1 m) in a cold specular beam obeys
+M dv/dt = 2 rho h (U - v)^2, whose solution is
+v(t) = U - U / (1 + kappa U t), kappa = 2 rho h / M; M is chosen so the
+plate reaches U/2 in the run.  This is the coupled, moving-body test:
+every collision is with a moving surf, the gas force falls as the body
+speeds up, and the grid is re-cut every step.  Five timesteps and four
+seeds each separate the coupling error, which shrinks with dt, from the
+statistical error, which shrinks with seeds.
+Pass   velocity at the end within 1e-2 of the exact value at the finest
+       timestep; the observed orders are reported (the displacement
+       converges at first order, as the documentation states).
+
+Steps 1-11 write a reference set to compare against: reference/ holds
+the results.json and plots of the run behind the verification memo.
+
+
+12. Regression suite
+--------------------
+  cd tools/testing/rigid
+  python3 run_tests.py --exe ../../../src/spa_mpi --mpi "mpirun -np 1"
+  python3 run_tests.py --exe ../../../src/spa_mpi --mpi "mpirun -np 4"
+  python3 run_tests.py --exe ../../../src/spa_mpi --mpi "mpirun -np 4" --dist
+
+The behavioural and robustness decks, each documented in ../README.
+Pass   0 failed in all three configurations.
+
+
+13. Examples against their logs, on 1 and 4 procs
+-------------------------------------------------
+  python3 check_examples.py --exe ../../../../src/spa_mpi
+
+Every examples/rigid deck is run on 1 and 4 procs and its stats table
+compared with the log shipped beside it (all columns but CPU).  A deck
+that does not finish is reported as a hang.  Writes examples.json.
+Pass   every deck MATCH on both processor counts.
+
+
+Files
+-----
+run_verify.py      driver for steps 1-11
+check_examples.py  step 13
+vlib.py            closed forms, quaternion algebra, log parsing, plots
+m_*.py             one module per group of steps
+in.verify.*        the decks
+data.*, sdata.*, adata.*, air.*   geometry and species files

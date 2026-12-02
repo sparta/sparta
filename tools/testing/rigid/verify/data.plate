@@ -1,0 +1,18 @@
+plate 0.1 x 1, x 0.5 to 0.6, y 0.1 to 1.1, normals pointing out
+
+4 points
+4 lines
+
+Points
+
+1 0.5 0.1
+2 0.6 0.1
+3 0.6 1.1
+4 0.5 1.1
+
+Lines
+
+1 2 1
+2 3 2
+3 4 3
+4 1 4

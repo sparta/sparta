@@ -1,0 +1,76 @@
+# VERIFY: gas + body angular momentum, and the per-step update identity
+#
+# A disc spins at the centre of a closed square container built from
+# static surfs, in a collisionless gas (no collide command: DSMC
+# collisions between particles do not conserve angular momentum, so
+# they are left out).  The disc's surface is diffuse, so the gas spins
+# it down.  The container walls are specular and exert torque on the
+# gas too, so the exact invariant, about the container centre, is
+#
+#   L_gas + L_body + dt*tau_body/2 + sum over steps of dt*tau_walls
+#
+# where the half step of body torque is the impulse in flight (as for
+# linear momentum) and tau_walls is tallied by compute surf.  The disc's
+# mass is huge, so it does not translate; its spin moment of inertia is
+# small, so it spins down by a large fraction during the run.
+#
+# The same per-step output gives the update identity of the integrator:
+#   Izz*(omega(n) - omega(n-1)) = dt/2 * (tau(n-1) + tau(n))
+#
+#   -var nsteps <n>  -var izz <kg m^2>  -var w0 <rad/s>
+
+seed                12345
+
+variable            nsteps index 5000
+variable            izz    index 2.0e-5
+variable            w0     index 100.0
+variable            lz0    equal v_izz*v_w0
+variable            ixy    equal v_izz/2.0
+
+dimension           2
+boundary            o o p
+
+create_box          0 10 0 10 -0.5 0.5
+create_grid         20 20 1
+
+global              nrho 1.0e18 fnum 2.0e15
+
+species             air.species N
+mixture             air N vstream 0 0 0 temp 300.0
+
+# container: lines run counter-clockwise, so their normals point in,
+#   towards the gas
+read_surf           data.box group walls
+# disc: lines run clockwise, so its normals point out of the body
+read_surf           data.disc group body
+
+surf_collide        1 specular
+surf_collide        2 diffuse 300.0 1.0
+surf_modify         walls collide 1
+surf_modify         body collide 2
+
+create_particles    air n 0
+
+timestep            2.0e-4
+
+global              rigid yes
+
+# in-plane moments are a disc's, Izz/2: they do not affect 2d motion,
+#   but fix rigid zeroes a principal moment far below the largest
+fix                 1 rigid body single body &
+                    mass 1.0e6 com 5 5 0 vcom 0 0 0 &
+                    moi ${ixy} ${ixy} ${izz} 0 0 0 angmom 0 0 ${lz0}
+
+# torque the gas exerts on the walls, about the container centre
+compute             ws surf walls all tz com 5 5 0
+compute             wt reduce sum c_ws[1]
+
+# gas angular momentum about the centre, per simulation particle
+variable            lzp particle (x-5.0)*vy-(y-5.0)*vx
+compute             lg reduce sum v_lzp
+
+stats               1
+stats_style         step np c_lg f_1[15] f_1[12] c_wt f_1[1] f_1[2] &
+                    f_1[4] f_1[5] f_1[7] f_1[8]
+stats_modify        format float %24.17e
+run                 ${nsteps}

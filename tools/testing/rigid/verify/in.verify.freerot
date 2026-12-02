@@ -1,0 +1,66 @@
+# VERIFY: torque-free rotation -- polhode/precession period, angular
+#   momentum constancy, and integrator order
+#
+# No particles and no contacts, so the torque is exactly zero and the
+# space-frame angular momentum L is an exact invariant.  The body is
+# given three principal moments and an angular momentum aligned with
+# none of them, so it tumbles along the closed polhode.  Everything the
+# three measurements need is in the stats (omega, quaternion) and in the
+# fix outfile (L), so one deck serves all three.
+#
+#   -var sym 0|1   0 = asymmetric (I = 2,3,4e-23), polhode
+#                  1 = symmetric top (I = 2,2,3e-23), body-frame precession
+#   -var rot euler|richardson     orientation update scheme
+#   -var dtv <s>                  timestep
+#   -var nsteps <n>               steps to run
+#   -var nout <n>                 stats/outfile interval
+#   -var tag <name>               suffix for the outfile name
+
+seed                12345
+
+variable            sym    index 0
+variable            rot    index richardson
+variable            dtv    index 0.001
+variable            nsteps index 100000
+variable            nout   index 1
+variable            tag    index run
+
+dimension           3
+boundary            o o o
+
+create_box          0 10 0 10 0 10
+create_grid         10 10 10
+
+global              nrho 1.0 fnum 0.001
+
+species             air.species N
+mixture             air N vstream 0 0 0 temp 273.0
+
+read_surf           sdata.cube group body trans 5 5 5
+surf_collide        1 specular
+surf_modify         all collide 1
+
+timestep            ${dtv}
+
+global              rigid yes
+
+# moments of inertia: asymmetric by default, symmetric top with -var sym 1
+
+variable            i1 equal 2.0e-23
+variable            i2 equal 3.0e-23
+variable            i3 equal 4.0e-23
+if "${sym} == 1" then "variable i2 equal 2.0e-23" "variable i3 equal 3.0e-23"
+
+fix                 1 rigid body single body mass 1.0e-22 com 5 5 5 &
+                    vcom 0 0 0 &
+                    moi ${i1} ${i2} ${i3} 0 0 0 &
+                    angmom 1.0e-23 1.0e-23 1.0e-23 rotate ${rot} &
+                    outfile L.${tag} ${nout}
+
+# omega (13-15) and the orientation quaternion (16-19), full precision
+
+stats               ${nout}
+stats_style         step f_1[13] f_1[14] f_1[15] &
+                    f_1[16] f_1[17] f_1[18] f_1[19]
+stats_modify        format float %24.17e
+run                 ${nsteps}

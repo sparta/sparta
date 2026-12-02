@@ -1,0 +1,660 @@
+{
+ "_run": {
+  "exe": "../../../../src/spa_mpi",
+  "mpi": "mpirun -np 4",
+  "args": "",
+  "date": "2026-12-02 15:30:24",
+  "code": "sparta surf-rigid-body 32dd2d31"
+ },
+ "step01": {
+  "quantity": "polhode period of |omega|, torque-free asymmetric body",
+  "ground_truth": "2K(m)/lambda, Jacobi elliptic solution of Euler's equations (Landau Mechanics sec. 37)",
+  "analytic": 16.779943025724446,
+  "measured": 16.779942222511885,
+  "rel_error": 4.786741886547001e-08,
+  "detail": "I = 2,3,4e-23; L = 1,1,1e-23; m = 0.625000; dt = 0.001; 5 periods in the record",
+  "plot": "plots/01_polhode_period.png",
+  "title": "Torque-free polhode period vs Jacobi elliptic solution",
+  "passed": true,
+  "seconds": 498.4
+ },
+ "step02": {
+  "quantity": "angular momentum of a torque-free body",
+  "ground_truth": "exactly constant at its initial value",
+  "analytic": 0.0,
+  "measured": 2.489267148837237e-15,
+  "rel_error": 2.489267148837237e-15,
+  "detail": "outfile L bitwise equal to the input: True (rel 0.0e+00); independent reconstruction R I R^T omega over 1001 samples: max 2.49e-15, median 5.43e-16",
+  "plot": "plots/02_angular_momentum.png",
+  "title": "Torque-free angular momentum is exactly constant",
+  "passed": true,
+  "seconds": 2.3
+ },
+ "step03": {
+  "quantity": "order of the orientation update in the timestep",
+  "ground_truth": "rotate euler 1, rotate richardson 2",
+  "analytic": "1 and 2",
+  "measured": "1.000 and 2.005",
+  "rel_error": 0.0053158471595646795,
+  "detail": "ten timestep halvings from 0.001 s; reference richardson at 9.77e-07 s; fit over the points whose error exceeds 1e-11 rad, coarsest dropped. per-halving orders euler 1.00 1.00 1.00 1.00 1.00 1.00 1.00 1.00 1.00, richardson 2.00 2.00 2.00 2.01 2.02 2.09 2.26 1.19 -0.10",
+  "plot": "plots/03_integrator_order.png",
+  "title": "Order of the orientation update (euler 1, richardson 2)",
+  "passed": true,
+  "seconds": 50.0
+ },
+ "step04": {
+  "quantity": "coefficient of restitution of the damped push-off contact",
+  "ground_truth": "closed form for a one-sided linear spring-dashpot with N = 4 contacts: e = exp(-zeta(pi - 2 asin zeta)/sqrt(1-zeta^2)), zeta = 0.300000",
+  "analytic": 0.4509754528931285,
+  "measured": 0.4509471550878373,
+  "rel_error": 6.274799461854306e-05,
+  "order": 0.9419172548522176,
+  "force_law": {
+   "k_eff": 3.9999999999999995e-18,
+   "gamma_eff": 1.2000000000000006e-20,
+   "expected_k_eff": 4e-18,
+   "expected_gamma_eff": 1.2e-20,
+   "max_rel_residual": 4.439615492287092e-16,
+   "fit_with_end_of_step_velocity": {
+    "k_eff": 4.000187508789475e-18,
+    "gamma_eff": 1.2000562526368422e-20,
+    "ratio": 1.0000468771973685,
+    "predicted_ratio": 1.000046875
+   }
+  },
+  "table": [
+   {
+    "dt": 0.0001,
+    "e": 0.45279940076239333,
+    "error": 0.0018239478692648192
+   },
+   {
+    "dt": 5e-05,
+    "e": 0.4518746397327772,
+    "error": 0.0008991868396486802
+   },
+   {
+    "dt": 2.5e-05,
+    "e": 0.4500709867603452,
+    "error": 0.0009044661327833325
+   },
+   {
+    "dt": 1.25e-05,
+    "e": 0.4511997151182815,
+    "error": 0.00022426222515298244
+   },
+   {
+    "dt": 6.25e-06,
+    "e": 0.45074908476347986,
+    "error": 0.0002263681296486575
+   },
+   {
+    "dt": 3.125e-06,
+    "e": 0.4510314099503533,
+    "error": 5.595705722477584e-05
+   },
+   {
+    "dt": 1.5625e-06,
+    "e": 0.4509188576658777,
+    "error": 5.659522725082189e-05
+   },
+   {
+    "dt": 7.8125e-07,
+    "e": 0.4509471550878373,
+    "error": 2.8297805291233047e-05
+   }
+  ],
+  "detail": "m=1e-22, k=1e-18, gamma=3e-21, cutoff=0.3, v0=10; finest dt 7.81e-07; e error 6.3e-05; fitted order 0.94 (first order: the dashpot force jumps at contact onset and uses the mid-step velocity); force law read back as 4 k and 4 gamma",
+  "plot": "plots/04_contact_restitution.png",
+  "title": "Damped contact restitution vs closed form",
+  "passed": true,
+  "seconds": 19.9
+ },
+ "step05": {
+  "quantity": "energy error of elastic push-off contacts vs timestep",
+  "ground_truth": "zero in the limit dt -> 0, second order (the force is the gradient of a potential, integrated by velocity Verlet)",
+  "analytic": "order 2",
+  "measured": "order 2.18 (flat), 1.98 (faceted circle)",
+  "rel_error": 0.17989832676896844,
+  "table": {
+   "flat": [
+    {
+     "dt": 0.0001,
+     "rel_energy_error": 1.421765375053674e-05
+    },
+    {
+     "dt": 5e-05,
+     "rel_energy_error": 6.65042537417726e-06
+    },
+    {
+     "dt": 2.5e-05,
+     "rel_energy_error": 2.710399106042871e-06
+    },
+    {
+     "dt": 1.25e-05,
+     "rel_energy_error": 7.228250800128677e-07
+    },
+    {
+     "dt": 6.25e-06,
+     "rel_energy_error": 1.5539503506190044e-07
+    },
+    {
+     "dt": 3.125e-06,
+     "rel_energy_error": 4.8375007555279126e-08
+    },
+    {
+     "dt": 1.5625e-06,
+     "rel_energy_error": 4.255283680976163e-09
+    },
+    {
+     "dt": 7.8125e-07,
+     "rel_energy_error": 1.9008847829127262e-09
+    }
+   ],
+   "facet": [
+    {
+     "dt": 0.0001,
+     "rel_energy_error": 1.51102306756184e-06
+    },
+    {
+     "dt": 5e-05,
+     "rel_energy_error": 4.497031150167891e-05
+    },
+    {
+     "dt": 2.5e-05,
+     "rel_energy_error": 1.4519629820799339e-05
+    },
+    {
+     "dt": 1.25e-05,
+     "rel_energy_error": 3.822612541499754e-06
+    },
+    {
+     "dt": 6.25e-06,
+     "rel_energy_error": 6.913614711954208e-07
+    },
+    {
+     "dt": 3.125e-06,
+     "rel_energy_error": 2.1343779921853762e-07
+    }
+   ]
+  },
+  "detail": "finest dt: flat 1.90e-09, faceted 2.13e-07",
+  "plot": "plots/05_contact_energy.png",
+  "title": "Elastic contact energy error is second order in dt",
+  "passed": true,
+  "seconds": 11.3
+ },
+ "step06": {
+  "quantity": "force and torque on a fixed body in free-molecular flow",
+  "ground_truth": "closed form for a convex polygon in a cold collimated beam (specular and diffuse), see m_force.py",
+  "analytic": "closed form",
+  "measured": "see table",
+  "rel_error": 5.688179533728758e-05,
+  "worst_n_sigma": 2.327320159862124,
+  "table": [
+   {
+    "case": "plate_specular",
+    "label": "flat plate normal to the beam, specular, U = 100 m/s",
+    "component": "fx",
+    "analytic": 0.00046499999999999997,
+    "measured": 0.0004650016461982227,
+    "std_error": 4.004997233077997e-09,
+    "n_sigma": 0.4110360449484744,
+    "rel_error": 3.540211231642932e-06,
+    "rel_se": 8.612897275436555e-06,
+    "body_drift_m": 5.812258241366663e-07,
+    "particles": 63931.83130843458
+   },
+   {
+    "case": "plate_specular",
+    "label": "flat plate normal to the beam, specular, U = 100 m/s",
+    "component": "fy",
+    "analytic": 0.0,
+    "measured": -2.9674197221092115e-12,
+    "std_error": 3.267982471941178e-12,
+    "n_sigma": -0.9080280410275785,
+    "rel_error": null,
+    "rel_se": null,
+    "body_drift_m": 5.812258241366663e-07,
+    "particles": 63931.83130843458
+   },
+   {
+    "case": "plate_specular",
+    "label": "flat plate normal to the beam, specular, U = 100 m/s",
+    "component": "tz",
+    "analytic": 0.0,
+    "measured": -3.771559960640163e-09,
+    "std_error": 3.31588874536448e-09,
+    "n_sigma": -1.1374205379817701,
+    "rel_error": null,
+    "rel_se": null,
+    "body_drift_m": 5.812258241366663e-07,
+    "particles": 63931.83130843458
+   },
+   {
+    "case": "plate_diffuse",
+    "label": "same plate, diffuse at 300 K, U = 1000 m/s",
+    "component": "fx",
+    "analytic": 0.035549110002397126,
+    "measured": 0.035551132099596705,
+    "std_error": 9.934870844862734e-07,
+    "n_sigma": 2.035353283555459,
+    "rel_error": 5.688179533728758e-05,
+    "rel_se": 2.794689049653511e-05,
+    "body_drift_m": 4.443779979145342e-07,
+    "particles": 74885.4843757812
+   },
+   {
+    "case": "plate_diffuse",
+    "label": "same plate, diffuse at 300 K, U = 1000 m/s",
+    "component": "fy",
+    "analytic": 0.0,
+    "measured": -1.7319601491168711e-06,
+    "std_error": 1.8833277763804686e-06,
+    "n_sigma": -0.919627571386162,
+    "rel_error": null,
+    "rel_se": null,
+    "body_drift_m": 4.443779979145342e-07,
+    "particles": 74885.4843757812
+   },
+   {
+    "case": "plate_diffuse",
+    "label": "same plate, diffuse at 300 K, U = 1000 m/s",
+    "component": "tz",
+    "analytic": 0.0,
+    "measured": -1.915894895592335e-07,
+    "std_error": 3.95222191467608e-07,
+    "n_sigma": -0.48476399781042145,
+    "rel_error": null,
+    "rel_se": null,
+    "body_drift_m": 4.443779979145342e-07,
+    "particles": 74885.4843757812
+   },
+   {
+    "case": "plate_30deg",
+    "label": "plate inclined 30 degrees, specular, U = 100 m/s",
+    "component": "fx",
+    "analytic": 0.00030783885956982315,
+    "measured": 0.0003078504186625905,
+    "std_error": 9.792753830345231e-09,
+    "n_sigma": 1.1803720350402875,
+    "rel_error": 3.754916706593168e-05,
+    "rel_se": 3.181129843071052e-05,
+    "body_drift_m": 4.3618876670567444e-07,
+    "particles": 70368.44642767862
+   },
+   {
+    "case": "plate_30deg",
+    "label": "plate inclined 30 degrees, specular, U = 100 m/s",
+    "component": "fy",
+    "analytic": 0.00016430745468100605,
+    "measured": 0.00016431043571449932,
+    "std_error": 8.772954125358408e-09,
+    "n_sigma": 0.3397981399051003,
+    "rel_error": 1.8143020345954948e-05,
+    "rel_se": 5.3393524611470735e-05,
+    "body_drift_m": 4.3618876670567444e-07,
+    "particles": 70368.44642767862
+   },
+   {
+    "case": "plate_30deg",
+    "label": "plate inclined 30 degrees, specular, U = 100 m/s",
+    "component": "tz",
+    "analytic": -1.5246593050577406e-20,
+    "measured": 8.152730376927147e-09,
+    "std_error": 5.697766270057382e-09,
+    "n_sigma": 1.4308643055062151,
+    "rel_error": null,
+    "rel_se": null,
+    "body_drift_m": 4.3618876670567444e-07,
+    "particles": 70368.44642767862
+   },
+   {
+    "case": "circle64",
+    "label": "64-segment circle r = 0.5, specular, U = 100 m/s",
+    "component": "fx",
+    "analytic": 0.00030987520482377603,
+    "measured": 0.00030988708193876074,
+    "std_error": 5.1033438327692164e-09,
+    "n_sigma": 2.327320159862124,
+    "rel_error": 3.832870394217657e-05,
+    "rel_se": 1.6469029316725918e-05,
+    "body_drift_m": 3.873434719642487e-07,
+    "particles": 63312.01844907754
+   },
+   {
+    "case": "circle64",
+    "label": "64-segment circle r = 0.5, specular, U = 100 m/s",
+    "component": "fy",
+    "analytic": -1.1322448224625843e-20,
+    "measured": 7.322421665013167e-10,
+    "std_error": 4.655212084953829e-09,
+    "n_sigma": 0.1572951249373425,
+    "rel_error": null,
+    "rel_se": null,
+    "body_drift_m": 3.873434719642487e-07,
+    "particles": 63312.01844907754
+   },
+   {
+    "case": "circle64",
+    "label": "64-segment circle r = 0.5, specular, U = 100 m/s",
+    "component": "tz",
+    "analytic": 2.7330047438752034e-21,
+    "measured": 2.921234636408216e-11,
+    "std_error": 9.11645124166885e-10,
+    "n_sigma": 0.032043550266388054,
+    "rel_error": null,
+    "rel_se": null,
+    "body_drift_m": 3.873434719642487e-07,
+    "particles": 63312.01844907754
+   },
+   {
+    "case": "plate_offset",
+    "label": "plate with COM 0.25 below its centre: torque, specular",
+    "component": "fx",
+    "analytic": 0.00046499999999999997,
+    "measured": 0.0004650016461945114,
+    "std_error": 4.004997219024338e-09,
+    "n_sigma": 0.41103511972893414,
+    "rel_error": 3.5402032503993914e-06,
+    "rel_se": 8.61289724521363e-06,
+    "body_drift_m": 5.812257004578214e-07,
+    "particles": 63931.83455827209
+   },
+   {
+    "case": "plate_offset",
+    "label": "plate with COM 0.25 below its centre: torque, specular",
+    "component": "fy",
+    "analytic": 0.0,
+    "measured": -2.796218322778515e-11,
+    "std_error": 4.219010436265126e-12,
+    "n_sigma": -6.627663915555194,
+    "rel_error": null,
+    "rel_se": null,
+    "body_drift_m": 5.812257004578214e-07,
+    "particles": 63931.83455827209
+   },
+   {
+    "case": "plate_offset",
+    "label": "plate with COM 0.25 below its centre: torque, specular",
+    "component": "tz",
+    "analytic": -0.00011624999999999999,
+    "measured": -0.00011625418185736404,
+    "std_error": 3.23568592105608e-09,
+    "n_sigma": -1.292417578859948,
+    "rel_error": 3.5972966572408775e-05,
+    "rel_se": 2.7833857385428648e-05,
+    "body_drift_m": 5.812257004578214e-07,
+    "particles": 63931.83455827209
+   }
+  ],
+  "detail": "20000 steps, first 2000 discarded, 50-block standard errors",
+  "plot": "plots/06_free_molecular_force.png",
+  "title": "Free-molecular force and torque, 2d, vs closed form",
+  "passed": true,
+  "seconds": 236.8
+ },
+ "step07": {
+  "quantity": "gas + body linear momentum",
+  "ground_truth": "exactly conserved once the half step of impulse in flight is counted",
+  "analytic": 0.0,
+  "measured": 1.0190763590055268e-14,
+  "rel_error": 1.0190763590055268e-14,
+  "detail": "body absorbs 96% of the total; max drift: bare sum 3.9e-03, full-step correction 3.9e-03, half-step 1.0e-14",
+  "plot": "plots/07_momentum_invariant.png",
+  "title": "Gas + body linear momentum is an exact invariant",
+  "passed": true,
+  "seconds": 3.4
+ },
+ "step08": {
+  "quantity": "gas + body angular momentum in a closed container",
+  "ground_truth": "L_gas + L_body + dt tau_body/2 + sum dt tau_walls is exactly conserved (collisionless gas), except for what a deleted particle takes away",
+  "analytic": 0.0,
+  "measured": 1.7564075194265172e-14,
+  "rel_error": 1.7564075194265172e-14,
+  "deleted_particles": 4,
+  "jumps_at_deletions": [
+   1.7956139786645328e-05,
+   1.6188516852770965e-05,
+   1.8409317642346934e-05,
+   1.6886685397666384e-05
+  ],
+  "steps_with_unexplained_change": 0,
+  "detail": "disc spins down to 32% of its initial spin; largest per-step change of the invariant on steps with no deletion 1.8e-14 of the initial spin; 4 particles deleted inside the spinning disc, at the only steps where it jumps (1.8e-05, 1.6e-05, 1.8e-05, 1.7e-05); overall drift 6.9e-05, 7.0e-01 without the wall torque, 3.9e-04 without the half step",
+  "plot": "plots/08_angular_momentum_exchange.png",
+  "title": "Gas + body + wall angular momentum exchange is exact",
+  "passed": true,
+  "seconds": 4.8
+ },
+ "step09": {
+  "quantity": "per-step update of the body angular momentum",
+  "ground_truth": "Izz (w(n) - w(n-1)) = dt/2 (tau(n-1) + tau(n)), the velocity Verlet form",
+  "analytic": 0.0,
+  "measured": 7.722362695355658e-12,
+  "rel_error": 7.722362695355658e-12,
+  "detail": "residual relative to the rms per-step impulse: rms 1.8e-12, max 7.7e-12; the single-step form fails at 2.3e+00",
+  "plot": "plots/09_pusher_identity.png",
+  "title": "Per-step body update has the velocity Verlet form",
+  "passed": true,
+  "seconds": 5.1
+ },
+ "step10": {
+  "quantity": "free-molecular force and torque in 3d and in an axisymmetric domain",
+  "ground_truth": "per-triangle closed form (3d, specular cube); rho U^2 pi R^2 (axisymmetric specular sphere)",
+  "analytic": "closed form",
+  "measured": "see table",
+  "rel_error": 0.00014855789925940284,
+  "worst_n_sigma": 1.1522927615417855,
+  "table": [
+   {
+    "case": "cube_centred",
+    "component": "fx",
+    "analytic": 0.00046499999999999997,
+    "measured": 0.0004650068512385347,
+    "std_error": 1.643179810800027e-08,
+    "n_sigma": 0.4169500190845702,
+    "rel_error": 1.4733846311235521e-05,
+    "rel_se": 3.533720023225865e-05,
+    "zero_by_symmetry_rel_force_scale": null
+   },
+   {
+    "case": "cube_centred",
+    "component": "fy",
+    "analytic": 0.0,
+    "measured": -3.5721960595042554e-12,
+    "std_error": 3.0169368873993524e-11,
+    "n_sigma": -0.11840473277462378,
+    "rel_error": null,
+    "rel_se": null,
+    "zero_by_symmetry_rel_force_scale": 7.682142063450012e-09
+   },
+   {
+    "case": "cube_centred",
+    "component": "fz",
+    "analytic": 0.0,
+    "measured": -2.0189640480348166e-11,
+    "std_error": 3.052272136288583e-11,
+    "n_sigma": -0.6614626605640022,
+    "rel_error": null,
+    "rel_se": null,
+    "zero_by_symmetry_rel_force_scale": 4.3418581678168104e-08
+   },
+   {
+    "case": "cube_centred",
+    "component": "tx",
+    "analytic": 0.0,
+    "measured": 6.248188775898532e-12,
+    "std_error": 1.1897010750814546e-11,
+    "n_sigma": 0.5251898066470807,
+    "rel_error": null,
+    "rel_se": null,
+    "zero_by_symmetry_rel_force_scale": 1.343696510945921e-08
+   },
+   {
+    "case": "cube_centred",
+    "component": "ty",
+    "analytic": 0.0,
+    "measured": 3.654029347678457e-09,
+    "std_error": 1.0876459835875315e-08,
+    "n_sigma": 0.33595760043409273,
+    "rel_error": null,
+    "rel_se": null,
+    "zero_by_symmetry_rel_force_scale": 7.858127629416037e-06
+   },
+   {
+    "case": "cube_centred",
+    "component": "tz",
+    "analytic": 0.0,
+    "measured": -2.112134746608817e-08,
+    "std_error": 1.610424645724449e-08,
+    "n_sigma": -1.3115390106680054,
+    "rel_error": null,
+    "rel_se": null,
+    "zero_by_symmetry_rel_force_scale": 4.542225261524338e-05
+   },
+   {
+    "case": "cube_offset",
+    "component": "fx",
+    "analytic": 0.00046499999999999997,
+    "measured": 0.00046501714771615666,
+    "std_error": 1.48813884188095e-08,
+    "n_sigma": 1.1522927615417855,
+    "rel_error": 3.687680893910956e-05,
+    "rel_se": 3.2002985846902156e-05,
+    "zero_by_symmetry_rel_force_scale": null
+   },
+   {
+    "case": "cube_offset",
+    "component": "fy",
+    "analytic": 0.0,
+    "measured": -9.982655685103612e-13,
+    "std_error": 3.024608060020501e-11,
+    "n_sigma": -0.033004790991120844,
+    "rel_error": null,
+    "rel_se": null,
+    "zero_by_symmetry_rel_force_scale": 2.1468076742158307e-09
+   },
+   {
+    "case": "cube_offset",
+    "component": "fz",
+    "analytic": 0.0,
+    "measured": 1.4543980197606444e-11,
+    "std_error": 3.143213894152202e-11,
+    "n_sigma": 0.4627104831988945,
+    "rel_error": null,
+    "rel_se": null,
+    "zero_by_symmetry_rel_force_scale": 3.127737676904612e-08
+   },
+   {
+    "case": "cube_offset",
+    "component": "tx",
+    "analytic": 0.0,
+    "measured": -1.4307431673752166e-11,
+    "std_error": 1.512251671757211e-11,
+    "n_sigma": -0.946101230433898,
+    "rel_error": null,
+    "rel_se": null,
+    "zero_by_symmetry_rel_force_scale": 3.076867026613369e-08
+   },
+   {
+    "case": "cube_offset",
+    "component": "ty",
+    "analytic": 0.00013950000000000003,
+    "measured": 0.00013950383917631125,
+    "std_error": 1.015489732859298e-08,
+    "n_sigma": 0.37806155857570645,
+    "rel_error": 2.752097714139168e-05,
+    "rel_se": 7.279496292898192e-05,
+    "zero_by_symmetry_rel_force_scale": null
+   },
+   {
+    "case": "cube_offset",
+    "component": "tz",
+    "analytic": 9.299999999999997e-05,
+    "measured": 9.298618411536885e-05,
+    "std_error": 1.550419636487911e-08,
+    "n_sigma": -0.891106143522595,
+    "rel_error": 0.00014855789925940284,
+    "rel_se": 0.0001667117888696679,
+    "zero_by_symmetry_rel_force_scale": null
+   },
+   {
+    "case": "axisym_sphere",
+    "component": "fx",
+    "analytic": 1.826050729899067e-20,
+    "measured": 1.826101207760555e-20,
+    "std_error": 1.5954203738348037e-24,
+    "n_sigma": 0.31639223314334175,
+    "rel_error": 2.7643186830186246e-05,
+    "rel_se": 8.736999184699479e-05
+   }
+  ],
+  "detail": "components zero by symmetry are at most 4.5e-05 of the force scale",
+  "plot": "plots/10_force_3d_axisymmetric.png",
+  "title": "Free-molecular force, 3d cube and axisymmetric sphere",
+  "passed": true,
+  "seconds": 329.0
+ },
+ "step11": {
+  "quantity": "trajectory of a free plate driven by a cold beam",
+  "ground_truth": "exact solution of M dv/dt = 2 rho h (U - v)^2",
+  "analytic": {
+   "v_T": 50.0,
+   "x_T": 2.5445433263603556
+  },
+  "measured": {
+   "v_T_finest": 50.00510169550556,
+   "x_T_finest": 2.544214446520919
+  },
+  "rel_error": 0.00010203391011117447,
+  "order_velocity": 0.7276558157416613,
+  "order_displacement": 0.997676662078283,
+  "table": [
+   {
+    "nsteps": 125,
+    "dt": 0.0005200000000000001,
+    "v_rel_error": 0.0007830606439362953,
+    "v_rel_se": 3.054241847074492e-05,
+    "x_rel_error": -0.0025185496532354862,
+    "x_rel_se": 2.2109649777620288e-05
+   },
+   {
+    "nsteps": 250,
+    "dt": 0.00026000000000000003,
+    "v_rel_error": 0.00037390900670843054,
+    "v_rel_se": 2.3092289240712532e-05,
+    "x_rel_error": -0.0013104376098945953,
+    "x_rel_se": 2.1794133648124064e-05
+   },
+   {
+    "nsteps": 500,
+    "dt": 0.00013000000000000002,
+    "v_rel_error": 0.00016964725784333724,
+    "v_rel_se": 2.4783400871069056e-05,
+    "x_rel_error": -0.0006221246895386991,
+    "x_rel_se": 2.954615483157245e-05
+   },
+   {
+    "nsteps": 1000,
+    "dt": 6.500000000000001e-05,
+    "v_rel_error": 6.237072973362956e-05,
+    "v_rel_se": 3.3333462649315235e-05,
+    "x_rel_error": -0.00030340575697042983,
+    "x_rel_se": 2.948540079503522e-05
+   },
+   {
+    "nsteps": 2000,
+    "dt": 3.2500000000000004e-05,
+    "v_rel_error": 0.00010203391011117447,
+    "v_rel_se": 3.7054439018138786e-05,
+    "x_rel_error": -0.00016488979461612633,
+    "x_rel_se": 5.178923973554298e-05
+   }
+  ],
+  "detail": "4 seeds per timestep; observed orders: velocity 0.73, displacement 1.00 (fit over points resolved above 2 sigma)",
+  "plot": "plots/11_free_plate_dynamics.png",
+  "title": "Free plate driven by a beam vs exact trajectory",
+  "passed": true,
+  "seconds": 251.9
+ }
+}

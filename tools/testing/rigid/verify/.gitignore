@@ -1,0 +1,8 @@
+# outputs of run_verify.py and check_examples.py; reference/ is the
+# committed set they can be compared with
+/results.json
+/examples.json
+/plots/
+/cache_order.json
+/L.*
+/__pycache__/

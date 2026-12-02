@@ -2,7 +2,13 @@ Regression tests for SPARTA rigid-body surface objects (fix rigid)
 -------------------------------------------------------------------
 
 run_tests.py runs a set of small input decks and checks the results
-against analytic expectations with tolerances:
+against analytic expectations with tolerances.
+
+The verify/ subdirectory holds the precision measurements behind the
+fix rigid verification memo: each numbered step compares the code with
+an exact or closed-form result and writes a plot (see verify/README).
+
+The decks:
 
 ballistic     free body with initial velocity + angular momentum:
               straight-line COM motion, constant angular velocity

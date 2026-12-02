@@ -1,0 +1,65 @@
+# VERIFY: the push-off contact against a closed form
+#
+# A unit square, no gas, is launched face-on at the xlo boundary with
+# "pushbound yes".  Its two leading corners reach the boundary together
+# and stay at the same distance from it, so the contact is one linear
+# spring-dashpot of stiffness 2k and damping 2*gamma acting on the COM,
+# with no torque.  The force is clamped at zero (the contact pushes but
+# never pulls), so the body leaves when k*delta + gamma*ddelta/dt
+# reaches zero, before the spring has fully relaxed, and the
+# coefficient of restitution is
+#
+#   e = exp(-zeta*(pi - 2*asin(zeta)) / sqrt(1 - zeta^2))
+#   zeta = (2*gamma) / (2*sqrt(m*2k))
+#
+# With -var pdamp 0 the contact is elastic and e = 1 exactly; the
+# deviation is then pure time-integration error.
+#
+#   -var pk <k>  -var pcut <cutoff>  -var pdamp <gamma>
+#   -var v0 <launch speed>  -var dtv <s>  -var nsteps <n>  -var nout <n>
+
+seed                12345
+
+variable            pk     index 1.0e-18
+variable            pcut   index 0.3
+variable            pdamp  index 3.0e-21
+variable            v0     index 10.0
+variable            dtv    index 1.0e-4
+variable            nsteps index 3000
+variable            nout   index 3000
+
+dimension           2
+boundary            r r p
+
+create_box          0 10 0 10 -0.5 0.5
+create_grid         20 20 1
+
+global              nrho 1.0 fnum 0.001
+
+species             air.species N
+mixture             air N vstream 0 0 0 temp 273.0
+
+# unit square centered at (2,5): corners 0.5 from the COM in x and y
+
+read_surf           data.square group body trans -3 0 0
+surf_collide        1 specular
+surf_modify         all collide 1
+
+timestep            ${dtv}
+
+global              rigid yes
+
+# mass 1e-22, Izz = m*(1+1)/12 for a unit square
+
+fix                 1 rigid body single body &
+                    mass 1.0e-22 com 2 5 0 vcom -${v0} 0 0 &
+                    moi 8.3333333333333e-24 8.3333333333333e-24 &
+                        1.6666666666667e-23 0 0 0 &
+                    angmom 0 0 0 &
+                    push ${pk} ${pcut} pushstyle linear &
+                    pushdamp ${pdamp} pushbound yes
+
+stats               ${nout}
+stats_style         step f_1[1] f_1[2] f_1[4] f_1[5] f_1[15] f_1[20]
+stats_modify        format float %24.17e
+run                 ${nsteps}

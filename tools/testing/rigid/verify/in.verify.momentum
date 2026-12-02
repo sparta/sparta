@@ -1,0 +1,50 @@
+# VERIFY: gas + body linear momentum is an exact invariant
+#
+# Fully periodic box, drifting gas, body initially at rest; the gas
+# pushes the body until it has absorbed a large share of the momentum.
+# The exact invariant is not the bare sum of gas and body momentum: the
+# fix applies each step's tallied impulse half at the end of that step
+# and half at the start of the next (velocity Verlet), so half a step's
+# impulse is in flight at any instant.  With it included the sum is
+# constant to roundoff.
+#
+#   -var nsteps <n>  -var nout <n>
+
+seed                12345
+
+variable            nsteps index 20000
+variable            nout   index 10
+
+dimension           2
+boundary            p p p
+
+create_box          0 10 0 10 -0.5 0.5
+create_grid         20 20 1
+
+global              nrho 1.0 fnum 0.001
+
+species             air.species N
+mixture             air N vstream 100.0 0 0 temp 273.0
+collide             vss air air.vss
+
+read_surf           data.square group body
+surf_collide        1 diffuse 273.0 1.0
+surf_modify         all collide 1
+
+timestep            0.0001
+
+global              rigid yes
+
+fix                 1 rigid body single body &
+                    mass 1.0e-22 com 5 5 0 vcom 0 0 0 &
+                    moi 1.7e-23 1.7e-23 3.4e-23 0 0 0 angmom 0 0 0
+
+create_particles    air n 20000
+
+variable            px particle vx
+compute             r reduce sum v_px
+
+stats               ${nout}
+stats_style         step np c_r f_1[4] f_1[7]
+stats_modify        format float %24.17e
+run                 ${nsteps}

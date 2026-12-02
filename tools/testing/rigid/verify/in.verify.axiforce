@@ -1,0 +1,47 @@
+# VERIFY: free-molecular drag on a body of revolution, axisymmetric
+#
+# A cold beam at U = 1000 m/s hits a specular sphere of radius R in an
+# axisymmetric domain (x is the symmetry axis).  Each molecule delivers
+# 2 m U n_x^2 along x and the incident flux on an element is
+# nrho U |n_x|, so Fx = 2 rho U^2 int |n_x|^3 dA = rho U^2 pi R^2 for the
+# sphere, exactly also for the inscribed faceted profile whose widest
+# vertex is at R.  Same geometry as tools/testing/rigid/in.test.axidrag,
+# run longer, with block standard errors, as a precision measurement.
+#
+#   -var nsteps <n>
+
+variable            nsteps index 20000
+
+seed                12345
+
+dimension           2
+global              gridcut 0.0 comm/sort yes
+boundary            o ao p
+
+create_box          0 3 0 1.5 -0.5 0.5
+create_grid         60 30 1
+balance_grid        rcb cell
+
+global              nrho 1.0 fnum 2.0e-4 surfmax 3000
+
+species             air.species N
+mixture             beam N vstream 1000.0 0 0 temp 1.0e-5
+
+read_surf           adata.sphere group body
+surf_collide        1 specular
+surf_modify         all collide 1
+
+create_particles    beam n 0
+fix                 in emit/face beam xlo twopass
+
+timestep            5.0e-5
+
+global              rigid yes
+
+fix                 1 rigid body single body mass 1.0 com 1.5 0 0 &
+                    vcom 0 0 0 moi 1.0 1.0 1.0 0 0 0 angmom 0 0 0
+
+stats               1
+stats_style         step np f_1[1] f_1[7] f_1[8]
+stats_modify        format float %24.17e
+run                 ${nsteps}
