@@ -117,9 +117,10 @@ class Run:
                 "variables": {k: str(v) for k, v in self.variables.items()}}
 
     def done(self):
-        """the log finished, and run.json shows the run was made with the
-        current deck (name and content), input files, variables and
-        executable kind: a run whose definition changed is run again"""
+        """the log finished (every run command of the deck), and run.json
+        shows the run was made with the current deck (name and content),
+        input files, variables and executable kind: a run whose definition
+        changed is run again"""
         rec = os.path.join(self.workdir, "run.json")
         if not (os.path.exists(self.log) and os.path.exists(rec)):
             return False
@@ -127,7 +128,14 @@ class Run:
             same = json.load(open(rec)) == self.record()
         except ValueError:
             return False
-        return same and "Loop time" in open(self.log).read()
+        if not same:
+            return False
+        # one "Loop time" per run command: a deck with several runs is
+        # not done after its first
+        deck = open(os.path.join(self.stepdir, self.deck)).read()
+        nrun = sum(1 for line in deck.split("\n")
+                   if line.split("#")[0].split()[:1] == ["run"])
+        return open(self.log).read().count("Loop time") >= max(1, nrun)
 
     def command(self, exe=None, args=None):
         """argument list of the SPARTA call (without the MPI launcher);
