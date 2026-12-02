@@ -339,7 +339,7 @@ def _fig7(out, zel, D, fwd, lf, lb):
     a.yaxis.set_minor_formatter(NullFormatter())
     a.set_xlabel("$T$ (kK)")
     ps.ticks(a, 2)
-    a.set_ylabel("$k_r$ ($10^{-17}$ m$^3$ s$^{-1}$)")
+    a.set_ylabel("$k_b$ ($10^{-17}$ m$^3$ s$^{-1}$)")
     a.legend(loc="upper right")
     ps.panel(a, "(a)")
     Tb = np.linspace(2000.0, 20000.0, 80)
@@ -402,7 +402,7 @@ def _figrec(out, rec):
     ax.set_xticklabels(["%s\n%.0f K" % (lab, r[4]) if "K" not in lab
                         else lab for lab, r in rows], fontsize=6.5)
     ax.minorticks_off()
-    ax.set_ylabel("measured / partition-function $K_{eq}$")
+    ax.set_ylabel("measured / partition-function $K_{\\mathrm{eq}}$")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_recomb.pdf"))
     plt.close(fig)
@@ -429,7 +429,7 @@ def _figmech(out, mech):
         ax.text(0.01, 0.95, "%d K" % T, transform=ax.transAxes, va="top",
                 fontsize=8)
     axs[-1].set_xticks(range(len(labs)))
-    axs[-1].set_xticklabels([l.replace(" --> ", r"$\to$") for l in labs],
+    axs[-1].set_xticklabels([ps.chem(l) for l in labs],
                             rotation=90, fontsize=6)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_mechanism.pdf"))

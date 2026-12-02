@@ -258,6 +258,9 @@ def _fig1(out, fig1, chan, curves):
            "dof1": (ps.ALT, "s", "one DOF per excited state"),
            "dof1refit": (ps.ALT2, "D", "same, Arrhenius refit"),
            "micro": (ps.MICRO, "^", "microcanonical factor")}
+    # symbols offset in T so the four treatments at one temperature stay
+    # legible; the curves are at the true T
+    dx = {"incl": -0.6, "dof1": -0.2, "dof1refit": 0.2, "micro": 0.6}
     for tr, (col, mk, lab) in sty.items():
         a.plot(Tc / 1e3, [curves[tr](T) for T in Tc], color=col, lw=ps.LW,
                label=lab)
@@ -265,11 +268,12 @@ def _fig1(out, fig1, chan, curves):
                if (tr, T) in fig1]
         if pts:
             T_, r_, e_ = zip(*pts)
-            a.errorbar(np.array(T_) / 1e3, r_, yerr=2 * np.array(e_), fmt=mk,
-                       color=col, mfc="white", ls="none", elinewidth=ps.LW_THIN)
+            a.errorbar(np.array(T_) / 1e3 + dx[tr], r_, yerr=2 * np.array(e_),
+                       fmt=mk, color=col, mfc="white", ls="none",
+                       elinewidth=ps.LW_THIN)
     a.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     a.set_xlabel("$T$ (kK)")
-    a.set_ylabel("$k_{\\mathrm{model}}/k$")
+    a.set_ylabel("$k/k_{\\mathrm{Arr}}$")
     a.set_xlim(4, 45)
     a.legend(loc="upper right", fontsize=7)
     ps.panel(a, "(a)")
@@ -309,7 +313,7 @@ def _fig3(out, tab6, th, z0, om, eta, Ea):
                              ("microel", ps.ALT, "D",
                               "microcanonical, electronic ladder only"),
                              ("micro", ps.BLUE, "o",
-                              "joint vibrational-electronic factor")):
+                              "microcanonical factor")):
         pts = [(T, *tab6[(tr, T)]) for T in (10000, 15000, 20000)
                if (tr, T) in tab6]
         if pts:

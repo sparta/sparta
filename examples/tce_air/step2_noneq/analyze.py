@@ -319,7 +319,7 @@ def _fig6(out, vib, J, Jv, qk, eta, Ea_K):
     fig, a = plt.subplots(figsize=ps.SINGLE)
     Tc = np.geomspace(300.0, 45000.0, 24)
     a.plot(Tc / 1e3, [J.rate(T, Tv=t) for t in Tc], color=ps.BLUE,
-           label="microcanonical (vib+elec)")
+           label="microcanonical factor")
     a.plot(Tc / 1e3, [Jv.rate(T, Tv=t) / Jv.rate(T) for t in Tc],
            color=ps.SKY, ls="-.", label="microcanonical, vibration only")
     a.plot(Tc / 1e3, [qk(T, t) / qk(T, T) for t in Tc], color=ps.GREEN,

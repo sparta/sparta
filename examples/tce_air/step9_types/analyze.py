@@ -196,24 +196,6 @@ def _table(out, rows):
     open(os.path.join(out, "table_types.txt"), "w").write("\n".join(T) + "\n")
 
 
-def chem(label):
-    """'N2+ + O --> O+ + N2' in mathtext: N$_2^+$ + O -> O$^+$ + N$_2$"""
-    import re
-
-    def sp(t):
-        m = re.fullmatch(r"([A-Za-z]+?)(\d*)(\+?)", t)
-        if not m:
-            return t
-        n, d, q = m.groups()
-        if not d and not q:
-            return n
-        return "%s$%s%s$" % (n, "_%s" % d if d else "",
-                             "^+" if q else "")
-    lhs, rhs = label.split(" --> ")
-    return " \u2192 ".join(" + ".join(sp(t) for t in side.split(" + "))
-                            for side in (lhs, rhs))
-
-
 def _fig(out, rows, refs):
     import matplotlib
     matplotlib.use("Agg")
@@ -223,7 +205,7 @@ def _fig(out, rows, refs):
     pairs = list(PAIRS)
     fig, axs = plt.subplots(2, len(pairs), figsize=(ps.PAGE, 4.3), sharex=True)
     Tg = np.linspace(min(TYPES_T) * 0.92, max(TYPES_T) * 1.04, 25)
-    style = {"micro": (ps.BLUE, "o", "microcanonical (this work)"),
+    style = {"micro": (ps.BLUE, "o", "microcanonical factor"),
              "incl": (ps.OTHER, "s", "electronic energy added"),
              "inst": (ps.LEGACY, "^", "instantaneous vibrational DOF")}
     for j, pair in enumerate(pairs):
@@ -240,19 +222,19 @@ def _fig(out, rows, refs):
                         mfc="white", ls="none", elinewidth=ps.LW_THIN,
                         label=lab)
         ax.axhline(1.0, color=ps.GRAY, lw=0.7, ls=":")
-        flab = chem(PAIRS[pair][2])
+        flab = ps.chem(PAIRS[pair][2])
         ax.set_title("%s\n%s" % (PAIRS[pair][4], flab), fontsize=7)
         if j == 0:
             ax.set_ylabel("$k/k_{\\mathrm{Arr}}$ (forward)")
         bx.plot(Tg / 1e3, [refs[pair]["rev"](t) for t in Tg], color=ps.BLUE,
-                lw=ps.LW, label="capped fraction (tce_ref)")
+                lw=ps.LW, label="capped fraction (prediction)")
         pts = [r for r in rows if r[0] == pair and r[6] is not None]
         bx.errorbar([p[2] / 1e3 for p in pts], [p[6] for p in pts],
                     yerr=[2 * p[7] for p in pts], fmt="o", color=ps.BLUE,
                     mfc="white", ls="none", elinewidth=ps.LW_THIN,
                     label="SPARTA (2 sd)")
         bx.axhline(1.0, color=ps.GRAY, lw=0.7, ls=":")
-        blab = chem(PAIRS[pair][3])
+        blab = ps.chem(PAIRS[pair][3])
         lo, hi = bx.get_ylim()
         bx.set_ylim(lo, hi + 0.2 * (hi - lo))      # headroom for the label
         bx.text(0.04, 0.95, "reverse " + blab, transform=bx.transAxes, va="top",
@@ -260,7 +242,7 @@ def _fig(out, rows, refs):
         bx.set_xlabel("$T$ (kK)")
         ps.ticks(bx, 4)
         if j == 0:
-            bx.set_ylabel("$k_b/(k_f/K_{eq})$ (derived reverse)")
+            bx.set_ylabel("$k_b/(k_f/K_{\\mathrm{eq}})$ (derived reverse)")
         ps.panel(ax, "(%s)" % "abc"[j])
         ps.panel(bx, "(%s)" % "def"[j])
     # legends where the panels are empty: forward in (b), reverse in (e)

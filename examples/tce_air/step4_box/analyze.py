@@ -194,7 +194,7 @@ def _fig(out, curves, num):
             if key in num:
                 ax.axhline(num[key][2], color=ps.PRED, ls=":", lw=ps.LW_THIN,
                            zorder=0)
-        ax.set_xlabel("time ($\\mu$s)")
+        ax.set_xlabel("time (\u03bcs)")
         ax.text(0.97, 0.5, title, transform=ax.transAxes, ha="right",
                 va="center", fontsize=7)
     axs[0].set_ylabel("NO/(NO + N$_2$)")

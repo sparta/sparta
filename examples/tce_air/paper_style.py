@@ -161,6 +161,24 @@ def ticks(ax, step, axis="x"):
         MultipleLocator(step))
 
 
+def chem(label):
+    """'N2+ + O --> O+ + N2' in mathtext: N$_2^+$ + O -> O$^+$ + N$_2$"""
+    import re
+
+    def sp(t):
+        m = re.fullmatch(r"([A-Za-z]+?)(\d*)(\+?)", t)
+        if not m:
+            return t
+        n, d, q = m.groups()
+        if not d and not q:
+            return n
+        return "%s$%s%s$" % (n, "_%s" % d if d else "",
+                             "^+" if q else "")
+    lhs, rhs = label.split(" --> ")
+    return " \u2192 ".join(" + ".join(sp(t) for t in side.split(" + "))
+                            for side in (lhs, rhs))
+
+
 def plain_log(ax, axis="y", subs=(1.0, 2.0, 5.0)):
     """Log axis labelled with plain numbers (0.5, 1, 2, ...), not 2x10^0."""
     from matplotlib.ticker import LogLocator, FuncFormatter, NullFormatter
