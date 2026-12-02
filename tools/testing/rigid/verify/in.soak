@@ -12,15 +12,25 @@
 #
 # Checks (m_soak.py): no particle deleted inside the body, particle count
 # exactly constant (periodic box, VSS collisions), no error, and the
-# total energy of gas + body (+ contact springs) bounded.  Diffuse walls
-# exchange energy with the gas, so the box is held at the wall
-# temperature: the gas starts at 300 K and the body surface is at 300 K.
+# total kinetic energy of gas + body bounded.  The gas starts at the body
+# wall temperature (300 K) but drifting; it is much lighter than the body
+# (5.9e-5 kg against 1e-2 kg), so it gives its momentum to the body
+# within a fraction of a second and the diffuse body surface turns the
+# drift energy into wall heat.  The drift is 0.73% of the gas kinetic
+# energy, which bounds the loss: check_soak.py fails above 1%.
 #
 #   -var nsteps <n>  -var dist 0|1  -var seed <s>
+#   -var nx <cells per side>  -var fnum <f>   scale the problem for
+#     benchmarking: about 2.5e5 * (1e16/fnum) particles; keep roughly
+#     nx = 32 * (1e16/fnum)^(1/3) for the same particles per cell
+#     (e.g. nx 64 fnum 1.25e15: 2e6 particles; nx 128 fnum 1.5625e14:
+#     1.6e7; nx 256 fnum 1.953125e13: 1.3e8)
 
 variable            seed   index 12345
 variable            nsteps index 70000
 variable            dist   index 1
+variable            nx     index 32
+variable            fnum   index 1.0e16
 seed                ${seed}
 if "${dist} == 1" then "global surfs explicit/distributed"
 
@@ -29,10 +39,10 @@ global              comm/sort yes
 boundary            p p p
 
 create_box          0 8 0 8 0 8
-create_grid         32 32 32
+create_grid         ${nx} ${nx} ${nx}
 balance_grid        rcb cell
 
-global              nrho 5.0e18 fnum 1.0e16 surfmax 400
+global              nrho 5.0e18 fnum ${fnum} surfmax 400
 
 species             air.species N
 mixture             air N vstream 60.0 15.0 8.0 temp 300.0
@@ -55,15 +65,17 @@ fix                 1 rigid body single body mass 1.0e-2 com 4.0 4.0 4.0 &
 
 create_particles    air n 0
 
-# kinetic energy of the gas, and of the body (translation + rotation)
+# kinetic energy of the gas (ke/particle is per simulation particle, so
+#   it is scaled by fnum), and of the body (translation + rotation)
 compute             ke ke/particle
 compute             kesum reduce sum c_ke
+variable            keg equal c_kesum*${fnum}
 variable            vb2 equal f_1[4]^2+f_1[5]^2+f_1[6]^2
 variable            wb2 equal f_1[13]^2+f_1[14]^2+f_1[15]^2
 variable            keb equal 0.5*1.0e-2*v_vb2+0.5*1.6667e-3*v_wb2
 
 stats               500
-stats_style         step cpu np f_1 c_kesum v_keb f_1[1] f_1[2] f_1[3] &
+stats_style         step cpu np f_1 v_keg v_keb f_1[1] f_1[2] f_1[3] &
                     f_1[4] f_1[5] f_1[6] f_1[20] f_1[21] f_1[22]
 stats_modify        format float %20.13e
 run                 ${nsteps}

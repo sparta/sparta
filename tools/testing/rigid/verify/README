@@ -242,6 +242,11 @@ Files
 -----
 run_verify.py      driver for steps 1-11
 check_examples.py  step 13
+in.soak, check_soak.py   long 3d soak of a gas-driven body near a static
+                   sphere (zero deletions, exact particle count, energy
+                   within 1%); -var nx/fnum scale it up for benchmarks
+cmp_host_kk.py     host vs KOKKOS stats tables of the deterministic decks
+HPC_HANDOFF.md     test and benchmark plan for larger CPU and GPU nodes
 vlib.py            closed forms, quaternion algebra, log parsing, plots
 m_*.py             one module per group of steps
 in.verify.*        the decks
