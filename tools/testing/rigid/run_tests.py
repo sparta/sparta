@@ -2324,9 +2324,9 @@ def main():
             subset &= DIST_TESTS
         base_run_deck = run_deck
 
-        def dist_run_deck(exe_cmd, deck, extra=None):
+        def dist_run_deck(exe_cmd, deck, extra=None, **kwargs):
             extra = (extra or []) + ["-var", "dist", "1"]
-            return base_run_deck(exe_cmd, deck, extra)
+            return base_run_deck(exe_cmd, deck, extra, **kwargs)
 
         run_deck = dist_run_deck
 

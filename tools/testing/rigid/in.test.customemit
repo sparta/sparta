@@ -33,7 +33,7 @@ surf_modify         all collide 1
 
 timestep 	    0.0001
 
-fix                 e emit/surf air wall custom density s_erho
+fix                 e emit/surf air wall custom density s_erho twopass
 
 
 global              rigid yes
