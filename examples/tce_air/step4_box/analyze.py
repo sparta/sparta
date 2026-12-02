@@ -182,25 +182,25 @@ def _fig(out, curves, num):
     sys.path.insert(0, os.path.dirname(HERE))
     import paper_style as ps
     ps.apply()
-    fig, axs = plt.subplots(1, 2, figsize=(7.0, 2.6), sharey=True)
+    fig, axs = plt.subplots(1, 2, figsize=ps.DOUBLE, sharey=True)
     for ax, mode, title in zip(axs, ("iso", "adi"),
                                ("thermostatted at 15 kK", "adiabatic")):
-        for side, col in (("fwd", ps.BLUE), ("bwd", ps.VERM)):
+        for side, col, lsd in (("fwd", ps.MICRO, "-"), ("bwd", ps.MICRO, "--")):
             for i, (t, x) in enumerate(curves.get((mode, side), [])):
-                ax.plot(t, x, color=col, lw=0.9, alpha=1.0 if i == 0 else 0.4,
+                ax.plot(t, x, color=col, ls=lsd, lw=ps.LW, alpha=1.0 if i == 0 else 0.4,
                         label=("from N$_2$ + O" if side == "fwd"
                                else "from NO + N") if i == 0 else None)
             key = "%s_%s" % (mode, side)
             if key in num:
-                ax.axhline(num[key][2], color=col if mode == "adi" else
-                           ps.GRAY, ls="--", lw=0.8)
+                ax.axhline(num[key][2], color=ps.PRED, ls=":", lw=ps.LW_THIN,
+                           zorder=0)
         ax.set_xlabel("time ($\\mu$s)")
         ax.text(0.97, 0.5, title, transform=ax.transAxes, ha="right",
                 va="center", fontsize=7)
     axs[0].set_ylabel("NO/(NO + N$_2$)")
-    axs[0].legend(fontsize=6.5, loc="upper right")
-    ps.panel(axs[0], "(a)", "nw")
-    ps.panel(axs[1], "(b)", "nw")
+    axs[0].legend(loc="upper right")
+    ps.panel(axs[0], "(a)")
+    ps.panel(axs[1], "(b)")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_closedbox.pdf"))
     plt.close(fig)

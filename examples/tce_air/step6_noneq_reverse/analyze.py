@@ -208,17 +208,18 @@ def _fig(out, table, num, refs):
                for p_, Ti, mr, er, pr, mf, ef, pf in table if p_ == pair]
         ax.errorbar([x[0] for x in pts], [x[1] for x in pts],
                     yerr=[2 * x[2] for x in pts], fmt=mk, color=col,
-                    mfc="white", capsize=1.5, lw=0, elinewidth=0.9,
+                    mfc="white", ls="none", elinewidth=ps.LW_THIN,
                     label=lab)
     ax.axhline(1.0, color=ps.GRAY, lw=0.9, ls="--",
                label="cell-temperature $k_f/K_{eq}(T_{tr})$")
     ax.axvline(TTR, color=ps.GRAY, lw=0.5, ls=":")
     ax.set_yscale("log")
+    ps.plain_log(ax, "y", subs=(0.2, 0.5, 1.0, 2.0, 5.0))
     ax.set_xlabel("$T_{int}$ (K), all internal modes; $T_{tr}$ = %d K"
                   % TTR)
     ax.set_ylabel("rate / rate at $T_{int} = T_{tr}$")
-    ax.legend(loc="upper left", fontsize=6.5)
-    ps.panel(ax, "(a)", loc="se")
+    ax.legend(loc="upper left")
+    ps.panel(ax, "(a)")
     cats, meas, err, pred = [], [], [], []
     for mode in MODES:
         for lab in MODE_T:
@@ -236,14 +237,14 @@ def _fig(out, table, num, refs):
     x = np.arange(len(cats))
     bx.bar(x, pred, width=0.6, color="0.85", label="tce_ref")
     bx.errorbar(x, meas, yerr=err, fmt="o", color=ps.BLUE, mfc="white",
-                capsize=1.5, lw=0, elinewidth=0.9, label="SPARTA (2 sd)")
+                ls="none", elinewidth=ps.LW_THIN, label="SPARTA (2 sd)")
     bx.axhline(1.0, color=ps.GRAY, lw=0.9, ls="--")
     bx.set_xticks(x)
-    bx.set_xticklabels(cats, rotation=60, fontsize=6.5)
+    bx.set_xticklabels(cats, rotation=60, fontsize=6)
     bx.minorticks_off()
     bx.set_ylabel("reverse rate / rate at $T_{tr}$")
-    bx.legend(loc="upper left", fontsize=6.5)
-    ps.panel(bx, "(b)", loc="ne")
+    bx.legend(loc="upper left")
+    ps.panel(bx, "(b)")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_cellT.pdf"))
     plt.close(fig)

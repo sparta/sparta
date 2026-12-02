@@ -221,11 +221,11 @@ def _fig(out, rows, refs):
     import paper_style as ps
     ps.apply()
     pairs = list(PAIRS)
-    fig, axs = plt.subplots(2, len(pairs), figsize=(7.0, 4.6), sharex=True)
+    fig, axs = plt.subplots(2, len(pairs), figsize=(ps.PAGE, 4.3), sharex=True)
     Tg = np.linspace(min(TYPES_T) * 0.92, max(TYPES_T) * 1.04, 12)
     style = {"micro": (ps.BLUE, "o", "microcanonical (this work)"),
-             "incl": (ps.ORANGE, "s", "electronic energy added"),
-             "inst": (ps.GREEN, "^", "instantaneous vibrational DOF")}
+             "incl": (ps.OTHER, "s", "electronic energy added"),
+             "inst": (ps.LEGACY, "^", "instantaneous vibrational DOF")}
     for j, pair in enumerate(pairs):
         ax, bx = axs[0, j], axs[1, j]
         trs = sorted({r[1] for r in rows if r[0] == pair},
@@ -233,33 +233,35 @@ def _fig(out, rows, refs):
         for tr in trs:
             col, mk, lab = style[tr]
             ax.plot(Tg / 1e3, [refs[pair][tr](t) for t in Tg], color=col,
-                    lw=1.1)
+                    lw=ps.LW)
             pts = [r for r in rows if r[0] == pair and r[1] == tr]
             ax.errorbar([p[2] / 1e3 for p in pts], [p[3] for p in pts],
                         yerr=[2 * p[4] for p in pts], fmt=mk, color=col,
-                        mfc="white", capsize=1.5, lw=0, elinewidth=0.9,
+                        mfc="white", ls="none", elinewidth=ps.LW_THIN,
                         label=lab)
         ax.axhline(1.0, color=ps.GRAY, lw=0.7, ls=":")
         flab = chem(PAIRS[pair][2])
-        ax.set_title("%s\n%s" % (PAIRS[pair][4], flab), fontsize=7.5)
+        ax.set_title("%s\n%s" % (PAIRS[pair][4], flab), fontsize=7)
         if j == 0:
             ax.set_ylabel("$k/k_{\\mathrm{Arr}}$ (forward)")
         bx.plot(Tg / 1e3, [refs[pair]["rev"](t) for t in Tg], color=ps.BLUE,
-                lw=1.1, label="capped fraction (tce_ref)")
+                lw=ps.LW, label="capped fraction (tce_ref)")
         pts = [r for r in rows if r[0] == pair and r[6] is not None]
         bx.errorbar([p[2] / 1e3 for p in pts], [p[6] for p in pts],
                     yerr=[2 * p[7] for p in pts], fmt="o", color=ps.BLUE,
-                    mfc="white", capsize=1.5, lw=0, elinewidth=0.9,
+                    mfc="white", ls="none", elinewidth=ps.LW_THIN,
                     label="SPARTA (2 sd)")
         bx.axhline(1.0, color=ps.GRAY, lw=0.7, ls=":")
         blab = chem(PAIRS[pair][3])
-        bx.text(0.04, 0.93, "reverse " + blab, transform=bx.transAxes, va="top",
-                fontsize=6.5)
+        lo, hi = bx.get_ylim()
+        bx.set_ylim(lo, hi + 0.2 * (hi - lo))      # headroom for the label
+        bx.text(0.04, 0.95, "reverse " + blab, transform=bx.transAxes, va="top",
+                fontsize=7)
         bx.set_xlabel("$T$ (kK)")
         if j == 0:
             bx.set_ylabel("$k_b/(k_f/K_{eq})$ (derived reverse)")
-        ps.panel(ax, "(%s)" % "abc"[j], loc="ne")
-        ps.panel(bx, "(%s)" % "def"[j], loc="ne")
+        ps.panel(ax, "(%s)" % "abc"[j])
+        ps.panel(bx, "(%s)" % "def"[j])
     # legends where the panels are empty: forward in (b), reverse in (e)
     h, l = [], []
     for ax in axs[0]:

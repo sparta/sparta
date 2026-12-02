@@ -210,8 +210,8 @@ def _fig4(out, vib, el, J, th, z0, om, eta, Ea):
     a.set_xscale("log")
     a.set_xlabel("$T_{\\mathrm{elec}}$ (kK)")
     a.set_ylabel("$k/k_{\\mathrm{Arr}}(T)$")
-    a.legend(fontsize=6.8, loc="upper left")
-    ps.panel(a, "(a)", "se")
+    a.legend(fontsize=7, loc="upper left")
+    ps.panel(a, "(a)")
     Tc = np.geomspace(300.0, 45000.0, 24)
     b.plot(Tc / 1e3, [J.rate(T, Tv=t) for t in Tc], color=ps.BLUE,
            label="microcanonical, analytic")
@@ -225,19 +225,20 @@ def _fig4(out, vib, el, J, th, z0, om, eta, Ea):
     b.set_xscale("log")
     b.set_xlabel("$T_{\\mathrm{vib}}$ (kK)")
     b.set_ylabel("$k/k_{\\mathrm{Arr}}(T)$")
-    b.legend(fontsize=6.8, loc="upper left")
-    ps.panel(b, "(b)", "se")
+    b.legend(fontsize=7, loc="upper left")
+    ps.panel(b, "(b)")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_noneq.pdf"))
     plt.close(fig)
 
 
 def _pts(ax, pts, col, mk, lab):
+    import paper_style as ps
     if not pts:
         return
     x, y, e = zip(*pts)
     ax.errorbar(np.array(x) / 1e3, y, yerr=2 * np.array(e), fmt=mk, color=col,
-                mfc="white", ms=4.5, capsize=2, lw=0, label=lab)
+                mfc="white", ls="none", elinewidth=ps.LW_THIN, label=lab)
 
 
 def _fig5(out, vib, el, size):
@@ -260,9 +261,9 @@ def _fig5(out, vib, el, size):
                elec=os.path.join(HERE, "o2n2.elec"))
     fig, (a, b) = plt.subplots(1, 2, figsize=ps.DOUBLE)
     for k, (tr, rot, lab, mk, col) in enumerate((
-            ("vibonly", False, "vib", "o", ps.BLUE),
-            ("micro", False, "vib+elec", "s", ps.GREEN),
-            ("micro", True, "rot discrete", "D", ps.PURPLE))):
+            ("vibonly", False, "vib", "o", ps.MICRO),
+            ("micro", False, "vib+elec", "s", ps.ALT),
+            ("micro", True, "rot discrete", "D", ps.ALT2))):
         pts = []
         for Tt in (10000, 15000, 20000):
             c = s1.collect(rl1, "tab6", tr, Tt, rot=rot)
@@ -282,7 +283,7 @@ def _fig5(out, vib, el, size):
         if pts:
             x, y, e = zip(*pts)
             b.errorbar(x, y, yerr=2 * np.array(e), fmt=mk, color=col,
-                       mfc="white", ms=4.5, capsize=2, lw=0, label=lab)
+                       mfc="white", ls="none", elinewidth=ps.LW_THIN, label=lab)
     lim = [0.4, 2.2]
     b.plot(lim, lim, color=ps.GRAY, lw=0.8, ls=":")
     b.set_xlim(lim)
@@ -290,7 +291,7 @@ def _fig5(out, vib, el, size):
     b.set_xlabel("analytic factor")
     b.set_ylabel("SPARTA factor")
     b.legend(fontsize=7, loc="upper left")
-    ps.panel(b, "(b)", "se")
+    ps.panel(b, "(b)")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_reservoir.pdf"))
     plt.close(fig)
@@ -316,7 +317,7 @@ def _fig6(out, vib, J, Jv, qk, eta, Ea_K):
     a.set_ylim(1e-3, 5)
     a.set_xlabel("$T_{\\mathrm{vib}}$ (kK)")
     a.set_ylabel("$k(T, T_{\\mathrm{vib}})/k(T)$")
-    a.legend(fontsize=6.8, loc="lower right")
+    a.legend(fontsize=7, loc="lower right")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_qk_compare.pdf"))
     plt.close(fig)

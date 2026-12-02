@@ -193,21 +193,29 @@ def _fig(out, Tf, curves, leg):
     import matplotlib.pyplot as plt
     import paper_style as ps
     ps.apply()
-    fig, ax = plt.subplots(figsize=(4.6, 3.2))
+    fig, ax = plt.subplots(figsize=(ps.COL, 2.9))
     ax.axhspan(0.95, 1.05, color=ps.GRAY, alpha=0.12, lw=0)
     cols = (ps.BLUE, ps.VERM, ps.GREEN, ps.ORANGE, ps.PURPLE)
     for (lab, tex), c in zip(RXN, cols):
         v, vm = curves[lab]
-        ax.plot(Tf / 1e3, v, color=c, lw=1.2, label=tex)
+        ax.plot(Tf / 1e3, v, color=c, lw=ps.LW, label=tex)
         if lab.split()[0] in WEXE and "-->" in lab and lab.count("+") == 3:
-            ax.plot(Tf / 1e3, vm, color=c, lw=1.0, ls=":")
+            ax.plot(Tf / 1e3, vm, color=c, lw=ps.LW_THIN, ls=":")
         if lab in leg:
-            ax.plot(Tf / 1e3, leg[lab], color=c, lw=1.0, ls="--")
+            ax.plot(Tf / 1e3, leg[lab], color=c, lw=ps.LW_THIN, ls="--")
     ax.set_yscale("log")
+    ps.plain_log(ax, "y", subs=(0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0))
     ax.set_xlabel("$T$ (kK)")
     ax.set_ylabel("$K_{\\mathrm{eq}}^{\\mathrm{files}}/"
                   "K_{\\mathrm{eq}}^{\\mathrm{CEA}}$")
-    ax.legend(fontsize=6.5, loc="upper left")
+    from matplotlib.lines import Line2D
+    l1 = ax.legend(loc="lower right", ncol=1)
+    ax.add_artist(l1)
+    ax.legend([Line2D([], [], color="k", lw=ps.LW),
+               Line2D([], [], color="k", lw=ps.LW_THIN, ls=":"),
+               Line2D([], [], color="k", lw=ps.LW_THIN, ls="--")],
+              ["released files", "Morse vibration", "legacy reaction energy"],
+              loc="lower center", bbox_to_anchor=(0.36, 0.0))
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_keq_cea.pdf"))
     plt.close(fig)

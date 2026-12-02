@@ -279,13 +279,13 @@ def _fig(out, num, refs, tab):
                 " --> ", " \u2192 ")
             ax.errorbar([p[0] for p in pts], [p[1] for p in pts],
                         yerr=[p[2] for p in pts], fmt=mk, color=col,
-                        mfc=mfc, capsize=1.5, lw=0, elinewidth=0.9,
+                        mfc=mfc, ls="none", elinewidth=ps.LW_THIN,
                         label=name)
     ax.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     ax.set_xlabel("$T$ (K)")
     ax.set_ylabel("rate / fit  (recombination: / $k_{fit}/K_{eq}$)")
     ax.legend(loc="lower left", fontsize=6.5)
-    ps.panel(ax, "(a)", loc="ne")
+    ps.panel(ax, "(a)")
     if tab:
         x = np.arange(len(tab))
         bx.bar(x, [m for _, m, _ in tab], width=0.6, color=ps.SKY)
@@ -298,7 +298,7 @@ def _fig(out, num, refs, tab):
                             for lab, _, _ in tab], rotation=0, fontsize=5.5)
         bx.minorticks_off()
         bx.set_ylabel("realized / partition-function $K_{eq}$")
-        ps.panel(bx, "(b)", loc="ne")
+        ps.panel(bx, "(b)")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_cap.pdf"))
     plt.close(fig)

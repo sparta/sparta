@@ -254,19 +254,19 @@ def _fig1(out, fig1, chan, curves):
     fig, (a, b) = plt.subplots(1, 2, figsize=ps.DOUBLE,
                                gridspec_kw=dict(width_ratios=[1.6, 1]))
     Tc = np.linspace(4000.0, 45000.0, 120)
-    sty = {"incl": (ps.VERM, "o", "electronic energy included"),
-           "dof1": (ps.ORANGE, "s", "one DOF per excited state"),
-           "dof1refit": (ps.PURPLE, "D", "same, Arrhenius refit"),
-           "micro": (ps.BLUE, "^", "microcanonical factor")}
+    sty = {"incl": (ps.OTHER, "o", "electronic energy included"),
+           "dof1": (ps.ALT, "s", "one DOF per excited state"),
+           "dof1refit": (ps.ALT2, "D", "same, Arrhenius refit"),
+           "micro": (ps.MICRO, "^", "microcanonical factor")}
     for tr, (col, mk, lab) in sty.items():
-        a.plot(Tc / 1e3, [curves[tr](T) for T in Tc], color=col, lw=1.4,
+        a.plot(Tc / 1e3, [curves[tr](T) for T in Tc], color=col, lw=ps.LW,
                label=lab)
         pts = [(T, *fig1[(tr, T)]) for T in (5000, 10000, 20000, 40000)
                if (tr, T) in fig1]
         if pts:
             T_, r_, e_ = zip(*pts)
             a.errorbar(np.array(T_) / 1e3, r_, yerr=2 * np.array(e_), fmt=mk,
-                       color=col, mfc="white", ms=4.5, capsize=2, lw=0)
+                       color=col, mfc="white", ls="none", elinewidth=ps.LW_THIN)
     a.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     a.set_xlabel("$T$ (kK)")
     a.set_ylabel("$k_{\\mathrm{model}}/k$")
@@ -280,13 +280,13 @@ def _fig1(out, fig1, chan, curves):
     b.bar(x - 0.18, [chan[k][0] / 1e3 for k, _ in names], 0.36,
           color=ps.BLUE, label="SPARTA")
     b.bar(x + 0.18, [chan[k][1] / 1e3 for k, _ in names], 0.36,
-          color=ps.GRAY, alpha=0.5, label="quadrature")
+          color="#bdbdbd", label="quadrature")
     b.set_xticks(x)
-    b.set_xticklabels([n for _, n in names], fontsize=7.5)
+    b.set_xticklabels([n for _, n in names], fontsize=7)
     b.set_ylabel("reactions per run ($10^3$)")
     b.legend(loc="upper left", fontsize=7)
     b.grid(axis="x", visible=False)
-    ps.panel(b, "(b)", "ne")
+    ps.panel(b, "(b)")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_progression.pdf"))
     plt.close(fig)
@@ -301,10 +301,10 @@ def _fig3(out, tab6, th, z0, om, eta, Ea):
     fig, a = plt.subplots(figsize=ps.SINGLE)
     Tc = np.linspace(8000.0, 25000.0, 35)
     a.plot(Tc / 1e3, [R.R_instdof(T, th[0], th[1], z0, om, eta, Ea)
-                      for T in Tc], color=ps.VERM, lw=1.4,
+                      for T in Tc], color=ps.VERM, lw=ps.LW,
            label="instantaneous DOF, quadrature")
     for tr, col, mk, lab in (("inst", ps.VERM, "s", "instantaneous DOF"),
-                             ("microel", ps.ORANGE, "D",
+                             ("microel", ps.ALT, "D",
                               "microcanonical, electronic ladder only"),
                              ("micro", ps.BLUE, "o",
                               "joint vibrational-electronic factor")):
@@ -313,7 +313,7 @@ def _fig3(out, tab6, th, z0, om, eta, Ea):
         if pts:
             T_, r_, e_ = zip(*pts)
             a.errorbar(np.array(T_) / 1e3, r_, yerr=2 * np.array(e_), fmt=mk,
-                       color=col, mfc="white", ms=5, capsize=2, lw=0,
+                       color=col, mfc="white", ls="none", elinewidth=ps.LW_THIN,
                        label=lab)
     a.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     a.set_xlabel("$T$ (kK)")

@@ -319,7 +319,7 @@ def _setup():
 
 def _fig7(out, zel, D, fwd, lf, lb):
     plt, ps = _setup()
-    fig, axs = plt.subplots(1, 3, figsize=(7.0, 2.6))
+    fig, axs = plt.subplots(1, 3, figsize=ps.DOUBLE)
     a, b, c = axs
     Tg = np.linspace(6000.0, 17000.0, 60)
     a.plot(Tg / 1e3, [R.arrhenius(fwd, T) / D.keq(fwd, T) for T in Tg],
@@ -330,29 +330,30 @@ def _fig7(out, zel, D, fwd, lf, lb):
     if pts:
         x, y, e = zip(*pts)
         a.errorbar(np.array(x) / 1e3, y, yerr=2 * np.array(e), fmt="o",
-                   color=ps.BLUE, mfc="white", ms=4.5, capsize=2, lw=0,
+                   color=ps.BLUE, mfc="white", ls="none", elinewidth=ps.LW_THIN,
                    label="SPARTA")
     a.set_yscale("log")
+    a.yaxis.set_major_locator(__import__("matplotlib").ticker.LogLocator(subs=(1.0, 2.0, 3.0, 5.0)))
     a.set_xlabel("$T$ (kK)")
     a.set_ylabel("$k_r$ (m$^3$ s$^{-1}$)")
-    a.legend(fontsize=6.5)
-    ps.panel(a, "(a)", "se")
+    a.legend(loc="upper right")
+    ps.panel(a, "(a)")
     Tb = np.linspace(2000.0, 20000.0, 80)
     b.plot(Tb / 1e3, [R.arrhenius(lf, T) / R.arrhenius(lb, T) / D.keq(fwd, T)
                       for T in Tb], color=ps.VERM)
     b.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     b.set_xlabel("$T$ (kK)")
     b.set_ylabel("$K_{\\mathrm{eq}}^{\\mathrm{fits}}/K_{\\mathrm{eq}}$")
-    ps.panel(b, "(b)", "se")
+    ps.panel(b, "(b)")
     pts = [(T, zel[T][0], zel[T][1]) for T in ZELD_T if T in zel]
     if pts:
         x, y, e = zip(*pts)
         c.errorbar(np.array(x) / 1e3, y, yerr=2 * np.array(e), fmt="o",
-                   color=ps.BLUE, mfc="white", ms=4.5, capsize=2, lw=0)
+                   color=ps.BLUE, mfc="white", ls="none", elinewidth=ps.LW_THIN)
     c.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     c.set_xlabel("$T$ (kK)")
     c.set_ylabel("$(N_f/N_r)/K_{\\mathrm{eq}}$")
-    ps.panel(c, "(c)", "se")
+    ps.panel(c, "(c)")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_zeldovich.pdf"))
     plt.close(fig)
@@ -389,7 +390,7 @@ def _figrec(out, rec):
     x = np.arange(len(rows))
     ax.errorbar(x, [1 + r[0] for _, r in rows],
                 yerr=[2 * r[1] for _, r in rows], fmt="o", color=ps.BLUE,
-                mfc="white", capsize=2, lw=0, elinewidth=0.9)
+                mfc="white", ls="none", elinewidth=ps.LW_THIN)
     ax.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     ax.set_xticks(x)
     ax.set_xticklabels(["%s\n%.0f K" % (lab, r[4]) if "K" not in lab
@@ -403,7 +404,7 @@ def _figrec(out, rec):
 
 def _figmech(out, mech):
     plt, ps = _setup()
-    fig, axs = plt.subplots(len(mech), 1, figsize=(7.0, 2.4 * len(mech)),
+    fig, axs = plt.subplots(len(mech), 1, figsize=(ps.PAGE, 1.9 * len(mech) + 0.9),
                             sharex=True)
     axs = np.atleast_1d(axs)
     for ax, (T, rows) in zip(axs, sorted(mech.items(), reverse=True)):
@@ -411,17 +412,19 @@ def _figmech(out, mech):
         for i, (lab, typ, F, B, ratio, e) in enumerate(rows):
             if ratio is None:
                 continue
-            col = {"D": ps.BLUE, "E": ps.ORANGE, "I": ps.GREEN}[typ]
+            col = {"D": ps.BLUE, "E": ps.ORANGE, "I": ps.GREEN}[typ]   # caption: blue, orange, green
             ax.errorbar(i, ratio, yerr=2 * e, fmt="o", color=col, mfc="white",
-                        ms=4, capsize=1.5, lw=0)
+                        ls="none", elinewidth=ps.LW_THIN)
         ax.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
         ax.set_ylabel("measured/predicted")
         ax.set_yscale("log")
+        ps.plain_log(ax, "y", subs=(0.2, 0.3, 0.5, 1.0, 2.0, 3.0))
+        ax.tick_params(axis="x", which="minor", bottom=False, top=False)
         ax.text(0.01, 0.95, "%d K" % T, transform=ax.transAxes, va="top",
                 fontsize=8)
     axs[-1].set_xticks(range(len(labs)))
     axs[-1].set_xticklabels([l.replace(" --> ", r"$\to$") for l in labs],
-                            rotation=90, fontsize=5.5)
+                            rotation=90, fontsize=6)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_mechanism.pdf"))
     plt.close(fig)
