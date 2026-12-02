@@ -162,14 +162,14 @@ the container centre,
 
   L_gas + L_body + dt tau_body / 2 + sum over steps of dt tau_walls
 
-is exactly conserved, except for what a particle takes with it when the
-fix deletes it inside the body.  The spinning disc does lose a few
-particles that way (2 to 4 in the runs so far; the count varies from
-run to run, since particle communication is not sorted), and the
-invariant jumps at exactly those steps.  That is reported as a finding;
-the step judges the exchange on the other steps.
-Pass   on every step without a deletion the invariant changes by less
-       than 1e-10 of the initial spin, and it changes on no other step.
+is exactly conserved.  A particle deleted inside the body would take its
+angular momentum with it; before the mover tested paths that curve back
+into a rotating body (a particle leaving the surface slowly, bent back by
+the Coriolis term), the disc lost 2 to 4 particles per run this way and
+the invariant jumped at exactly those steps.  Deletions are still
+located and reported, so a failure says where and why.
+Pass   no particle is deleted, and on every step the invariant changes
+       by less than 1e-10 of the initial spin.
 
 
 9. Per-step update of the body

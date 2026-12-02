@@ -95,15 +95,15 @@ def angmom(exe, plt):
     nowall = np.abs(lg + lb + lorb + half - inv[0]) / L0
     spin = lb[-1] / lb[0]
 
-    # a particle the fix deletes inside the body takes its angular
-    #   momentum with it; the exchange itself is judged on the steps
-    #   with no deletion, and every jump must coincide with one
+    # the invariant must hold on every step.  a particle the fix
+    #   deleted inside the body would take its angular momentum with it,
+    #   so any deletion is a failure; deletions are still located, so a
+    #   failure says where the invariant jumped and why
     step_change = np.abs(np.diff(inv)) / L0
     deleted = np.diff(s["Np"]) < 0
     ndel = int(np.sum(np.diff(s["Np"])[deleted]) * -1)
-    clean = step_change[~deleted]
     jumps = step_change[deleted]
-    worst_clean = float(clean.max())
+    worst = float(step_change.max())
     unexplained = int(np.sum(step_change[~deleted] > 1e-10))
 
     fig, ax = plt.subplots(1, 2, figsize=(12.0, 4.0))
@@ -124,7 +124,7 @@ def angmom(exe, plt):
     ax[1].set_xlabel("time (s)")
     ax[1].set_ylabel("|L(t) - L(0)| / L_spin(0)")
     ax[1].set_title("Gas + body + walls, about the container centre\n"
-                    "(dotted: steps where the fix deleted a particle "
+                    "(dotted, if any: steps where the fix deleted a particle "
                     "inside the disc)")
     ax[1].legend(fontsize=7)
     path = vlib.savefig(plt, fig, "08_angular_momentum_exchange.png")
@@ -132,23 +132,22 @@ def angmom(exe, plt):
     return {
         "quantity": "gas + body angular momentum in a closed container",
         "ground_truth": "L_gas + L_body + dt tau_body/2 + sum dt tau_walls "
-                        "is exactly conserved (collisionless gas), except "
-                        "for what a deleted particle takes away",
-        "analytic": 0.0, "measured": worst_clean, "rel_error": worst_clean,
+                        "is exactly conserved (collisionless gas)",
+        "analytic": 0.0, "measured": worst, "rel_error": worst,
         "deleted_particles": ndel,
         "jumps_at_deletions": [float(x) for x in jumps],
         "steps_with_unexplained_change": unexplained,
         "detail": "disc spins down to %.0f%% of its initial spin; largest "
-                  "per-step change of the invariant on steps with no "
-                  "deletion %.1e of the initial spin; %d particles deleted "
-                  "inside the spinning disc, at the only steps where it "
-                  "jumps (%s); overall drift %.1e, %.1e without the wall "
-                  "torque, %.1e without the half step"
-                  % (100 * spin, worst_clean, ndel,
-                     ", ".join("%.1e" % x for x in jumps), dev.max(),
-                     nowall.max(), nohalf.max()),
+                  "per-step change of the invariant %.1e of the initial "
+                  "spin; %d particles deleted inside the spinning disc%s; "
+                  "overall drift %.1e, %.1e without the wall torque, "
+                  "%.1e without the half step"
+                  % (100 * spin, worst, ndel,
+                     (" (jumps %s)" % ", ".join("%.1e" % x for x in jumps))
+                     if ndel else "",
+                     dev.max(), nowall.max(), nohalf.max()),
         "plot": path,
-    }, (worst_clean if unexplained == 0 else 1.0)
+    }, (worst if ndel == 0 else 1.0)
 
 
 def pusher(exe, plt):
