@@ -92,6 +92,13 @@ def analyze(size="quick"):
 
     # ---------------- frozen electronic
     el = {}
+    # legacy inclusion + instantaneous DOF: one quadrature gives the rate at
+    # every electronic temperature (the check points and the figure's curve)
+    Tcurve = np.geomspace(100.0, 45000.0, 60)
+    q = R.R_incl_instdof(T, D.elec["O2"], D.elec["N2"], th[0], th[1], z0, om,
+                         eta, rx["Ea"], Tpop=list(TES) + list(Tcurve))
+    refs_incl = dict(zip(TES, q[:len(TES)]))
+    incl_curve = (Tcurve, q[len(TES):])
     for TE in TES:
         ref = J.rate(T, Te=TE)
         c = collect(rl, "el_micro_TE%d" % TE)
@@ -103,10 +110,16 @@ def analyze(size="quick"):
                       "TE=%5d K microcanonical: %.3f +/- %.3f, analytic %.3f"
                       % (TE, r, 2 * e, ref),
                       meas=r, ref=ref, sd=e, tol=0.01 * ref)
+        refi = float(refs_incl[TE])
         c = collect(rl, "el_incl_TE%d" % TE)
         if c:
-            el[("incl", TE)] = (c["k"] / ka, c["err"] / ka)
-            num["el_incl_%d" % TE] = [c["k"] / ka, 2 * c["err"] / ka]
+            r, e = c["k"] / ka, c["err"] / ka
+            el[("incl", TE)] = (r, e, refi)
+            num["el_incl_%d" % TE] = [r, 2 * e, refi]
+            rep.check(abs(r - refi) <= 3 * e + 0.01 * refi,
+                      "TE=%5d K inclusion + instantaneous DOF: %.3f +/- "
+                      "%.3f, quadrature %.3f" % (TE, r, 2 * e, refi),
+                      meas=r, ref=refi, sd=e, tol=0.01 * refi)
 
     # ---------------- QK and Park (calculations)
     qk = lambda Tt, Tv: R.qk_over_kcoll(Tt, Tv, th[0], Ea_K, om)
@@ -128,7 +141,7 @@ def analyze(size="quick"):
     # ---------------- QCT table (calculation)
     qct = _qct_table(rep, num)
 
-    _fig4(out, vib, el, J, th, z0, om, eta, rx["Ea"])
+    _fig4(out, vib, el, J, th, z0, om, eta, rx["Ea"], incl_curve)
     _fig5(out, vib, el, size)
     _fig6(out, vib, J, Jv, qk, eta, Ea_K)
     _table5(out, qct)
@@ -197,17 +210,20 @@ def _setup():
     return plt, ps
 
 
-def _fig4(out, vib, el, J, th, z0, om, eta, Ea):
+def _fig4(out, vib, el, J, th, z0, om, eta, Ea, incl_curve):
     plt, ps = _setup()
     fig, (a, b) = plt.subplots(1, 2, figsize=ps.DOUBLE, sharey=False)
-    Tc = np.geomspace(100.0, 45000.0, 24)
+    Tc = incl_curve[0]
     a.plot(Tc / 1e3, [J.rate(T, Te=t) for t in Tc], color=ps.BLUE,
            label="microcanonical, analytic")
+    a.plot(incl_curve[0] / 1e3, incl_curve[1], color=ps.VERM, ls="--",
+           label="inclusion + instantaneous DOF, quadrature")
     _pts(a, [(t, *el[t][:2]) for t in TES if t in el], ps.BLUE, "o",
          "microcanonical, SPARTA")
-    _pts(a, [(t, *el[("incl", t)]) for t in TES if ("incl", t) in el],
+    _pts(a, [(t, *el[("incl", t)][:2]) for t in TES if ("incl", t) in el],
          ps.VERM, "s", "inclusion + instantaneous DOF, SPARTA")
     a.set_xscale("log")
+    ps.plain_log(a, "x", subs=(1.0, 3.0))
     a.set_xlabel("$T_{\\mathrm{elec}}$ (kK)")
     a.set_ylabel("$k/k_{\\mathrm{Arr}}(T)$")
     a.legend(fontsize=7, loc="upper left")
@@ -223,6 +239,7 @@ def _fig4(out, vib, el, J, th, z0, om, eta, Ea):
     _pts(b, [(t, *vib[("inst", t)][:2]) for t in TVS if ("inst", t) in vib],
          ps.VERM, "s", "instantaneous DOF, SPARTA")
     b.set_xscale("log")
+    ps.plain_log(b, "x", subs=(1.0, 3.0))
     b.set_xlabel("$T_{\\mathrm{vib}}$ (kK)")
     b.set_ylabel("$k/k_{\\mathrm{Arr}}(T)$")
     b.legend(fontsize=7, loc="upper left")
@@ -313,6 +330,7 @@ def _fig6(out, vib, J, Jv, qk, eta, Ea_K):
     _pts(a, [(t, vib[t][0], vib[t][1]) for t in TVS if t in vib], ps.BLUE,
          "o", "SPARTA")
     a.set_xscale("log")
+    ps.plain_log(a, "x", subs=(1.0, 3.0))
     a.set_yscale("log")
     a.set_ylim(1e-3, 60)               # headroom: the legend sits above the curves
     a.set_xlabel("$T_{\\mathrm{vib}}$ (kK)")

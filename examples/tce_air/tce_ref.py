@@ -369,28 +369,36 @@ def R_incl_instdof(T, ladA, ladB, thA, thB, z0, om, eta, Ea, Tpop=None):
     to the collision energy with no DOF of its own.  Vibration is thermal at
     T; the electronic states are populated at Tpop (default T, frozen
     otherwise).  Relative to the input rate at T.  With ground-state-only
-    ladders it is R_instdof; with theta = 0 it is R_inclusion."""
+    ladders it is R_instdof; with theta = 0 it is R_inclusion.
+
+    Tpop may be a sequence: only the electronic weights depend on it, so
+    the quadrature over vibration is done once per electronic pair state
+    and the rates at all Tpop come from it (an array is returned)."""
     ea = Ea / (KB * T)
-    Tp = T if Tpop is None else Tpop
     eA, pA, zA = _sho(thA, T, Ea / KB)
     eB, pB, zB = _sho(thB, T, Ea / KB)
     Ev = (eA[:, None] + eB[None, :]).ravel()
     with np.errstate(divide="ignore"):
         lv = (np.log(pA)[:, None] + np.log(pB)[None, :]).ravel()
     Zv = (z0 + zA[:, None] + zB[None, :]).ravel()
-    QA = sum(g * math.exp(-t / Tp) for t, g in ladA)
-    QB = sum(g * math.exp(-t / Tp) for t, g in ladB)
-    tot = 0.0
+    # S = sum over vibrational pair states, at one electronic pair state
+    pairs = []
     for ta, ga in ladA:
         for tb, gb in ladB:
-            le = math.log(ga * gb / (QA * QB)) - (ta + tb) / Tp
             E = (Ev + ta + tb) / T
-            lw = lv + le + E
+            lw = lv + E
             keep = lw > -80.0
-            if not keep.any():
-                continue
-            J = avgP_scaled(E[keep], Zv[keep], z0, om, eta, ea)
-            tot += float(np.sum(np.exp(lw[keep]) * J))
+            S = 0.0
+            if keep.any():
+                J = avgP_scaled(E[keep], Zv[keep], z0, om, eta, ea)
+                S = float(np.sum(np.exp(lw[keep]) * J))
+            pairs.append((ta + tb, ga * gb, S))
+    Tp = np.atleast_1d(np.asarray(T if Tpop is None else Tpop, float))
+    QA = sum(g * np.exp(-t / Tp) for t, g in ladA)
+    QB = sum(g * np.exp(-t / Tp) for t, g in ladB)
+    tot = sum(g * np.exp(-t / Tp) * S for t, g, S in pairs) / (QA * QB)
+    if Tpop is None or np.ndim(Tpop) == 0:
+        return float(tot[0])
     return tot
 
 
