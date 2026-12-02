@@ -11,7 +11,7 @@ global command
    global keyword values ...
 
 * one or more keyword/value pairs
-* keyword = *fnum* or *nrho* or *vstream* or *temp* or *field* or *surfs* or *surfgrid* or *surfmax* or *splitmax* or *surftally* or *gridcut* or *comm/sort* or *comm/style* or *weight* or *particle/reorder* or *mem/limit*
+* keyword = *fnum* or *nrho* or *vstream* or *temp* or *field* or *surfs* or *surfgrid* or *surfmax* or *splitmax* or *surftally* or *gridcut* or *comm/sort* or *comm/style* or *weight* or *particle/reorder* or *mem/limit* or *rigid*
   
   .. parsed-literal::
   
@@ -69,6 +69,9 @@ global command
          bytes = limit extra particle memory to this amount (in MBytes)
        optmove value = yes or no
          yes/no = use optimized particle move if yes, else use regular move
+       rigid value = yes or no
+         yes = enable mobile rigid-body objects defined by fix rigid commands
+         no = disable mobile rigid-body objects
 
 
 
@@ -411,6 +414,10 @@ Note that for these operations if the extra memory is too small,
 performance will suffer due to the large number of multiple passes 
 required.
 
+
+----------
+
+
 If the *optmove* keyword is set to *yes* then an optimized move
 algorithm will be used when possible. Normally, as particles advect
 through the mesh each intermediate grid cell crossing must be found
@@ -477,6 +484,15 @@ measure of how often the optimized move was not applicable, not of how
 far particles moved. A value near zero means it was used for nearly
 every particle.
 
+The *rigid* keyword enables mobile rigid-body objects composed of
+surface elements (lines in 2d, triangles in 3d) to be simulated.
+Each object is defined by a :doc:`fix rigid <fix_rigid>` command; all
+defined fix rigid commands become active.  If the value is *no*, the
+motion of rigid-body objects is disabled.  In that case any instances
+of the :doc:`fix rigid <fix_rigid>` command should also be deleted via
+the :doc:`unfix <unfix>` command.  See `Section 6.20 <Section_howto.html#howto_20>`_
+for an overview of rigid body surface objects.
+
 **Restrictions:**
 
 The global surfmax command must be used before surface elements are
@@ -492,7 +508,7 @@ The keyword defaults are fnum = 1.0, nrho = 1.0, vstream = 0.0 0.0
 0.0, temp = 273.15, field = none, surfs = explicit, surfgrid = auto,
 surfmax = 100, splitmax = 10, surftally = auto,
 gridcut = -1.0, comm/sort = no, comm/style = neigh, weight = cell
-none, particle/reorder = 0, mem/limit = 0, optmove = no.
+none, particle/reorder = 0, mem/limit = 0, optmove = no, rigid = no.
 
 
 .. _sws: https://sparta.github.io

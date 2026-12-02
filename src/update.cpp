@@ -30,6 +30,7 @@
 #include "surf.h"
 #include "surf_collide.h"
 #include "surf_react.h"
+#include "fix_rigid.h"
 #include "input.h"
 #include "output.h"
 #include "geometry.h"
@@ -52,6 +53,8 @@ enum{NOFIELD,CFIELD,PFIELD,GFIELD};             // several files
 enum{BCSTD,BCWRAP,BCMIRROR,BCEXIT};             // Update::bcopt values
 
 #define MAXSTUCK 20
+#define EPSREHIT 1.0e-6     // re-hit of just-hit moving surf below this
+                            //   fraction of the path is round-off
 #define EPSPARAM 1.0e-7
 
 // max value (bytes) for global_mem_limit = 2000 MiB = 2097152000
@@ -114,6 +117,11 @@ Update::Update(SPARTA *sparta) : Pointers(sparta)
   reorder_period = 0;
   global_mem_limit = 0;
   mem_limit_grid_flag = 0;
+
+  rigidflag = 0;
+  rigid_notify_sr = 0;
+  fixrigid = NULL;
+  rigidmap = NULL;
 
   copymode = 0;
 }
@@ -200,25 +208,28 @@ void Update::init()
   // choose the appropriate move method
 
   if (domain->dimension == 3) {
-    if (surf->exist)
-      moveptr = &Update::move<3,1,0>;
-    else {
-      if (optmove_flag) moveptr = &Update::move<3,0,1>;
-      else moveptr = &Update::move<3,0,0>;
+    if (surf->exist) {
+      if (!rigidflag) moveptr = &Update::move<3,1,0,0>;
+      else moveptr = &Update::move<3,1,0,1>;
+    } else {
+      if (optmove_flag) moveptr = &Update::move<3,0,1,0>;
+      else moveptr = &Update::move<3,0,0,0>;
     }
   } else if (domain->axisymmetric) {
-    if (surf->exist)
-      moveptr = &Update::move<1,1,0>;
-    else {
-      if (optmove_flag) moveptr = &Update::move<1,0,1>;
-      else moveptr = &Update::move<1,0,0>;
+    if (surf->exist) {
+      if (!rigidflag) moveptr = &Update::move<1,1,0,0>;
+      else moveptr = &Update::move<1,1,0,1>;
+    } else {
+      if (optmove_flag) moveptr = &Update::move<1,0,1,0>;
+      else moveptr = &Update::move<1,0,0,0>;
     }
   } else if (domain->dimension == 2) {
-    if (surf->exist)
-      moveptr = &Update::move<2,1,0>;
-    else {
-      if (optmove_flag) moveptr = &Update::move<2,0,1>;
-      else moveptr = &Update::move<2,0,0>;
+    if (surf->exist) {
+      if (!rigidflag) moveptr = &Update::move<2,1,0,0>;
+      else moveptr = &Update::move<2,1,0,1>;
+    } else {
+      if (optmove_flag) moveptr = &Update::move<2,0,1,0>;
+      else moveptr = &Update::move<2,0,0,0>;
     }
   }
 
@@ -259,6 +270,60 @@ void Update::init()
 
   if (moveperturb) perturbflag = 1;
   else perturbflag = 0;
+
+  // setup when using fix rigid for rigid body objects comprised of surfs
+
+  init_rigid();
+}
+
+/* ----------------------------------------------------------------------
+   per-run setup of the rigid bodies, before the surface collision and
+     reaction models init: with distributed surfs the fix may append
+     local copies of body surfs, and the models size their per-surf
+     state for the final local+ghost surf arrays of the run
+------------------------------------------------------------------------- */
+
+void Update::init_rigid()
+{
+  if (!rigidflag) return;
+
+  find_fixrigid();
+  if (!fixrigid)
+    error->all(FLERR,"Global rigid is set but no fix rigid is defined");
+
+  fixrigid->init_surfs();
+}
+
+/* ----------------------------------------------------------------------
+   fixrigid = the FixRigid instance currently defined, NULL if none
+   looked up in Modify on every use, so an instance deleted by unfix or
+     by a re-definition between runs is never referenced: Modify does
+     not notify Update of the deletion, and a grid-changing command
+     issued before the next run reaches build_rigidmap()
+------------------------------------------------------------------------- */
+
+FixRigid *Update::find_fixrigid()
+{
+  fixrigid = NULL;
+  for (int ifix = 0; ifix < modify->nfix; ifix++)
+    if (fix_rigid_style(modify->fix[ifix]->style))
+      fixrigid = (FixRigid *) modify->fix[ifix];
+  return fixrigid;
+}
+
+/* ----------------------------------------------------------------------
+   the fix rebuilt its per-surf maps: take the body map the move loop
+     reads to dispatch the moving-surf collision tests, covering ghost
+     surfs too since the mover advects particles thru ghost cells
+   the fix passes itself, since a fix re-defined between runs replaces
+     the instance fixrigid was last set to
+   the KOKKOS variant also mirrors it on the device
+------------------------------------------------------------------------- */
+
+void Update::rigid_maps_changed(FixRigid *fix)
+{
+  fixrigid = fix;
+  rigidmap = fix->surfbody;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -567,10 +632,12 @@ static inline int optmove_cell(const double *xp, const double *boxlo,
    advect particles thru grid
    DIM = 2/3 for 2d/3d, 1 for 2d axisymmetric
    SURF = 0/1 for no surfs or surfs
+   OPT = 0/1 for no optimized move or optimized (uniform grid, no surfs)
+   RIGID = 0/1 for no/yes use of fix rigid for mobile rigid-body surf objects
    use multiple iterations of move/comm if necessary
 ------------------------------------------------------------------------- */
 
-template < int DIM, int SURF, int OPT > void Update::move()
+template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
 {
   bool hitflag;
   int m,icell,icell_original,nmask,outface,bflag,nflag,pflag,itmp;
@@ -580,6 +647,11 @@ template < int DIM, int SURF, int OPT > void Update::move()
   cellint *neigh;
   double dtremain,frac,newfrac,param,minparam,rnew,dtsurf,tc,tmp;
   double xnew[3],xhold[3],xc[3],vc[3],minxc[3],minvc[3];
+  int minmoving,minbody,mapbody,reentry;
+  double nhit[3],vwallhit[3],minnorm[3],minvwall[3],vpre[3];
+  int isppre = 0;                // species of the particle before a hit on
+  double wtpre = 1.0;            //   a moving body surf, and its weight
+  double ymap0[3],ymap1[3];   // path endpoints mapped into the body frame
   double *x,*v,*lo,*hi;
   double Lx,Ly,Lz,dx,dy,dz;
   double *boxlo, *boxhi;
@@ -665,6 +737,8 @@ template < int DIM, int SURF, int OPT > void Update::move()
   Surf::Tri *tris = surf->tris;
   Surf::Line *lines = surf->lines;
   double dt = update->dt;
+  Particle::Species *species = particle->species;
+  int cellweightflag = grid->cellweightflag;
 
   // external per particle field
   // fix calculates field acting on all owned particles
@@ -872,7 +946,8 @@ template < int DIM, int SURF, int OPT > void Update::move()
       stuck_iterate = 0;
       ntouch_one++;
 
-      // advect one particle from cell to cell and thru surf collides til done
+      // advect one particle from cell to cell until done
+      // also detect any collisions with surfs in each cell
 
       //int iterate = 0;
 
@@ -1051,7 +1126,16 @@ template < int DIM, int SURF, int OPT > void Update::move()
           // skip surf checks if particle flagged as EXITing this cell
           // then unset pflag so not checked again for this particle
 
-          nsurf = cells[icell].nsurf;
+          // a cell whose surfs are moving carries a collision list of
+          //   its own for this step, else the cut list is the collision list
+
+          if (cells[icell].ccoll) {
+            nsurf = cells[icell].ncoll;
+            csurfs = cells[icell].ccoll;
+          } else {
+            nsurf = cells[icell].nsurf;
+            csurfs = cells[icell].csurfs;
+          }
           if (pflag == PEXIT) {
             nsurf = 0;
             pflag = 0;
@@ -1083,47 +1167,137 @@ template < int DIM, int SURF, int OPT > void Update::move()
 
             // for axisymmetric, dtsurf = time that particle stays in cell
             // used as arg to axi_line_intersect()
+            // for RIGID, dtsurf = same quantity
+            // used as time window for moving surf intersection tests
 
-            if (DIM == 1) {
+            if (DIM == 1 || RIGID) {
               if (outface == INTERIOR) dtsurf = dtremain;
               else dtsurf = dtremain * frac;
             }
 
             // check for collisions with triangles or lines in cell
             // find 1st surface hit via minparam
-            // skip collisions with previous surf, but not for axisymmetric
+            // skip collisions with previous surf,
+            //   but not for axisymmetric or moving rigid-body surfs
+            //   a rotating surf can sweep back into a particle it just
+            //   reflected; a re-hit of the previous surf at param ~ 0 is
+            //   round-off and is rejected below, unless the path has
+            //   curved back into the body (reentry, set below)
             // not considered collision if 2 params are tied and one INSIDE surf
             // if collision occurs, perform collision with surface model
             // reset x,v,xnew,dtremain and continue single particle trajectory
+            // for RIGID: moving surf tests use the body motion for this step,
+            //   x is the particle position at time dt-dtremain from
+            //   the start of the step, its path to xnew spans the next dtsurf
+            //   xnew is the same cell-face-clipped endpoint used for static
+            //   surfs, so a body face on a cell boundary cannot be missed
 
             cflag = 0;
             minparam = 2.0;
-            csurfs = cells[icell].csurfs;
+            minmoving = 0;
+            mapbody = -1;
+            reentry = 0;
 
             for (m = 0; m < nsurf; m++) {
               isurf = csurfs[m];
 
               if (DIM > 1) {
-                if (isurf == exclude) continue;
+                if (isurf == exclude) {
+                  if (!RIGID) continue;
+                  if (rigidmap[isurf] < 0) continue;
+                }
               }
+
+              // moving surf: the path endpoints mapped into the body's
+              //   frozen frame do not depend on which element is tested,
+              //   so they are computed once per body and reused for the
+              //   rest of that body's elements in this cell
+              // in 2d the mapped z is zero up to round-off; it is set to
+              //   zero exactly, as the static line test expects
+              // reentry = path starts on this body's surface (the particle
+              //   was just reflected by it) and its mapped end lies behind
+              //   the plane of the element it left: seen from a rotating
+              //   body the path has curved back, and the body's elements
+              //   are also tested on the exact curved path, which the
+              //   chord from a point on the surface cannot stand in for
+
+              if (DIM > 1 && RIGID && rigidmap[isurf] >= 0 &&
+                  rigidmap[isurf] != mapbody) {
+                int ib = rigidmap[isurf];
+                Geometry::body_frame_path(x,xnew,dt-dtremain,dtsurf,
+                                          fixrigid->xcm[ib],fixrigid->vcm[ib],
+                                          fixrigid->omega[ib],ymap0,ymap1);
+                if (DIM == 2) ymap0[2] = ymap1[2] = 0.0;
+                mapbody = ib;
+                reentry = 0;
+                if (exclude >= 0 && rigidmap[exclude] == ib) {
+                  double *ep,*en;
+                  if (DIM == 3) {
+                    ep = tris[exclude].p1;
+                    en = tris[exclude].norm;
+                  } else {
+                    ep = lines[exclude].p1;
+                    en = lines[exclude].norm;
+                  }
+                  if ((ymap1[0]-ep[0])*en[0] + (ymap1[1]-ep[1])*en[1] +
+                      (ymap1[2]-ep[2])*en[2] < 0.0) reentry = 1;
+                }
+              }
+
               if (DIM == 3) {
                 tri = &tris[isurf];
-                hitflag = Geometry::
-                  line_tri_intersect(x,xnew,tri->p1,tri->p2,tri->p3,
-                                     tri->norm,xc,param,side);
+                if (RIGID && rigidmap[isurf] >= 0) {
+                  int ib = rigidmap[isurf];
+                  hitflag = Geometry::
+                    line_tri_moving_intersect(x,xnew,dt-dtremain,dtsurf,
+                                              tri->p1,tri->p2,tri->p3,
+                                              tri->norm,fixrigid->xcm[ib],
+                                              fixrigid->vcm[ib],
+                                              fixrigid->omega[ib],ymap0,ymap1,
+                                              reentry,
+                                              xc,nhit,vwallhit,param,side);
+                } else {
+                  hitflag = Geometry::
+                    line_tri_intersect(x,xnew,tri->p1,tri->p2,tri->p3,
+                                       tri->norm,xc,param,side);
+                }
               }
               if (DIM == 2) {
                 line = &lines[isurf];
-                hitflag = Geometry::
-                  line_line_intersect(x,xnew,line->p1,line->p2,
-                                      line->norm,xc,param,side);
+                if (RIGID && rigidmap[isurf] >= 0) {
+                  int ib = rigidmap[isurf];
+                  hitflag = Geometry::
+                    line_line_moving_intersect(x,xnew,dt-dtremain,dtsurf,
+                                               line->p1,line->p2,
+                                               line->norm,fixrigid->xcm[ib],
+                                               fixrigid->vcm[ib],
+                                               fixrigid->omega[ib],ymap0,ymap1,
+                                               reentry,
+                                               xc,nhit,vwallhit,param,side);
+                } else {
+                  hitflag = Geometry::
+                    line_line_intersect(x,xnew,line->p1,line->p2,
+                                        line->norm,xc,param,side);
+                }
               }
               if (DIM == 1) {
                 line = &lines[isurf];
-                hitflag = Geometry::
-                  axi_line_intersect(dtsurf,x,v,outface,lo,hi,line->p1,line->p2,
-                                     line->norm,exclude == isurf,
-                                     xc,vc,param,side);
+                if (RIGID && rigidmap[isurf] >= 0) {
+                  int ib = rigidmap[isurf];
+                  hitflag = Geometry::
+                    axi_line_moving_intersect(dtsurf,x,v,dt-dtremain,
+                                              line->p1,line->p2,line->norm,
+                                              exclude == isurf,
+                                              fixrigid->vcm[ib],
+                                              fixrigid->omega[ib],
+                                              xc,vc,nhit,vwallhit,param,side);
+                } else {
+                  hitflag = Geometry::
+                    axi_line_intersect(dtsurf,x,v,outface,lo,hi,
+                                       line->p1,line->p2,
+                                       line->norm,exclude == isurf,
+                                       xc,vc,param,side);
+                }
               }
 
 #ifdef MOVE_DEBUG
@@ -1188,6 +1362,14 @@ template < int DIM, int SURF, int OPT > void Update::move()
               }
 #endif
 
+              // a re-hit of the surf just hit at param ~ 0 is round-off,
+              //   unless the path has curved back into the body (reentry),
+              //   in which case any re-hit is a real second collision
+
+              if (RIGID && hitflag && isurf == exclude && param < EPSREHIT &&
+                  !reentry)
+                hitflag = 0;
+
               if (hitflag && param < minparam && side == OUTSIDE) {
                 cflag = 1;
                 minparam = param;
@@ -1199,6 +1381,22 @@ template < int DIM, int SURF, int OPT > void Update::move()
                 if (DIM == 1) {
                   minvc[1] = vc[1];
                   minvc[2] = vc[2];
+                }
+
+                // for hit on moving surf, save normal and
+                // wall velocity at hit time and hit point
+
+                if (RIGID) {
+                  if (rigidmap[isurf] >= 0) {
+                    minmoving = 1;
+                    minbody = rigidmap[isurf];
+                    minnorm[0] = nhit[0];
+                    minnorm[1] = nhit[1];
+                    minnorm[2] = nhit[2];
+                    minvwall[0] = vwallhit[0];
+                    minvwall[1] = vwallhit[1];
+                    minvwall[2] = vwallhit[2];
+                  } else minmoving = 0;
                 }
               }
 
@@ -1232,15 +1430,44 @@ template < int DIM, int SURF, int OPT > void Update::move()
               ipart->icell = icell;
               dtremain *= 1.0 - minparam*frac;
 
-              if (nsurf_tally)
+              if (nsurf_tally || (RIGID && minmoving))
                 memcpy(&iorig,&particles[i],sizeof(Particle::OnePart));
 
-              if (DIM == 3)
-                jpart = surf->sc[tri->isc]->
-                  collide(ipart,dtremain,minsurf,tri->norm,tri->isr,reaction);
-              if (DIM != 3)
-                jpart = surf->sc[line->isc]->
-                  collide(ipart,dtremain,minsurf,line->norm,line->isr,reaction);
+              // for hit on moving surf:
+              // perform the collision in the frame of the moving wall:
+              //   subtract wall velocity, collide with the surf normal
+              //   evaluated at the hit time, then add wall velocity back
+              // makes all collision models (specular, diffuse, CLL, ...)
+              //   correct in the local rest frame of the wall
+
+              if (RIGID && minmoving) {
+                vpre[0] = v[0];
+                vpre[1] = v[1];
+                vpre[2] = v[2];
+                isppre = particles[i].ispecies;
+                wtpre = particles[i].weight;
+                v[0] -= minvwall[0];
+                v[1] -= minvwall[1];
+                v[2] -= minvwall[2];
+              }
+
+              if (DIM == 3) {
+                if (RIGID && minmoving)
+                  jpart = surf->sc[tri->isc]->
+                    collide(ipart,dtremain,minsurf,minnorm,tri->isr,reaction);
+                else
+                  jpart = surf->sc[tri->isc]->
+                    collide(ipart,dtremain,minsurf,tri->norm,tri->isr,reaction);
+              }
+              if (DIM != 3) {
+                if (RIGID && minmoving)
+                  jpart = surf->sc[line->isc]->
+                    collide(ipart,dtremain,minsurf,minnorm,line->isr,reaction);
+                else
+                  jpart = surf->sc[line->isc]->
+                    collide(ipart,dtremain,minsurf,line->norm,line->isr,
+                            reaction);
+              }
 
               if (jpart) {
                 particles = particle->particles;
@@ -1256,14 +1483,73 @@ template < int DIM, int SURF, int OPT > void Update::move()
                 }
               }
 
+              // add wall velocity to post-collision particle velocities,
+              //   so surf tallies below see space-frame velocities
+              //   and thus tally the full momentum exchange with the wall
+
+              if (RIGID && minmoving) {
+                if (ipart) {
+                  v[0] += minvwall[0];
+                  v[1] += minvwall[1];
+                  v[2] += minvwall[2];
+                }
+                if (jpart) {
+                  jpart->v[0] += minvwall[0];
+                  jpart->v[1] += minvwall[1];
+                  jpart->v[2] += minvwall[2];
+                }
+
+                // correct the reflected velocity for the recoil of the
+                //   finite-mass body, so the impulse tallied below and
+                //   applied to the body conserves energy as well as
+                //   momentum
+                // done before the tally, so the force the body is given
+                //   comes from the corrected outgoing velocity
+                // x = hit point, dt-dtremain = hit time from start of step
+
+                // a surface reaction which produced exactly one particle
+                //   is corrected the same way, with the pre- and
+                //   post-collision species masses: the impulse is then
+                //   mpost*v - mpre*vpre.  fix rigid rejects body surfs
+                //   whose reaction model can produce any other count, so
+                //   a reaction reaching here always leaves one particle
+
+                if (ipart && !jpart) {
+                  double mpre = fnum * species[isppre].mass;
+                  double mpost = fnum * species[ipart->ispecies].mass;
+                  if (cellweightflag) {
+                    mpre *= wtpre;
+                    mpost *= ipart->weight;
+                  }
+                  Geometry::rigid_recoil(DIM,mpre,mpost,
+                                         minnorm,minvwall,
+                                         vpre,v,x,dt-dtremain,
+                                         fixrigid->xcm[minbody],
+                                         fixrigid->vcm[minbody],
+                                         fixrigid->invmass[minbody],
+                                         fixrigid->invinertia[minbody]);
+                }
+              }
+
               if (nsurf_tally)
                 for (m = 0; m < nsurf_tally; m++)
                   slist_active[m]->surf_tally(dtremain,minsurf,icell,reaction,
                                               &iorig,ipart,jpart);
 
+              // force/torque on a body from the collision, tallied by the fix
+
+              if (RIGID && minmoving)
+                fixrigid->surf_tally(minsurf,&iorig,ipart,jpart);
+
               // stuck_iterate = consecutive iterations particle is immobile
 
-              if (minparam <= 1.0e-14) stuck_iterate++;
+              // with moving surfs a re-hit of the surf just hit also
+              //   counts, so repeated re-hits by a sweeping surf end;
+              //   the excluded surf is otherwise a legitimate re-hit
+              //   (axisymmetric: repeated hits on the same line)
+
+              if (minparam <= 1.0e-14 || (RIGID && minsurf == exclude))
+                stuck_iterate++;
               else stuck_iterate = 0;
 
               // reset post-bounce xnew
@@ -2195,6 +2481,14 @@ void Update::global(int narg, char **arg)
         global_mem_limit = global_mem_limit_big;
       }
       iarg += 2;
+
+    } else if (strcmp(arg[iarg],"rigid") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal global command");
+      if (strcmp(arg[iarg+1],"yes") == 0) rigidflag = 1;
+      else if (strcmp(arg[iarg+1],"no") == 0) rigidflag = 0;
+      else error->all(FLERR,"Illegal global command");
+      iarg += 2;
+
     } else error->all(FLERR,"Illegal global command");
   }
 }

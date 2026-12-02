@@ -103,6 +103,7 @@ class UpdateKokkos : public Update {
   void init();
   void setup();
   void run(int);
+  void rigid_maps_changed(class FixRigid *) override;
 
   template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
@@ -150,6 +151,9 @@ class UpdateKokkos : public Update {
   t_pcell_1d d_pcells;
 
   Kokkos::Crs<int, DeviceType, void, crs_size_type> d_csurfs;
+  Kokkos::Crs<int, DeviceType, void, crs_size_type> d_csurfs_move;
+  DAT::t_int_1d d_swrow,d_swoff,d_swext,d_swelem;   // GridKokkos::d_sw*
+  int swextras;
   Kokkos::Crs<int, DeviceType, void, crs_size_type> d_csplits;
   Kokkos::Crs<int, DeviceType, void, crs_size_type> d_csubs;
 
@@ -157,6 +161,85 @@ class UpdateKokkos : public Update {
   t_tri_1d d_tris;
 
   t_particle_1d d_particles;
+
+  // mobile rigid bodies (fix rigid/kk), see Update::rigidmap
+  // rigid_on = 1 for this move if any body is active
+  // d_rigidmap = per local/ghost surf: body index or -1 if static
+  //   public: compute surf/kk reads it to tally torque about the COM
+  //   of the body each surf belongs to
+  // d_surfelem = per local/ghost surf: its body element, the tally row
+  // d_rigidbody = per body: xcm[3], vcm[3], omega[3], 1/mass,
+  //   3x3 inverse inertia for this step, mid-step COM[3], uploaded by
+  //   rigid_upload() before each move
+  // d_species,cellweightflag_kk = for the simulation particle mass
+  //   in the recoil correction of collisions with a body
+  // d_rigidtally = the fix's per-element force/torque tallies, which the
+  //   move kernel accumulates for every collision with a body surf
+
+ public:
+  int rigid_on;
+  DAT::tdual_int_1d k_rigidmap,k_surfelem;
+  DAT::t_int_1d d_rigidmap,d_surfelem;
+
+ private:
+
+  // always double: holds absolute COM coordinates compared against
+  //   double-precision surf points, whatever SPA_PRECISION is
+
+  typedef Kokkos::DualView<double**,DeviceType::array_layout,DeviceType>
+    tdual_rigidbody_2d;
+  tdual_rigidbody_2d k_rigidbody;
+  tdual_rigidbody_2d::t_dev d_rigidbody;
+  t_species_1d d_species;
+  int cellweightflag_kk;
+  double nfactor_inverse_kk;
+  void rigid_upload();
+  void rigid_tally_done();
+
+  tdual_rigidbody_2d::t_dev d_rigidtally;
+  int need_dup_rigid;
+  Kokkos::Experimental::ScatterView<double**,DeviceType::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterDuplicated> dup_rigidtally;
+  Kokkos::Experimental::ScatterView<double**,DeviceType::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterNonDuplicated> ndup_rigidtally;
+
+  // force and torque one collision exerts on body surf isurf of body
+  //   ibody, the device twin of FixRigid::surf_tally(): tallied into
+  //   the row of the surf's element
+
+  template<int ATOMIC_REDUCTION>
+  KOKKOS_INLINE_FUNCTION
+  void rigid_tally(int isurf, int ibody, const Particle::OnePart *iorig,
+                   const Particle::OnePart *ip,
+                   const Particle::OnePart *jp) const
+  {
+    double weight = 1.0;
+    if (cellweightflag_kk) weight = iorig->weight;
+    const double origmass = d_species[iorig->ispecies].mass * weight;
+
+    double pdelta[3],rdelta[3],torque[3];
+    pdelta[0] = pdelta[1] = pdelta[2] = 0.0;
+    MathExtraKokkos::axpy3(-origmass,iorig->v,pdelta);
+    if (ip) MathExtraKokkos::axpy3(d_species[ip->ispecies].mass * weight,
+                                   ip->v,pdelta);
+    if (jp) MathExtraKokkos::axpy3(d_species[jp->ispecies].mass * weight,
+                                   jp->v,pdelta);
+
+    const double *xcollide = ip ? ip->x : iorig->x;
+    rdelta[0] = xcollide[0] - d_rigidbody(ibody,19);
+    rdelta[1] = xcollide[1] - d_rigidbody(ibody,20);
+    rdelta[2] = xcollide[2] - d_rigidbody(ibody,21);
+    MathExtraKokkos::cross3(rdelta,pdelta,torque);
+
+    auto v_tally = ScatterViewHelper<typename NeedDup<ATOMIC_REDUCTION,DeviceType>::value,decltype(dup_rigidtally),decltype(ndup_rigidtally)>::get(dup_rigidtally,ndup_rigidtally);
+    auto a_tally = v_tally.template access<typename AtomicDup<ATOMIC_REDUCTION,DeviceType>::value>();
+    const int k = d_surfelem(isurf);
+
+    a_tally(k,0) -= pdelta[0] * nfactor_inverse_kk;
+    a_tally(k,1) -= pdelta[1] * nfactor_inverse_kk;
+    a_tally(k,2) -= pdelta[2] * nfactor_inverse_kk;
+    a_tally(k,3) -= torque[0] * nfactor_inverse_kk;
+    a_tally(k,4) -= torque[1] * nfactor_inverse_kk;
+    a_tally(k,5) -= torque[2] * nfactor_inverse_kk;
+  }
 
   DAT::t_float_2d_lr d_fieldfix_array_particle;
   DAT::t_float_2d_lr d_fieldfix_array_grid;

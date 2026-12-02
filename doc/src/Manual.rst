@@ -120,6 +120,7 @@ it gives quick access to documentation for all SPARTA commands.
   6.17 `Custom per-particle, per-grid, per-surf attributes <howto_17_>`_
   6.18 `Variable timestep simulations <howto_18_>`_
   6.19 `Details of particles in SPARTA <howto_19_>`_
+  6.20 `Rigid body surface objects in SPARTA <howto_20_>`_
 
 * :doc:`Example problems <Section_example>`
 * :doc:`Performance & scalability <Section_perf>`
@@ -338,6 +339,7 @@ it gives quick access to documentation for all SPARTA commands.
 
 
 .. _howto_19: Section_howto.html#howto_19
+.. _howto_20: Section_howto.html#howto_20
 
 
 
@@ -513,6 +515,7 @@ it gives quick access to documentation for all SPARTA commands.
    fix_halt
    fix_move_surf
    fix_print
+   fix_rigid
    fix_surf_temp
    fix_temp_global_rescale
    fix_temp_rescale

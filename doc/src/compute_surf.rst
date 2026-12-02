@@ -45,7 +45,9 @@ compute surf/kk command
   .. parsed-literal::
   
        norm arg = flux or flow for dividing flux quantities by area or not
-       com args = Cx Cy Cz = coords of center-of-mass of body for calculating torque
+       com args = Cx Cy Cz or rigid
+         Cx,Cy,Cz = coords of center-of-mass of body for calculating torque
+         rigid = torque is about the center-of-mass of the rigid body each surf belongs to
 
 
 
@@ -452,7 +454,14 @@ denominator.
 The *com* keyword is only used if torque is being computed by any of
 the *tx*\ , *ty*\ , *tz* values.  The *Cx*\ , *Cy*\ , *Cz* settings are the
 coordinates of the center-of-mass of the body around which the torque
-will be calculated.
+will be calculated.  If *rigid* is specified instead, the torque on
+each surf which belongs to a rigid body defined by the :doc:`fix rigid <fix_rigid>`
+command is calculated about the mid-step
+center-of-mass of that body, and the torque on any other surf about
+the origin.  This setting requires the :doc:`global rigid <global>`
+command and a fix rigid command.  Fix rigid tallies the force and
+torque on its bodies itself in the same way, so this compute is only
+needed to output the per-surf forces on the bodies.
 
 
 ----------

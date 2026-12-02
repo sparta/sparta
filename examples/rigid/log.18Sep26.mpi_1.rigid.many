@@ -1,0 +1,156 @@
+SPARTA (27 Aug 2026)
+Running on 1 MPI task(s)
+################################################################################
+# 100 mobile rigid-body circles in a gas at rest
+# the bodies start with random velocities and bounce off each other and
+# the box walls via push-off springs while the gas slows them down
+# the surf file and the body parameter file were made by
+#   tools/rigid/replicate.py data.circle24 2 100 data.many.surf \
+#     -box 0 10 0 10 -gap 0.5 -seed 12345 \
+#     -bodies data.many.bodies 2.0e-24 3.125e-26 3.125e-26 6.25e-26 30.0
+# each copy of the circle has its own surf type, which is its body ID
+################################################################################
+
+seed	    	    12345
+dimension   	    2
+global              gridcut 0.0 comm/sort yes
+
+boundary	    r r p
+
+create_box  	    0 10 0 10 -0.5 0.5
+Created orthogonal box = (0 0 -0.5) to (10 10 0.5)
+create_grid 	    50 50 1
+Created 2500 child grid cells
+  CPU time = 0.00145283 secs
+  create/ghost percent = 72.2596 27.7404
+balance_grid        rcb cell
+Balance grid migrated 0 cells
+  CPU time = 0.000471104 secs
+  reassign/sort/migrate/ghost percent = 50.17 2.54869 6.94263 40.3387
+
+global		    nrho 0.5 fnum 0.001
+
+species		    air.species N O
+mixture		    air N O vstream 0 0 0 temp 300.0
+
+# 100 circles of radius 0.25, body ID = surf type
+
+read_surf           data.many.surf type group bodies
+  2400 lines
+  0.155819 9.85405 xlo xhi
+  0.154461 9.841 ylo yhi
+  0 0 zlo zhi
+  0.0652631 min line length
+  1005 0 = cells overlapping surfs, overlap cells with unmarked corner pts
+  1400 95 1005 = cells outside/inside/overlapping surfs
+  988 17 = surf cells with 1,2,etc splits
+  80.5886 80.5886 = cell-wise and global flow volume
+  CPU time = 0.0057293 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 39.2234 19.0004 1.54706 33.4344 6.79474 3.0668 0.00370028
+  surf2grid time = 0.00191556 secs
+  map/comm1/comm2/comm3/comm4/split percent = 25.3881 23.705 8.40952 5.59044 14.409 18.6705
+
+surf_collide	    1 diffuse 300.0 0.5
+surf_modify         all collide 1
+
+create_particles    air n 0
+WARNING: Created unexpected # of particles: 40292 versus 40294 (/home/user/sparta/src/create_particles.cpp:445)
+Created 40292 particles
+  CPU time = 0.00902967 secs
+
+timestep 	    0.0001
+
+
+global              rigid yes
+
+fix	 1 rigid bodies type infile data.many.bodies          push 1.0e-18 0.1 pushbound yes
+
+dump                5 image all 100 image.*.ppm type type pdiam 0.03                     surf one 0.01 size 800 800 zoom 1.75
+dump_modify	    5 pad 5 scolor * gray
+
+stats		    100
+stats_style	    step np nscoll f_1[1][1] f_1[1][2] f_1[1][4]                     f_1[50][1] f_1[50][2] f_1[50][4]                     f_1[100][1] f_1[100][2] f_1[100][4]
+run 		    2000
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 4.6875 4.6875 4.6875
+  grid      (ave,min,max) = 2.01379 2.01379 2.01379
+  surf      (ave,min,max) = 0.247192 0.247192 0.247192
+  modify    (ave,min,max) = 0.742199 0.742199 0.742199
+  total     (ave,min,max) = 7.69069 7.69069 7.69069
+Step Np Nscoll f_1[1][1] f_1[1][2] f_1[1][4] f_1[50][1] f_1[50][2] f_1[50][4] f_1[100][1] f_1[100][2] f_1[100][4] 
+       0    40292        0    4.2287338   0.46906482    29.887168    5.4576375    6.4549883  -0.76361414    7.9531694    4.2071037   -22.838675 
+     100    40292     1279    4.5228645   0.44591387    28.862048    5.4493864    6.7504838  -0.93793507    7.7284577    4.4033236   -21.850629 
+     200    40292     1370    4.7891177   0.43295608   -17.923476     5.441823    7.0422664  -0.97953498    7.6503073    4.4334859    1.6726162 
+     300    40292     1324    4.5362335   0.53158849   -24.844414    5.4197759    7.3350526   -3.8983427    7.6608195    4.3570643   0.32767118 
+     400    40292     1310    4.2903178   0.62238183   -23.797724    5.3201027    7.5456279    -29.96207    7.4896416    4.2572076   -18.146171 
+     500    40292     1371    4.1566615    0.5267547   -5.4251542    5.0990504     7.370773   -13.225587    7.3116683    4.2043092   -17.065362 
+     600    40292     1343    4.1029398   0.34577768   -5.4448025    4.7594237     7.219011   -39.891826    7.4777967    4.0165012    28.259981 
+     700    40292     1317    4.0549232   0.55070285   -3.7972524    4.8319107    7.0912226    25.450612    7.7889551    3.8702869    31.262783 
+     800    40292     1253    4.1653754   0.61063618    8.9801869    5.0822964    6.9788046    24.427807    8.1005014    3.7454659    30.809728 
+     900    40292     1234    4.2644032   0.47144713    10.343629    5.1873463    6.9430747   0.38271801    8.4082088    3.6274695    30.818903 
+    1000    40292     1281    4.3660571    0.3438554    9.9031964    5.1952659    6.9798734    1.2148994    8.7095873    3.5143317    29.481743 
+    1100    40292     1342    4.4625462   0.44541922    9.9219161    5.2826612    6.9145936    12.769157    8.9957537    3.4114422    27.856491 
+    1200    40292     1309    4.5596225   0.56332812    9.2499028    5.2663326    6.7969697   -11.066904    9.2685306     3.313006    26.880064 
+    1300    40292     1269    4.6587372   0.60961433    11.029888    5.1588036    6.6964511   -10.448505    9.5320502     3.217138    26.180329 
+    1400    40292     1231    4.8029035    0.4228022    13.577789    5.0547124    6.6006926   -9.9536456    9.5702577    3.1208503    -25.06231 
+    1500    40292     1264    4.8858495   0.36910641   -10.921139    5.0270714    6.5686849    4.1137563    9.3215556    3.0211838   -24.565114 
+    1600    40292     1311    4.7774945   0.37985089   -10.879847    5.0652998    6.5926221    3.3821274    9.0849063    2.9242277   -22.734579 
+    1700    40292     1290    4.6709349   0.45788125   -10.402432    5.0973953    6.6157989     3.024072    8.8931169    2.9579061    -18.46339 
+    1800    40292     1279     4.569051   0.53229626     -9.57126    4.9887236    6.6555688   -18.711736    8.7161264    2.9977297    -16.88116 
+    1900    40292     1274    4.4790917   0.60691475   -8.4634635    4.8072659     6.701653   -17.548195    8.5546331    3.0320223   -15.837899 
+    2000    40292     1277    4.3969389   0.68464877    -8.141679    4.6307282      6.71404   -18.239176    8.4027258    3.0808335   -9.6505087 
+Loop time of 15.5054 on 1 procs for 2000 steps with 40292 particles
+Performance: 128.987 timesteps/s, 5.197 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 8.3316     | 8.3316     | 8.3316     |   0.0 | 53.73
+Coll    | 0          | 0          | 0          |   0.0 |  0.00
+Sort    | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.0022427  | 0.0022427  | 0.0022427  |   0.0 |  0.01
+Modify  | 6.2906     | 6.2906     | 6.2906     |   0.0 | 40.57
+Output  | 0.87816    | 0.87816    | 0.87816    |   0.0 |  5.66
+MPI Sync| 0.0021481  | 0.0021481  | 0.0021481  |   0.0 |  0.01
+Other   |            | 0.0006497  |            |       |  0.00
+
+Particle moves    = 80584000 (80.6M)
+Cells touched     = 106277604 (106M)
+Particle comms    = 0 (0K)
+Boundary collides = 653007 (0.653M)
+Boundary exits    = 0 (0K)
+SurfColl checks   = 119550942 (120M)
+SurfColl occurs   = 2573879 (2.57M)
+Surf reactions    = 0 (0K)
+Collide attempts  = 0 (0K)
+Collide occurs    = 0 (0K)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 5.19716e+06
+Particle-moves/step: 40292
+Cell-touches/particle/step: 1.31884
+Particle comm iterations/step: 1
+Particle fraction communicated: 0
+Particle fraction colliding with boundary: 0.00810343
+Particle fraction exiting boundary: 0
+Surface-checks/particle/step: 1.48356
+Surface-collisions/particle/step: 0.0319403
+Surf-reactions/particle/step: 0
+Collision-attempts/particle/step: 0
+Collisions/particle/step: 0
+Reactions/particle/step: 0
+
+Particles: 40292 ave 40292 max 40292 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Cells:      2534 ave 2534 max 2534 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Surfs:    2400 ave 2400 max 2400 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostSurf: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0

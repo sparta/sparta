@@ -224,6 +224,8 @@ bigint Grid::unpack_one(char *buf,
   // ditto for EMPTY ghost with nsurf < 0
   // reset other fields for ghost cell (csurfs, nsplit, isplit)
 
+  cells[icell].ccoll = NULL;
+
   if (!surfflag || cells[icell].nsurf < 0) {
     cells[icell].csurfs = NULL;
     cells[icell].nsplit = 1;
@@ -359,12 +361,17 @@ bigint Grid::unpack_one(char *buf,
       ptr += nsplit*sizeof(double);
     }
 
+    // a ghost sub cell normally records the owner's index of the sub cell
+    //   for particle migration; with subroute it records the split cell's,
+    //   and the owner resolves the sub cell (see Grid::subroute)
+
     int isub;
     for (int i = 0; i < nsplit; i++) {
       if (ownflag) isub = nlocal;
       else isub = nlocal + nghost;
       add_sub_cell(icell,ownflag);
-      cells[isub].ilocal = sinfo[isplit].csubs[i];
+      if (subroute && !ownflag) cells[isub].ilocal = cells[icell].ilocal;
+      else cells[isub].ilocal = sinfo[isplit].csubs[i];
       cells[isub].nsplit = -i;
       if (ownflag) cinfo[isub].volume = dptr[i];
       sinfo[isplit].csubs[i] = isub;
@@ -667,6 +674,8 @@ void Grid::unpack_particles_adapt(int np, char *buf)
 
 void Grid::compress()
 {
+  clear_cell_bins();
+
   // copy of integer lists
   // create new lists
 

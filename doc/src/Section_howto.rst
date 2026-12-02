@@ -24,6 +24,7 @@ SPARTA works.
 | 6.17 `Custom per-particle, per-grid, per-surf attributes <#howto_17>`_
 | 6.18 `Variable timestep simulations <#howto_18>`_
 | 6.19 `Details of particles in SPARTA <#howto_19>`_ 
+| 6.20 `Rigid body surface objects in SPARTA <#howto_20>`_
 | 
 
 The example input scripts included in the SPARTA distribution and
@@ -2254,6 +2255,86 @@ This is the value output to a :doc:`dump particle <dump>` file if the
 is determined by the :doc:`species <species>` commands used in the input
 script. The first species name used is type=1, the next is type=2,
 etc.
+
+
+----------
+
+
+.. _howto_20:
+
+.. raw:: html
+
+   <span id="howto_20"></span>
+
+6.20 Rigid body surface objects in SPARTA
+-----------------------------------------
+
+An object defined by a collection of surface elements (a closed line
+polygon in 2d or a closed surface triangulation in 3d) can be treated
+as a mobile rigid body which interacts with the particles in the
+simulation.  Each timestep, particles which bounce off the object
+impart force and torque to it, which cause the object to translate
+and rotate in response to the flow.  The flow itself is affected by
+the presence and motion of the object.  This can be useful for
+modeling the effect of gas flows on large particulates, e.g. dust
+grains or droplets which are much larger than the gas molecules.
+
+Two commands work together to enable this:
+
+* The :doc:`read\_surf <read_surf>` command reads the object geometry and
+  should assign its surface elements to a :doc:`group <group>`.  For
+  many bodies, each body's surfs also carry a surf type or a per-surf
+  custom integer value which is the body ID; the tools/rigid/replicate.py
+  script creates such a file from a template body.
+
+* A :doc:`fix rigid <fix_rigid>` command defines how the surfs are
+  assigned to bodies, the mass, center-of-mass, moments of inertia, and
+  initial velocities of each body, tallies the force and torque exerted
+  on each body by particle collisions, and time integrates the motion of
+  the bodies.  One fix rigid command defines all the bodies, of which
+  there can be thousands.
+  The :doc:`global rigid <global>` command must also be set to *yes*, so
+  the particle mover checks for collisions with the moving surface
+  elements.
+
+
+
+Particles collide with the exact translating and rotating position of
+each line or triangle during the timestep, and reflect off the moving
+wall with the assigned :doc:`surf\_collide <surf_collide>` model applied
+in the local rest frame of the wall, corrected for the recoil of the
+finite-mass body.  Each body surf is added to the
+collision lists of every grid cell it sweeps through during the step,
+so a fast-moving body pushes the particles in its path aside and
+imparts momentum to them rather than overtaking and deleting them.
+The force and torque from collisions during one step are applied to
+the body by velocity Verlet, half at the end of that step and half at
+the start of the next; see the :doc:`fix rigid <fix_rigid>` doc page
+for details of the time integration scheme.
+
+The *remap* option of :doc:`fix rigid <fix_rigid>` selects how the
+moving surfs are re-assigned to grid cells each step.  The default
+*incremental* mode re-cuts only the grid cells near the body that
+actually changed, at a cost independent of the grid size and total
+surf count, and falls back automatically to a full re-map when a
+structural change (e.g. a split cell) occurs.  The *cutcell* mode re-computes cut and split cell info
+for the whole grid every step, exactly as :doc:`fix move/surf <fix_move_surf>` does; both modes give the same exact
+flow volumes near the body.  Rigid bodies work with both
+non-distributed and distributed explicit surfs, in either remap mode;
+with distributed surfs each processor keeps a copy of the surfs of
+only the bodies near its sub-domain.
+
+If the object approaches other static (non-moving) surface elements
+or other rigid bodies, optional push-off contact forces can repel it
+before contact, via the *push* and *pushbound* options of :doc:`fix rigid <fix_rigid>`.  A constant external force such as gravity
+can be applied with its *force* option.
+
+The state of the body (position, velocities, orientation, forces) is
+available as a global array with 22 values per body computed by the fix, for
+printing with :doc:`stats\_style <stats_style>`.  The moving surface
+elements themselves can be visualized with the :doc:`dump image <dump_image>` command or output by :doc:`dump surf <dump>`,
+since their coordinates are updated every timestep.  See the
+examples/rigid directory for example input scripts.
 
 
 .. _sws: https://sparta.github.io

@@ -13,6 +13,7 @@
 ------------------------------------------------------------------------- */
 
 #include "string.h"
+#include <algorithm>
 #include "grid.h"
 #include "domain.h"
 #include "update.h"
@@ -43,8 +44,11 @@ int compare_surfIDs(const void *, const void *);
 #define CHUNK 16
 #define EPSSURF 1.0e-4
 #define DELTA_SEND 16384
+#define DELTA_MOVED 128
+#define DELTA_JOURNAL 4096
 
 enum{UNKNOWN,OUTSIDE,INSIDE,OVERLAP};         // several files
+enum{NCHILD,NPARENT,NUNKNOWN,NPBCHILD,NPBPARENT,NPBUNKNOWN,NBOUND};  // Grid
 enum{PERAUTO,PERCELL,PERSURF};                // several files
 enum{SOUTSIDE,SINSIDE,ONSURF2OUT,ONSURF2IN};  // several files (changed 2 words)
 
@@ -1556,6 +1560,796 @@ int Grid::rendezvous_surfrequest(int n, char *inbuf, int &flag,
 }
 
 /* ----------------------------------------------------------------------
+   turn an unsplit owned cell into a split cell with Nsplit sub cells
+   the caller supplies the split: csplits maps each of the cell's surfs
+     to the piece it bounds, xsub/xsplit locate the reference point
+     Update::split2d/3d() cast a ray to, and vols are the flow volumes
+     of the pieces, as returned by Cut2d/Cut3d::split()
+   csplits is stored by reference: the caller owns it and must keep it
+     alive and the same length as the cell's surf list, which
+     Update::split2d/3d() index in lockstep with it
+   csubs is filled in with the indices of the new sub cells and stored
+     by reference on the same terms
+   same sequence as the split branch of surf2grid_one(), and like it may
+     only be called when this proc stores no ghost cells, since each new
+     sub cell is appended at nlocal, which is otherwise the first ghost
+   the caller owns the particles in the cell: on return they are all
+     still labelled with the split cell, which holds none of its own, so
+     assign_split_cell_particles() has to follow
+------------------------------------------------------------------------- */
+
+void Grid::split_cell_set(int icell, int nsplitone, int *csplits, int *csubs,
+                          int xsub, double *xsplit, double *vols)
+{
+  int dim = domain->dimension;
+
+  cells[icell].nsplit = nsplitone;
+  nunsplitlocal--;
+
+  cells[icell].isplit = nsplitlocal;
+  add_split_cell(1);
+  SplitInfo *s = &sinfo[nsplitlocal-1];
+  s->icell = icell;
+  s->csplits = csplits;
+  s->csubs = csubs;
+  s->xsub = xsub;
+  s->xsplit[0] = xsplit[0];
+  s->xsplit[1] = xsplit[1];
+  if (dim == 3) s->xsplit[2] = xsplit[2];
+  else s->xsplit[2] = 0.0;
+
+  // one sub cell per piece, appended after the split cell
+  // collide and fixes also need to add cells
+  // add_sub_cell() copies the split cell, including its ilocal and its
+  //   particle list, so both are reset here
+
+  for (int i = 0; i < nsplitone; i++) {
+    int isub = nlocal;
+    add_sub_cell(icell,1);
+    if (collide) collide->add_grid_one();
+    if (modify->n_pergrid) modify->add_grid_one();
+    cells[isub].nsplit = -i;
+    cells[isub].ilocal = isub;
+    cinfo[isub].volume = vols[i];
+    cinfo[isub].count = 0;
+    cinfo[isub].first = -1;
+    csubs[i] = isub;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   turn a split owned cell back into an unsplit cell
+   its sub cells are detached and marked for removal rather than removed
+     here, so that a batch of split changes can be applied before the
+     cell list is compacted once by remove_marked_cells()
+   the caller must move the particles out of the sub cells first, e.g.
+     with combine_split_cell_particles(icell,1)
+   the abandoned SplitInfo entry is reclaimed by remove_marked_cells()
+------------------------------------------------------------------------- */
+
+void Grid::split_cell_unset(int icell)
+{
+  if (cells[icell].nsplit <= 1) return;
+
+  int isplit = cells[icell].isplit;
+  int nsplit = cells[icell].nsplit;
+  int *mycsubs = sinfo[isplit].csubs;
+
+  for (int i = 0; i < nsplit; i++) {
+    int isub = mycsubs[i];
+    cells[isub].nsplit = 1;
+    cells[isub].isplit = -1;
+    cells[isub].nsurf = 0;
+    cells[isub].csurfs = NULL;
+    cells[isub].proc = -1;
+    cinfo[isub].count = 0;
+    cinfo[isub].first = -1;
+  }
+
+  cells[icell].nsplit = 1;
+  cells[icell].isplit = -1;
+}
+
+/* ----------------------------------------------------------------------
+   remove every owned cell marked for deletion with proc = -1
+   cells are compacted by moving the last cell into each hole, as
+     clear_surf() does, and every reference to a moved cell is repaired:
+     its SplitInfo back pointer, its own index, the particles it holds,
+     and the per-cell data collide and the fixes keep
+   neighbor links hold cell IDs at this point (Grid::unset_neighbors())
+     and ghost cells have been removed, so neither needs fixing here;
+     the caller re-establishes both
+   the SplitInfo list is compacted afterwards, dropping the entries of
+     the cells which stopped being split
+   assumes particles are sorted; they are still sorted on return
+   returns the # of cells removed
+------------------------------------------------------------------------- */
+
+int Grid::remove_marked_cells()
+{
+  Particle::OnePart *particles = particle->particles;
+  int *next = particle->next;
+  int nlocal_prev = nlocal;
+  nmoved = 0;
+
+  int icell = 0;
+  while (icell < nlocal) {
+    if (cells[icell].proc != -1) {
+      icell++;
+      continue;
+    }
+
+    if (icell != nlocal-1) {
+      memcpy(&cells[icell],&cells[nlocal-1],sizeof(ChildCell));
+      memcpy(&cinfo[icell],&cinfo[nlocal-1],sizeof(ChildInfo));
+      if (ncustom) copy_custom(nlocal-1,icell);
+      if (collide) collide->copy_grid_one(nlocal-1,icell);
+      if (modify->n_pergrid) modify->copy_grid_one(nlocal-1,icell);
+
+      // repair the references to the cell which moved into this slot
+
+      cells[icell].ilocal = icell;
+      if (cells[icell].nsplit > 1)
+        sinfo[cells[icell].isplit].icell = icell;
+      else if (cells[icell].nsplit <= 0)
+        sinfo[cells[icell].isplit].csubs[-cells[icell].nsplit] = icell;
+
+      // patch the hash for the cell which moved, so a caller which only
+      //   removes a few cells (fix rigid re-cutting split cells every step)
+      //   need not rehash the whole grid afterwards
+      // conditions, in order:
+      //   proc != -1: the cell which moved in may itself be marked for
+      //     removal (the loop does not re-test icell, it removes it on the
+      //     next pass), and such a cell must not be entered in the hash
+      //   nsplit >= 1: a sub cell shares the ID of its split cell
+      //     (add_sub_cell copies the parent's ChildCell) and is not the
+      //     owner of that ID; rehash() skips it, so this must too
+
+      if (hashcurrent && cells[icell].proc != -1 && cells[icell].nsplit >= 1)
+        (*hash)[cells[icell].id] = icell;
+
+      int ip = cinfo[icell].first;
+      while (ip >= 0) {
+        particles[ip].icell = icell;
+        ip = next[ip];
+      }
+
+      // for a caller which labels particles outside Grid (KOKKOS)
+
+      if (nmoved == maxmoved) {
+        maxmoved += DELTA_MOVED;
+        memory->grow(movedfrom,maxmoved,"grid:movedfrom");
+        memory->grow(movedto,maxmoved,"grid:movedto");
+      }
+      movedfrom[nmoved] = nlocal-1;
+      movedto[nmoved] = icell;
+      nmoved++;
+    }
+
+    nlocal--;
+  }
+
+  if (nlocal == nlocal_prev) return 0;
+
+  // compact sinfo, dropping the entry of every cell which is no longer
+  //   split, and re-point each split cell and its sub cells at it
+
+  int nsplitnew = 0;
+  for (int i = 0; i < nsplitlocal; i++) {
+    int ic = sinfo[i].icell;
+    if (ic < 0 || ic >= nlocal) continue;
+    if (cells[ic].nsplit <= 1) continue;
+    if (cells[ic].isplit != i) continue;
+    if (i != nsplitnew) memcpy(&sinfo[nsplitnew],&sinfo[i],sizeof(SplitInfo));
+    cells[ic].isplit = nsplitnew;
+    int *mycsubs = sinfo[nsplitnew].csubs;
+    for (int j = 0; j < cells[ic].nsplit; j++)
+      cells[mycsubs[j]].isplit = nsplitnew;
+    nsplitnew++;
+  }
+  nsplitlocal = nsplitnew;
+
+  // re-derive the cell-kind counts, as setup_owned() does for unsplit
+
+  nsublocal = 0;
+  for (int i = 0; i < nlocal; i++)
+    if (cells[i].nsplit <= 0) nsublocal++;
+  nunsplitlocal = nlocal - nsplitlocal - nsublocal;
+
+  if (collide) collide->reset_grid_count(nlocal);
+  if (modify->n_pergrid) modify->reset_grid_count(nlocal);
+
+  // the hash is left VALID when it was valid on entry: only sub cells are
+  //   ever marked for removal here, and a sub cell is not the owner of its
+  //   ID so it has no hash entry of its own; every cell whose index moved
+  //   had its entry patched in the loop above
+  // halo_index maps a position to a local index the same way, so it moves
+  //   with the hash and is refreshed here rather than invalidated
+  // hashfilled stays as it was: a caller which never filled the hash still
+  //   has an empty one
+
+  if (hashcurrent) update_halo_index();
+  else hashfilled = 0;
+  clear_cell_bins();
+
+  return nlocal_prev - nlocal;
+}
+
+/* ----------------------------------------------------------------------
+   1 if restructure_split_cells() would move an owned cell which is not
+     a sub cell, else 0
+   only sub cells can move without informing other procs: a ghost copy of
+     any other cell records its owner's index for particle migration,
+     while a ghost sub cell routes to its split cell (subroute), so its
+     record never goes stale
+   the cells which move are the ones the compaction pulls off the tail
+     of the owned list, found here by the same walk without moving them
+   collective callers reduce the result so every proc takes the same path
+------------------------------------------------------------------------- */
+
+int Grid::restructure_check(int n, SplitChange *list)
+{
+  int i,m,icell,nsplit;
+
+  // holes = sub cells given up, nadd = sub cells created
+  // the first nadd holes (ascending) take the new sub cells,
+  //   the rest take cells from the tail
+
+  int nhole = 0;
+  int nadd = 0;
+  for (m = 0; m < n; m++) {
+    nsplit = cells[list[m].icell].nsplit;
+    if (nsplit > 1) nhole += nsplit;
+    if (list[m].nsplitnew > 1) nadd += list[m].nsplitnew;
+  }
+  if (nadd >= nhole) return 0;
+
+  int *holes;
+  memory->create(holes,nhole,"grid:holes");
+  nhole = 0;
+  for (m = 0; m < n; m++) {
+    icell = list[m].icell;
+    nsplit = cells[icell].nsplit;
+    if (nsplit <= 1) continue;
+    int *mycsubs = sinfo[cells[icell].isplit].csubs;
+    for (i = 0; i < nsplit; i++) holes[nhole++] = mycsubs[i];
+  }
+  std::sort(holes,holes+nhole);
+
+  // walk the tail as the compaction will: a tail cell which is itself a
+  //   hole is dropped, any other tail cell moves into the next hole
+
+  int flag = 0;
+  int nl = nlocal;
+  int ihole = nhole-1;
+  for (i = nadd; i < nhole; i++) {
+    while (ihole >= 0 && holes[ihole] == nl-1) {
+      nl--;
+      ihole--;
+    }
+    if (holes[i] >= nl) break;
+    if (cells[nl-1].nsplit > 0) {
+      flag = 1;
+      break;
+    }
+    nl--;
+  }
+
+  memory->destroy(holes);
+  return flag;
+}
+
+/* ----------------------------------------------------------------------
+   apply N changes of the number of flow pieces of owned cells in place
+   the cut lists, flow volumes, types and corner marks of the cells are
+     already current (see set_cell_surfs() etc.); only the sub cells
+     change: the old ones of every changing cell are given up, new ones
+     created, and the cell list compacted, without dropping the ghost
+     cells and neighbor links or communicating
+   the resulting layout of the owned cells is exactly the one
+     split_cell_set() + remove_marked_cells() produce: the new sub cells
+     are appended after the owned cells, then the holes left by the old
+     sub cells are filled from the tail, lowest hole first, so results
+     do not depend on which path was taken
+   only sub cells move (restructure_check() must have returned 0 on
+     every proc): they are referenced only by their split cell's csubs
+     and by their particles, so no hash, neighbor or ghost record of
+     another proc goes stale.  the ghost block is moved aside or closed
+     up by moving a few ghost cells, whose references are repaired by
+     move_cell()
+   the caller has pulled the particles of every changing split cell up
+     into the cell itself, so no particle is labelled with a hole
+   the cells moved are listed in movedfrom/movedto for a caller which
+     keeps particle labels outside Grid (KOKKOS)
+------------------------------------------------------------------------- */
+
+void Grid::restructure_split_cells(int n, SplitChange *list)
+{
+  int i,j,m,icell,isplit,isub,nsplit;
+
+  int nlocal_old = nlocal;
+  nmoved = 0;
+
+  // holes = the sub cells every changing split cell gives up, detached
+  //   as split_cell_unset() does; their sinfo entries become free slots
+
+  int nhole = 0;
+  int nadd = 0;
+  int nfree = 0;
+  for (m = 0; m < n; m++) {
+    nsplit = cells[list[m].icell].nsplit;
+    if (nsplit > 1) {
+      nhole += nsplit;
+      nfree++;
+    }
+    if (list[m].nsplitnew > 1) nadd += list[m].nsplitnew;
+  }
+
+  int *holes,*freeslots;
+  memory->create(holes,nhole,"grid:holes");
+  memory->create(freeslots,nfree,"grid:freeslots");
+  nhole = nfree = 0;
+
+  for (m = 0; m < n; m++) {
+    icell = list[m].icell;
+    nsplit = cells[icell].nsplit;
+    if (nsplit <= 1) continue;
+    isplit = cells[icell].isplit;
+    int *mycsubs = sinfo[isplit].csubs;
+    for (i = 0; i < nsplit; i++) holes[nhole++] = mycsubs[i];
+    split_cell_unset(icell);
+    sinfo[isplit].icell = -1;
+    freeslots[nfree++] = isplit;
+    nsublocal -= nsplit;
+    if (journalflag) journal_cell(icell);
+  }
+  std::sort(holes,holes+nhole);
+  std::sort(freeslots,freeslots+nfree);
+
+  // layout: the first min(nadd,nhole) holes take new sub cells, in the
+  //   reverse of their creation order; nkeep new sub cells remain
+  //   appended at nlocal_old and up, for which the first nkeep ghost
+  //   cells step aside to the end of the ghost block
+
+  int nkeep = MAX(0,nadd-nhole);
+
+  if (nkeep) {
+    grow_cells(nkeep,nkeep);
+    int nmove = MIN(nkeep,nghost);
+    int start = nlocal_old + MAX(nkeep,nghost);
+    for (i = 0; i < nmove; i++) move_cell(nlocal_old+i,start+i);
+  }
+
+  // create the new sub cells of every changing cell, in list order
+  // per-cell data of collide and the per-grid fixes is appended in the
+  //   same order and copied into a hole exactly as the compaction of
+  //   the appended cells would have done
+
+  int ifree = 0;
+  j = 0;
+  for (m = 0; m < n; m++) {
+    if (list[m].nsplitnew <= 1) continue;
+    icell = list[m].icell;
+    nsplit = list[m].nsplitnew;
+
+    // a free sinfo slot, else a new one before the ghost entries
+
+    if (ifree < nfree) isplit = freeslots[ifree++];
+    else {
+      grow_sinfo(1);
+      isplit = nsplitlocal;
+      if (nsplitghost) move_sinfo(isplit,isplit+nsplitghost);
+      nsplitlocal++;
+    }
+
+    int *mycsplits = csplits->get(list[m].nsurf);
+    int *mycsubs = csubs->get(nsplit);
+    if (!mycsplits || !mycsubs)
+      error->one(FLERR,"Failed to allocate grid split cell lists");
+    memcpy(mycsplits,list[m].map,list[m].nsurf*sizeof(int));
+    surflist_churn += (list[m].nsurf + nsplit) * sizeof(int);
+
+    SplitInfo *s = &sinfo[isplit];
+    s->icell = icell;
+    s->csplits = mycsplits;
+    s->csubs = mycsubs;
+    s->xsub = list[m].xsub;
+    s->xsplit[0] = list[m].xsplit[0];
+    s->xsplit[1] = list[m].xsplit[1];
+    if (domain->dimension == 3) s->xsplit[2] = list[m].xsplit[2];
+    else s->xsplit[2] = 0.0;
+
+    cells[icell].nsplit = nsplit;
+    cells[icell].isplit = isplit;
+    if (journalflag) {
+      journal_cell(icell);
+      journal_sinfo(isplit);
+    }
+
+    for (i = 0; i < nsplit; i++) {
+      if (j < nkeep) isub = nlocal_old + j;
+      else isub = holes[nadd-1-j];
+      add_sub_cell_at(icell,isub,i);
+      cinfo[isub].volume = list[m].vols[i];
+      mycsubs[i] = isub;
+      if (journalflag) journal_cell(isub);
+      if (collide) collide->add_grid_one();
+      if (modify->n_pergrid) modify->add_grid_one();
+      if (isub != nlocal_old+j) {
+        if (collide) collide->copy_grid_one(nlocal_old+j,isub);
+        if (modify->n_pergrid) modify->copy_grid_one(nlocal_old+j,isub);
+      }
+      j++;
+    }
+  }
+
+  // the remaining holes are filled from the tail, lowest hole first:
+  //   a tail cell which is itself a hole is dropped, any other moves in
+
+  int nl = nlocal_old;
+  for (i = nadd; i < nhole; i++) {
+    while (nl > 0 && cells[nl-1].proc == -1) nl--;
+    if (holes[i] >= nl) break;
+    move_cell(nl-1,holes[i]);
+    nl--;
+  }
+
+  // a shorter owned list: the ghost block closes up behind it
+
+  if (nl < nlocal_old) {
+    int nmove = MIN(nlocal_old-nl,nghost);
+    for (i = 0; i < nmove; i++)
+      move_cell(nlocal_old+nghost-nmove+i,nl+i);
+    nlocal = nl;
+  } else nlocal = nlocal_old + nkeep;
+
+  // free sinfo slots not reused are filled from the tail of the owned
+  //   entries; the ghost entries close up behind them
+
+  int nsplit_old = nsplitlocal;
+  for (i = ifree; i < nfree; i++) {
+    while (nsplitlocal > 0 && sinfo[nsplitlocal-1].icell < 0) nsplitlocal--;
+    if (freeslots[i] >= nsplitlocal) break;
+    move_sinfo(nsplitlocal-1,freeslots[i]);
+    nsplitlocal--;
+  }
+  while (nsplitlocal > 0 && sinfo[nsplitlocal-1].icell < 0) nsplitlocal--;
+  if (nsplitlocal < nsplit_old) {
+    int nmove = MIN(nsplit_old-nsplitlocal,nsplitghost);
+    for (i = 0; i < nmove; i++)
+      move_sinfo(nsplit_old+nsplitghost-nmove+i,nsplitlocal+i);
+  }
+
+  nunsplitlocal = nlocal - nsplitlocal - nsublocal;
+
+  if (collide) collide->reset_grid_count(nlocal);
+  if (modify->n_pergrid) modify->reset_grid_count(nlocal);
+
+  // a grid with cells at several levels: a finer neighbor of a moved
+  //   cell is not reachable from the cell itself, so the links of every
+  //   cell are scanned for the old indices of the moved cells
+
+  if (neighscan) {
+    int nold = nlocal_old + nghost + nkeep;
+    int *newidx;
+    memory->create(newidx,nold,"grid:newidx");
+    for (i = 0; i < nold; i++) newidx[i] = -1;
+    for (m = 0; m < nmoved; m++)
+      if (cells[movedto[m]].nsplit >= 1) newidx[movedfrom[m]] = movedto[m];
+
+    int ntotal = nlocal + nghost;
+    for (icell = 0; icell < ntotal; icell++) {
+      cellint *neigh = cells[icell].neigh;
+      int nmask = cells[icell].nmask;
+      for (i = 0; i < 6; i++) {
+        int nflag = neigh_decode(nmask,i);
+        if (nflag != NCHILD && nflag != NPBCHILD) continue;
+        if (neigh[i] >= nold || newidx[neigh[i]] < 0) continue;
+        neigh[i] = newidx[neigh[i]];
+        if (journalflag) journal_cell(icell);
+      }
+    }
+    memory->destroy(newidx);
+    neighscan = 0;
+  }
+
+  memory->destroy(holes);
+  memory->destroy(freeslots);
+}
+
+/* ----------------------------------------------------------------------
+   create sub cell I of split cell icell in slot isub, from the cell
+     itself as add_sub_cell() does; isplit of the split cell is set
+------------------------------------------------------------------------- */
+
+void Grid::add_sub_cell_at(int icell, int isub, int i)
+{
+  memcpy(&cells[isub],&cells[icell],sizeof(ChildCell));
+  cells[isub].ccoll = NULL;
+  cells[isub].ilocal = isub;
+  cells[isub].nsplit = -i;
+  memcpy(&cinfo[isub],&cinfo[icell],sizeof(ChildInfo));
+  cinfo[isub].count = 0;
+  cinfo[isub].first = -1;
+  if (ncustom) copy_custom(icell,isub);
+  nsublocal++;
+}
+
+/* ----------------------------------------------------------------------
+   move cell src into slot dst and repair every reference to it: its
+     sinfo entry, the hash, the halo index, the cell bins, the neighbor
+     links of its neighbors, its particles and the per-cell data of
+     collide and the per-grid fixes
+   src is an owned or ghost cell, dst a slot no live cell occupies
+   the neighbors' links are repaired through the cell's own links, which
+     is exact when every cell is at the same level; otherwise a finer
+     neighbor referencing this cell is not reachable from it, and
+     restructure_split_cells() repairs the links with a scan
+------------------------------------------------------------------------- */
+
+void Grid::move_cell(int src, int dst)
+{
+  int i,j,n;
+
+  int ownflag = (cells[src].proc == me);
+  int nsplit = cells[src].nsplit;
+
+  memcpy(&cells[dst],&cells[src],sizeof(ChildCell));
+  if (ownflag) {
+    memcpy(&cinfo[dst],&cinfo[src],sizeof(ChildInfo));
+    cells[dst].ilocal = dst;
+    if (collide) collide->copy_grid_one(src,dst);
+    if (modify->n_pergrid) modify->copy_grid_one(src,dst);
+  }
+  if (ncustom) copy_custom(src,dst);
+  if (journalflag) journal_cell(dst);
+
+  if (nsplit > 1) sinfo[cells[dst].isplit].icell = dst;
+  else if (nsplit <= 0) sinfo[cells[dst].isplit].csubs[-nsplit] = dst;
+  if (journalflag && nsplit != 1) journal_sinfo(cells[dst].isplit);
+
+  // a sub cell is referenced only by its split cell and its particles
+
+  if (nsplit >= 1) {
+    if (hashfilled) (*hash)[cells[dst].id] = dst;
+    if (halo_index) {
+      int site = halo_site(dst);
+      if (site >= 0) halo_index[site] = dst;
+    }
+    if (cellbinvalid) rebin_cell(src,dst);
+
+    cellint *neigh = cells[dst].neigh;
+    int nmask = cells[dst].nmask;
+    for (i = 0; i < 6; i++) {
+      int nflag = neigh_decode(nmask,i);
+      if (nflag != NCHILD && nflag != NPBCHILD) continue;
+      if (neigh[i] == src) {
+        neigh[i] = dst;
+        relink_sub_cells(dst,i,src,dst);
+      }
+      n = neigh[i];
+      j = i ^ 1;
+      int jflag = neigh_decode(cells[n].nmask,j);
+      if ((jflag == NCHILD || jflag == NPBCHILD) && cells[n].neigh[j] == src) {
+        cells[n].neigh[j] = dst;
+        if (journalflag) journal_cell(n);
+        relink_sub_cells(n,j,src,dst);
+      } else if (!uniform) neighscan = 1;
+    }
+    if (!uniform) neighscan = 1;
+  }
+
+  if (ownflag && particle->sorted) {
+    Particle::OnePart *particles = particle->particles;
+    int *next = particle->next;
+    int ip = cinfo[dst].first;
+    while (ip >= 0) {
+      particles[ip].icell = dst;
+      ip = next[ip];
+    }
+  }
+
+  if (nmoved == maxmoved) {
+    maxmoved += DELTA_MOVED;
+    memory->grow(movedfrom,maxmoved,"grid:movedfrom");
+    memory->grow(movedto,maxmoved,"grid:movedto");
+  }
+  movedfrom[nmoved] = src;
+  movedto[nmoved] = dst;
+  nmoved++;
+}
+
+/* ----------------------------------------------------------------------
+   the sub cells of split cell icell copy its neighbor links when they
+     are created, and the mover reads a sub cell's own copy for the
+     particles in it, so a link of icell repaired from src to dst is
+     repaired in its sub cells too
+   without this, a sub cell next to a moved ghost cell keeps the ghost's
+     old index, which may now hold an unrelated cell: a particle leaving
+     the sub cell through that face is handed to the wrong cell, and on
+     several procs a particle can bounce between two cells for ever
+------------------------------------------------------------------------- */
+
+void Grid::relink_sub_cells(int icell, int iface, int src, int dst)
+{
+  if (cells[icell].nsplit <= 1 || cells[icell].isplit < 0) return;
+  int *mycsubs = sinfo[cells[icell].isplit].csubs;
+  if (!mycsubs) return;
+  for (int k = 0; k < cells[icell].nsplit; k++) {
+    int isub = mycsubs[k];
+    if (cells[isub].neigh[iface] != src) continue;
+    cells[isub].neigh[iface] = dst;
+    if (journalflag) journal_cell(isub);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   move sinfo entry src into slot dst and re-point its split cell and
+     sub cells at it; a dropped ghost split cell no longer points at
+     its entry and is left alone
+------------------------------------------------------------------------- */
+
+void Grid::move_sinfo(int src, int dst)
+{
+  memcpy(&sinfo[dst],&sinfo[src],sizeof(SplitInfo));
+  if (journalflag) journal_sinfo(dst);
+  int icell = sinfo[dst].icell;
+  if (icell < 0) return;
+  if (cells[icell].isplit != src) return;
+  cells[icell].isplit = dst;
+  if (journalflag) journal_cell(icell);
+  int *mycsubs = sinfo[dst].csubs;
+  for (int i = 0; i < cells[icell].nsplit; i++) {
+    cells[mycsubs[i]].isplit = dst;
+    if (journalflag) journal_cell(mycsubs[i]);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   change journal, see grid.h
+   a cut record holds a copy of the list; a collision record likewise,
+     in its own buffer which reset_collision_surfs() empties
+------------------------------------------------------------------------- */
+
+void Grid::journal_cell(int icell)
+{
+  if (ndirtycell == maxdirtycell) {
+    maxdirtycell += DELTA_JOURNAL;
+    memory->grow(dirtycell,maxdirtycell,"grid:dirtycell");
+  }
+  dirtycell[ndirtycell++] = icell;
+}
+
+void Grid::journal_sinfo(int isplit)
+{
+  if (ndirtysinfo == maxdirtysinfo) {
+    maxdirtysinfo += DELTA_JOURNAL;
+    memory->grow(dirtysinfo,maxdirtysinfo,"grid:dirtysinfo");
+  }
+  dirtysinfo[ndirtysinfo++] = isplit;
+}
+
+void Grid::journal_list(int icell, int n, surfint *list, int collflag)
+{
+  int *nrec,*maxrec;
+  ListRecord **rec;
+  int **buf;
+  bigint *nbuf,*maxbuf;
+
+  if (collflag) {
+    nrec = &ncollrec; maxrec = &maxcollrec; rec = &collrec;
+    buf = &collbuf; nbuf = &ncollbuf; maxbuf = &maxcollbuf;
+  } else {
+    nrec = &ncutrec; maxrec = &maxcutrec; rec = &cutrec;
+    buf = &cutbuf; nbuf = &ncutbuf; maxbuf = &maxcutbuf;
+  }
+
+  if (*nrec == *maxrec) {
+    *maxrec += DELTA_JOURNAL;
+    *rec = (ListRecord *)
+      memory->srealloc(*rec,(*maxrec)*sizeof(ListRecord),"grid:listrec");
+  }
+  if (*nbuf + n > *maxbuf) {
+    while (*nbuf + n > *maxbuf) *maxbuf += DELTA_JOURNAL;
+    memory->grow(*buf,*maxbuf,"grid:listbuf");
+  }
+
+  ListRecord *r = &(*rec)[(*nrec)++];
+  r->icell = icell;
+  r->n = n;
+  r->offset = *nbuf;
+  int *ptr = &(*buf)[*nbuf];
+  for (int i = 0; i < n; i++) ptr[i] = (int) list[i];
+  *nbuf += n;
+}
+
+void Grid::journal_clear()
+{
+  ndirtycell = ndirtysinfo = 0;
+  ncutrec = ncutbuf = 0;
+  ncollrec = ncollbuf = 0;
+  collreset = 0;
+  nmoved = 0;
+  nbinpatch = 0;
+}
+
+/* ----------------------------------------------------------------------
+   site of cell icell in halo_index, -1 if it has none
+   the same placement as update_halo_index()
+------------------------------------------------------------------------- */
+
+int Grid::halo_site(int icell)
+{
+  const int un[3] = {unx,uny,unz};
+  const int lo[3] = {halo_ilo,halo_jlo,halo_klo};
+  const int nh[3] = {halo_nx,halo_ny,halo_nz};
+  int l[3];
+
+  for (int d = 0; d < 3; d++) {
+    double inv = un[d]/(domain->boxhi[d]-domain->boxlo[d]);
+    l[d] = static_cast<int> ((cells[icell].lo[d]-domain->boxlo[d])*inv+0.5)
+      - lo[d];
+    if (l[d] < 0) l[d] += un[d];
+    if (l[d] >= nh[d]) return -1;
+  }
+  return (l[2]*halo_ny + l[1])*halo_nx + l[0];
+}
+
+/* ----------------------------------------------------------------------
+   cell src moved to slot dst: replace it in every bin of the bin index
+------------------------------------------------------------------------- */
+
+void Grid::rebin_cell(int src, int dst)
+{
+  int k,ibx,iby,ibz,ibin;
+  int lo[3],hi[3];
+
+  for (k = 0; k < 3; k++) {
+    lo[k] = (int) ((cells[dst].lo[k]-cellbinlo[k]) * cellbininv[k]);
+    hi[k] = (int) ((cells[dst].hi[k]-cellbinlo[k]) * cellbininv[k]);
+    lo[k] = MAX(0,MIN(lo[k],cellnbin[k]-1));
+    hi[k] = MAX(0,MIN(hi[k],cellnbin[k]-1));
+  }
+
+  for (ibz = lo[2]; ibz <= hi[2]; ibz++)
+    for (iby = lo[1]; iby <= hi[1]; iby++)
+      for (ibx = lo[0]; ibx <= hi[0]; ibx++) {
+        ibin = (ibz*cellnbin[1] + iby)*cellnbin[0] + ibx;
+        for (int i = cellbinstart[ibin]; i < cellbinstart[ibin+1]; i++)
+          if (cellbinlist[i] == src) cellbinlist[i] = dst;
+      }
+
+  if (journalflag) {
+    if (nbinpatch == maxbinpatch) {
+      maxbinpatch += DELTA_MOVED;
+      memory->grow(binpatchfrom,maxbinpatch,"grid:binpatchfrom");
+      memory->grow(binpatchto,maxbinpatch,"grid:binpatchto");
+    }
+    binpatchfrom[nbinpatch] = src;
+    binpatchto[nbinpatch] = dst;
+    nbinpatch++;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   route every ghost sub cell to its split cell for particle migration,
+     for a caller which sets subroute after the ghosts were acquired
+------------------------------------------------------------------------- */
+
+void Grid::route_ghost_subcells()
+{
+  for (int isplit = nsplitlocal; isplit < nsplitlocal+nsplitghost; isplit++) {
+    int icell = sinfo[isplit].icell;
+    if (icell < 0 || cells[icell].isplit != isplit) continue;
+    int *mycsubs = sinfo[isplit].csubs;
+    for (int i = 0; i < cells[icell].nsplit; i++) {
+      cells[mycsubs[i]].ilocal = cells[icell].ilocal;
+      if (journalflag) journal_cell(mycsubs[i]);
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
    remove all surf info from owned grid cells and reset cell volumes
    also remove sub cells by compressing grid cells list
    set cell type and corner flags to UNKNOWN or OUTSIDE
@@ -1572,6 +2366,8 @@ void Grid::clear_surf()
   double *lo,*hi;
 
   hashfilled = 0;
+  hashcurrent = 0;
+  clear_cell_bins();
 
   // if surfs no longer exist, set cell type to OUTSIDE, else UNKNOWN
   // set corner points of every cell to UNKNOWN
@@ -1737,6 +2533,7 @@ void Grid::clear_surf_implicit()
   memory->destroy(cellIDs);
   hash->clear();
   hashfilled = 0;
+  hashcurrent = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -2207,6 +3004,347 @@ void Grid::allocate_surf_arrays()
   csubs = new MyPage<int>(maxsplitpercell,MAX(100*maxsplitpercell,128));
   if (csurfs->errorflag || csplits->errorflag || csubs->errorflag)
     error->one(FLERR,"Invalid or too large global surfmax or splitmax");
+
+  surflist_churn = 0;
+}
+
+/* ----------------------------------------------------------------------
+   flow volume of a cell no surf cuts, from its corner points
+------------------------------------------------------------------------- */
+
+double Grid::cell_volume(double *lo, double *hi)
+{
+  if (domain->dimension == 3)
+    return (hi[0]-lo[0]) * (hi[1]-lo[1]) * (hi[2]-lo[2]);
+  if (domain->axisymmetric)
+    return MY_PI * (hi[1]*hi[1]-lo[1]*lo[1]) * (hi[0]-lo[0]);
+  return (hi[0]-lo[0]) * (hi[1]-lo[1]);
+}
+
+/* ----------------------------------------------------------------------
+   add to the tiny-edge and shrink counts of the 3d cut, for cells a
+     caller cut elsewhere (fix rigid/kk cuts them on the device)
+------------------------------------------------------------------------- */
+
+void Grid::add_cut3d_counts(bigint ntiny, bigint nshrink)
+{
+  if (!cut3d) return;
+  cut3d->ntiny += ntiny;
+  cut3d->nshrink += nshrink;
+}
+
+/* ----------------------------------------------------------------------
+   operations a fix which moves surfs uses to re-map them to grid cells
+     one cell at a time, in place of the full surf2grid() pipeline
+   every list they install lives in the Grid pages, like the lists the
+     pipeline installs, so the cells own their lists and nothing outside
+     Grid ever has to free one
+   surfs_in_cell() and cut_cell() run the same cut routines the pipeline
+     runs, on the cell's own extent and cut list
+------------------------------------------------------------------------- */
+
+/* ----------------------------------------------------------------------
+   which of the ncand surfs in cand overlap cell icell
+   their local indices are returned in list, at most max of them
+   returns the full count, which may exceed max: the caller decides
+------------------------------------------------------------------------- */
+
+int Grid::surfs_in_cell(int icell, int ncand, surfint *cand,
+                        surfint *list, int max)
+{
+  ChildCell *c = &cells[icell];
+  if (domain->dimension == 3)
+    return cut3d->surf2grid_list(c->id,c->lo,c->hi,ncand,cand,list,max);
+  return cut2d->surf2grid_list(c->id,c->lo,c->hi,ncand,cand,list,max);
+}
+
+/* ----------------------------------------------------------------------
+   cut cell icell by its current cut list, changing nothing in the cell
+   returns the number of flow pieces the surfs divide the cell into
+   vols = flow volume of each piece, a buffer the cut routine owns which
+     is valid until its next call
+   map = piece each surf of the cut list belongs to, -1 if none
+   corner = INSIDE/OUTSIDE/UNKNOWN mark of each cell corner point
+   xsub,xsplit = reference piece and a point inside it, the start of the
+     ray split2d/3d cast to assign a particle to a piece
+------------------------------------------------------------------------- */
+
+int Grid::cut_cell(int icell, double *&vols, int *map, int *corner,
+                   int &xsub, double *xsplit)
+{
+  ChildCell *c = &cells[icell];
+  if (domain->dimension == 3)
+    return cut3d->split(c->id,c->lo,c->hi,c->nsurf,c->csurfs,
+                        vols,map,corner,xsub,xsplit);
+  return cut2d->split(c->id,c->lo,c->hi,c->nsurf,c->csurfs,
+                      vols,map,corner,xsub,xsplit);
+}
+
+/* ----------------------------------------------------------------------
+   replace the cut list of cell icell by the n surfs in list
+   the sub cells of a split cell share its list, so they follow
+   the previous list stays in its page: a page never frees a single
+     list, compact_surf_lists() reclaims the space once enough has piled up
+   the caller sets the cell's type, volume and split info afterwards
+------------------------------------------------------------------------- */
+
+void Grid::set_cell_surfs(int icell, int n, surfint *list)
+{
+  surfint *ptr = NULL;
+
+  if (n) {
+    ptr = csurfs->get(n);
+    if (!ptr) error->one(FLERR,"Failed to allocate grid cell surf list");
+    memcpy(ptr,list,n*sizeof(surfint));
+    surflist_churn += n*sizeof(surfint);
+  }
+
+  cells[icell].nsurf = n;
+  cells[icell].csurfs = ptr;
+
+  if (cells[icell].nsplit > 1) {
+    int *mycsubs = sinfo[cells[icell].isplit].csubs;
+    for (int i = 0; i < cells[icell].nsplit; i++) {
+      cells[mycsubs[i]].nsurf = n;
+      cells[mycsubs[i]].csurfs = ptr;
+      if (journalflag) journal_cell(mycsubs[i]);
+    }
+  }
+
+  if (journalflag) {
+    journal_cell(icell);
+    journal_list(icell,n,list,0);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   type an owned cell no surf cuts as INSIDE or OUTSIDE
+   its corner marks follow its type, its flow volume is the full cell
+     volume, or zero if INSIDE, as set_inout() assigns them
+------------------------------------------------------------------------- */
+
+void Grid::set_cell_type(int icell, int type)
+{
+  int ncorner = 4;
+  if (domain->dimension == 3) ncorner = 8;
+
+  cinfo[icell].type = type;
+  for (int i = 0; i < ncorner; i++) cinfo[icell].corner[i] = type;
+  if (type == INSIDE) cinfo[icell].volume = 0.0;
+  else cinfo[icell].volume = cell_volume(cells[icell].lo,cells[icell].hi);
+  if (journalflag) journal_cell(icell);
+}
+
+/* ----------------------------------------------------------------------
+   type an owned cell a surf cuts as OVERLAP, with the flow volume and
+     corner marks its cut produced
+   a split cell's own volume is the full cell volume, as the pipeline
+     leaves it; the caller passes that, its pieces get theirs from
+     set_split_info()
+------------------------------------------------------------------------- */
+
+void Grid::set_cell_overlap(int icell, double volume, int *corner)
+{
+  int ncorner = 4;
+  if (domain->dimension == 3) ncorner = 8;
+
+  cinfo[icell].type = OVERLAP;
+  for (int i = 0; i < ncorner; i++) cinfo[icell].corner[i] = corner[i];
+  cinfo[icell].volume = volume;
+  if (journalflag) journal_cell(icell);
+}
+
+/* ----------------------------------------------------------------------
+   re-split cell icell in place, keeping its sub cells: a new piece map
+     for its current cut list, a new reference piece and point, and the
+     flow volume of each piece
+   map has one entry per surf of the cut list, so it is replaced with it
+   a ghost split cell has no ChildInfo, so its piece volumes are skipped
+------------------------------------------------------------------------- */
+
+void Grid::set_split_info(int icell, int *map, int xsub, double *xsplit,
+                          double *vols)
+{
+  int isplit = cells[icell].isplit;
+  int n = cells[icell].nsurf;
+
+  int *ptr = csplits->get(n);
+  if (!ptr) error->one(FLERR,"Failed to allocate grid split cell map");
+  memcpy(ptr,map,n*sizeof(int));
+  surflist_churn += n*sizeof(int);
+
+  SplitInfo *s = &sinfo[isplit];
+  s->csplits = ptr;
+  s->xsub = xsub;
+  s->xsplit[0] = xsplit[0];
+  s->xsplit[1] = xsplit[1];
+  if (domain->dimension == 3) s->xsplit[2] = xsplit[2];
+  else s->xsplit[2] = 0.0;
+
+  if (journalflag) journal_sinfo(isplit);
+  if (icell >= nlocal) return;
+
+  int *mycsubs = s->csubs;
+  for (int i = 0; i < cells[icell].nsplit; i++) {
+    cinfo[mycsubs[i]].volume = vols[i];
+    if (journalflag) journal_cell(mycsubs[i]);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   rebuild the pages of cut lists, piece maps and sub cell lists from the
+     lists the cells currently hold, so the space of every list which
+     set_cell_surfs() or set_split_info() replaced is reclaimed
+   a fix which re-cuts cells every step replaces lists every step, and a
+     page never frees a single list, so without this the pages would grow
+     without bound; same idea as compress()
+   only done once the replaced lists outweigh the ones in use, so the
+     O(nlocal+nghost) pass is amortized over many steps
+   sub cells share the list of their split cell: it is copied once for
+     the split cell and the sub cells are re-pointed at the copy
+------------------------------------------------------------------------- */
+
+void Grid::compact_surf_lists()
+{
+  bigint bytes = csurfs->size() + csplits->size();
+  if (surflist_churn < bytes/2) return;
+
+  MyPage<surfint> *csurfs_old = csurfs;
+  MyPage<int> *csplits_old = csplits;
+  MyPage<int> *csubs_old = csubs;
+
+  csurfs = NULL; csplits = NULL; csubs = NULL;
+  allocate_surf_arrays();
+
+  int i,n,icell,isplit;
+  int *iptr;
+  surfint *sptr;
+
+  int ntotal = nlocal + nghost;
+
+  for (icell = 0; icell < ntotal; icell++) {
+    if (cells[icell].nsplit <= 0) continue;
+    n = cells[icell].nsurf;
+    if (n <= 0) continue;
+    sptr = csurfs->get(n);
+    if (!sptr) error->one(FLERR,"Failed to allocate grid cell surf list");
+    memcpy(sptr,cells[icell].csurfs,n*sizeof(surfint));
+    cells[icell].csurfs = sptr;
+  }
+
+  int nsplitall = nsplitlocal + nsplitghost;
+
+  for (isplit = 0; isplit < nsplitall; isplit++) {
+    icell = sinfo[isplit].icell;
+    n = cells[icell].nsurf;
+    int nsplitone = cells[icell].nsplit;
+
+    iptr = csplits->get(n);
+    if (!iptr) error->one(FLERR,"Failed to allocate grid split cell map");
+    memcpy(iptr,sinfo[isplit].csplits,n*sizeof(int));
+    sinfo[isplit].csplits = iptr;
+
+    iptr = csubs->get(nsplitone);
+    if (!iptr) error->one(FLERR,"Failed to allocate grid sub cell list");
+    memcpy(iptr,sinfo[isplit].csubs,nsplitone*sizeof(int));
+    sinfo[isplit].csubs = iptr;
+
+    for (i = 0; i < nsplitone; i++) {
+      cells[iptr[i]].nsurf = n;
+      cells[iptr[i]].csurfs = cells[icell].csurfs;
+    }
+  }
+
+  delete csurfs_old;
+  delete csplits_old;
+  delete csubs_old;
+}
+
+/* ----------------------------------------------------------------------
+   per-step collision lists
+   a fix which moves surfs adds them to the cells they sweep through
+     during a step, so the mover tests particles anywhere on their path
+     against them; the cut lists, which define the cell geometry and
+     which split2d/3d index in lockstep with the piece maps, stay as they
+     are.  the lists are set after the surfs are moved and reset before
+     the cells are re-cut
+   collision_page() sizes the storage for the longest list a fix will
+     set, once per run
+------------------------------------------------------------------------- */
+
+void Grid::collision_page(int maxchunk)
+{
+  if (ccollpage && maxchunk <= ccollmax) return;
+  delete ccollpage;
+  ccollmax = maxchunk;
+  ccollpage = new MyPage<surfint>(maxchunk,MAX(65536,4*maxchunk));
+  if (ccollpage->errorflag)
+    error->one(FLERR,"Failed to allocate grid collision list page");
+}
+
+/* ----------------------------------------------------------------------
+   set the collision list of cell icell for this step to the n surfs in list
+------------------------------------------------------------------------- */
+
+void Grid::set_collision_surfs(int icell, int n, surfint *list)
+{
+  surfint *ptr = ccollpage->get(n);
+  if (!ptr) error->one(FLERR,"Failed to allocate grid collision list");
+  memcpy(ptr,list,n*sizeof(surfint));
+
+  if (!cells[icell].ccoll) {
+    if (ncollcells == maxcollcells) {
+      maxcollcells += 1024;
+      memory->grow(collcells,maxcollcells,"grid:collcells");
+    }
+    collcells[ncollcells++] = icell;
+  }
+
+  cells[icell].ncoll = n;
+  cells[icell].ccoll = ptr;
+  if (journalflag) journal_list(icell,n,list,1);
+}
+
+/* ----------------------------------------------------------------------
+   every cell's collision list is its cut list again
+------------------------------------------------------------------------- */
+
+void Grid::reset_collision_surfs()
+{
+  for (int i = 0; i < ncollcells; i++) cells[collcells[i]].ccoll = NULL;
+  ncollcells = 0;
+  if (ccollpage) ccollpage->reset();
+  if (journalflag) {
+    ncollrec = 0;
+    ncollbuf = 0;
+    collreset = 1;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   the ghost surfs were re-packed after the local surf range grew from
+     nslocal_old: an entry >= nslocal_old in a ghost cell's cut list is
+     the old ghost index, mapped to its new index by gmap
+   sub cells share the list of their split cell, so each is visited once
+------------------------------------------------------------------------- */
+
+void Grid::reindex_ghost_surfs(int nslocal_old, int *gmap)
+{
+  int ntotal = nlocal + nghost;
+
+  for (int icell = nlocal; icell < ntotal; icell++) {
+    if (cells[icell].nsplit <= 0) continue;
+    if (cells[icell].nsurf <= 0) continue;
+    surfint *list = cells[icell].csurfs;
+    int n = cells[icell].nsurf;
+    int changed = 0;
+    for (int j = 0; j < n; j++)
+      if (list[j] >= nslocal_old) {
+        list[j] = gmap[list[j]-nslocal_old];
+        changed = 1;
+      }
+    if (changed && journalflag) journal_list(icell,n,list,0);
+  }
 }
 
 /* ----------------------------------------------------------------------

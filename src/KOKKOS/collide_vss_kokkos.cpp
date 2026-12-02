@@ -512,6 +512,11 @@ void CollideVSSKokkos::operator()(TagCollideResetVremax, const int &icell) const
 
 void CollideVSSKokkos::collisions()
 {
+  // with a rigid body active, a zero-volume cell may hold particles
+  //   (see Collide::collisions): skip it instead of flagging an error
+
+  rigid_skip = update->rigidflag;
+
   // if requested, reset vrwmax & remain
 
   if (update->ntimestep == vre_next) {
@@ -1046,6 +1051,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOne< NEARCP, GASTALLY, ATO
 
   const double volume = grid_kk_copy.obj.k_cinfo.view_device()[icell].volume / grid_kk_copy.obj.k_cinfo.view_device()[icell].weight;
   if (volume == 0.0) {
+    if (rigid_skip) return;
     d_error_flag() = 1;
     return;
   }
@@ -1480,6 +1486,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneSubcell< DIM, GASTALLY,
 
   const double volume = grid_kk_copy.obj.k_cinfo.view_device()[icell].volume / grid_kk_copy.obj.k_cinfo.view_device()[icell].weight;
   if (volume == 0.0) {
+    if (rigid_skip) return;
     d_error_flag() = 1;
     return;
   }
@@ -2209,6 +2216,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
 
   const double volume = grid_kk_copy.obj.k_cinfo.view_device()[icell].volume / grid_kk_copy.obj.k_cinfo.view_device()[icell].weight;
   if (volume == 0.0) {
+    if (rigid_skip) return;
     d_error_flag() = 1;
     return;
   }
@@ -2762,6 +2770,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
 
   const double volume = grid_kk_copy.obj.k_cinfo.view_device()[icell].volume / grid_kk_copy.obj.k_cinfo.view_device()[icell].weight;
   if (volume == 0.0) {
+    if (rigid_skip) return;
     d_error_flag() = 1;
     return;
   }
@@ -3437,6 +3446,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneAmbipolar< GASTALLY, AT
 
   const double volume = grid_kk_copy.obj.k_cinfo.view_device()[icell].volume / grid_kk_copy.obj.k_cinfo.view_device()[icell].weight;
   if (volume == 0.0) {
+    if (rigid_skip) return;
     d_error_flag() = 1;
     return;
   }

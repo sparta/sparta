@@ -102,6 +102,13 @@ class Grid : protected Pointers {
 
   MyHash *hash;
   int hashfilled;             // 1 if hash is filled with cell IDs
+  int hashcurrent;            // 1 if every owned+ghost child cell ID in the
+                              //   hash maps to its CURRENT local index, so a
+                              //   full rehash() can be skipped.  set by
+                              //   rehash(), kept true by the incremental
+                              //   patches in remove_marked_cells(), and
+                              //   cleared by any other operation which moves
+                              //   cells (migrate, rebalance, adapt, ...)
 
   // dense alternative to hash for the uniform-grid fast path in Update::move()
   //   maps a cell's position within this proc's halo straight to its local
@@ -127,6 +134,28 @@ class Grid : protected Pointers {
                               // owned + ghost split info
   MyPage<int> *csubs;         // lists of sub cell indices for
                               // owned + ghost split info
+  MyPage<surfint> *ccollpage; // per-step collision lists, see ChildCell
+  int ccollmax;               // longest list ccollpage can hold
+  int *collcells;             // cells with a collision list set this step
+  int ncollcells,maxcollcells;
+  bigint surflist_churn;      // bytes of cut lists and piece maps replaced
+                              //   since the last compact_surf_lists()
+
+  // bin index over owned+ghost child cells for box -> candidate-cell
+  //   queries, see cells_in_box()
+  // built lazily on first query, cleared whenever cells move
+
+  int cellbinvalid;
+  int cellbingen;             // # of rebuilds, for a device mirror
+  int cellnbin[3];
+  double cellbinlo[3],cellbininv[3];
+  int *cellbinstart;          // CSR offsets per bin
+  int *cellbinlist;           // cell indices, binned by cell bbox
+  int ncellbin;               // # of cells when the bins were built
+  int *cellstamp;             // dedup stamp per cell
+  int cellstampcur;
+  int *cellcand;              // query result buffer
+  int maxcellcand;
 
   // owned or ghost child cell
   // includes unsplit cells, split cells, sub cells in any order
@@ -165,6 +194,11 @@ class Grid : protected Pointers {
                               // sometimes global surf IDs are stored
                               // for sub cells, lo/hi/nsurf/csurfs
                               //   are same as in split cell containing them
+    int ncoll;                // # of surfs the mover tests particles in
+    surfint *ccoll;           //   this cell against, and their indices
+                              // ccoll = NULL: the cut list nsurf/csurfs
+                              // else a list set for one step by a fix
+                              //   which moves surfs, see set_collision_surfs()
 
     int nsplit;               // 1, unsplit cell
                               // N > 1, split cell with N sub cells
@@ -204,6 +238,19 @@ class Grid : protected Pointers {
     int *csubs;               // indices in cells of Nsplit sub cells
   };
 
+  // one owned cell whose number of flow pieces changes, applied in
+  //   place by restructure_split_cells()
+
+  struct SplitChange {
+    int icell;                // owned split or unsplit cell
+    int nsplitnew;            // its new # of pieces, 1 = becomes unsplit
+    int nsurf;                // # of surfs in the cell, = length of map
+    int *map;                 // piece each surf of the cut list belongs to
+    int xsub;                 // reference piece and point for split2d/3d
+    double xsplit[3];
+    double *vols;             // flow volume of each piece
+  };
+
   struct ParentLevel {
     int nbits;                // nbits = # of bits to store parent ID at this level
     int newbits;              // newbits = extra bits to store children of this parent
@@ -230,6 +277,60 @@ class Grid : protected Pointers {
   int maxlocal;               // size of cinfo
   int maxparent;              // size of pcells
 
+  // subroute = 1 if a particle migrating into a ghost sub cell is routed
+  //   to the owner's split cell, which resolves the sub cell itself,
+  //   rather than to the owner's copy of the sub cell: a fix which
+  //   restructures split cells in place moves sub cells without
+  //   informing the ghost copies (see restructure_split_cells())
+
+  int subroute;
+
+  // cells moved by the last restructure_split_cells(), old -> new index,
+  //   for a caller which labels particles by cell outside Grid
+
+  int nmoved,maxmoved;
+  int *movedfrom,*movedto;
+
+  // change journal, kept when journalflag is set (GridKokkos): what the
+  //   primitives which change cells during a run touched since the
+  //   journal was last cleared, so a device mirror of the grid can be
+  //   patched rather than re-uploaded
+  //   dirtycell = cells whose ChildCell/ChildInfo changed (may repeat)
+  //   dirtysinfo = split info entries which changed
+  //   cutrec/cutbuf = cut lists replaced, one record per cell: the list
+  //     is copied at cutbuf[offset], n long, as local surf indices
+  //   collrec/collbuf = collision lists set since the last reset
+  //   both record lists are keyed by the cell index at the time of the
+  //     call; the moves of a restructure are applied to them
+
+  struct ListRecord {
+    int icell;
+    int n;
+    bigint offset;
+  };
+
+  int journalflag;
+  int ndirtycell,maxdirtycell;
+  int *dirtycell;
+  int ndirtysinfo,maxdirtysinfo;
+  int *dirtysinfo;
+  int ncutrec,maxcutrec;
+  ListRecord *cutrec;
+  int *cutbuf;
+  bigint ncutbuf,maxcutbuf;
+  int ncollrec,maxcollrec;
+  ListRecord *collrec;
+  int *collbuf;
+  bigint ncollbuf,maxcollbuf;
+  int collreset;              // 1 if reset_collision_surfs() was called
+  int nbinpatch,maxbinpatch;  // cells replaced in the bin index, old
+  int *binpatchfrom,*binpatchto;   //   and new index
+
+  void journal_cell(int);
+  void journal_sinfo(int);
+  void journal_list(int, int, surfint *, int);
+  void journal_clear();
+
   ChildCell *cells;           // list of owned and ghost child cells
   ChildInfo *cinfo;           // extra info for nlocal owned cells
   SplitInfo *sinfo;           // extra info for owned and ghost split cells
@@ -254,6 +355,16 @@ class Grid : protected Pointers {
   void add_child_cell(cellint, int, double *, double *);
   void add_split_cell(int);
   void add_sub_cell(int, int);
+  void split_cell_set(int, int, int *, int *, int, double *, double *);
+  void split_cell_unset(int);
+  int remove_marked_cells();
+  int restructure_check(int, SplitChange *);
+  void restructure_split_cells(int, SplitChange *);
+  void move_cell(int, int);
+  void relink_sub_cells(int, int, int, int);
+  void move_sinfo(int, int);
+  void route_ghost_subcells();
+  int neighscan;              // 1 if move_cell() could not repair a link
   void notify_changed();
   int set_minlevel();
   void set_maxlevel();
@@ -335,6 +446,25 @@ class Grid : protected Pointers {
   void surf2grid(int, int outflag=1);
   void surf2grid_implicit(int, int outflag=1);
   void surf2grid_one(int, int, int, int, class Cut3d *, class Cut2d *);
+  double cell_volume(double *, double *);
+  void add_cut3d_counts(bigint, bigint);
+  int surfs_in_cell(int, int, surfint *, surfint *, int);
+  int cut_cell(int, double *&, int *, int *, int &, double *);
+  void set_cell_surfs(int, int, surfint *);
+  void set_cell_type(int, int);
+  void set_cell_overlap(int, double, int *);
+  void set_split_info(int, int *, int, double *, double *);
+  void compact_surf_lists();
+  void add_sub_cell_at(int, int, int);
+  int halo_site(int);
+  void rebin_cell(int, int);
+  void collision_page(int);
+  void set_collision_surfs(int, int, surfint *);
+  void reset_collision_surfs();
+  int cells_in_box(double *, double *, int **);
+  void build_cell_bins();
+  void clear_cell_bins();
+  void reindex_ghost_surfs(int, int *);
   void clear_surf();
   void clear_surf_implicit();
   void clear_surf_restart();

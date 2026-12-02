@@ -99,7 +99,10 @@ if(PKG_KOKKOS)
     CONFIGURE_DEPENDS *.cpp *.hpp *.h)
 
   if (NOT PKG_FFT)
-    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX "/[^/]*(fft|pack|remap)[^/]*kokkos[^/]*$")
+    # pack and remap are anchored at the start of the file name, so the
+    #   fix rigid sources rigid_remap_kokkos.* stay in the build
+    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX "/[^/]*fft[^/]*kokkos[^/]*$")
+    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX "/(pack|remap)[^/]*kokkos[^/]*$")
     list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX "/kokkos_base_fft\\.h$")
   endif()
 

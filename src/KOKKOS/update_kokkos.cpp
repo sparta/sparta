@@ -42,6 +42,7 @@
 #include "kokkos.h"
 #include "sparta_masks.h"
 #include "surf_collide_specular_kokkos.h"
+#include "fix_rigid_kokkos.h"
 #include "kokkos_base.h"
 
 using namespace SPARTA_NS;
@@ -57,6 +58,7 @@ enum{NOFIELD,CFIELD,PFIELD,GFIELD};             // several files
 enum{BCSTD,BCWRAP,BCMIRROR,BCEXIT};             // Update::bcopt values
 
 #define MAXSTUCK 20
+#define EPSREHIT 1.0e-6     // same as Update
 #define EPSPARAM 1.0e-7
 
 // either set ID or PROC/INDEX, set other to -1
@@ -140,6 +142,7 @@ UpdateKokkos::UpdateKokkos(SPARTA *sparta) : Update(sparta),
   nslist_surf = nslist_isurf = nslist_react_isurf = nslist_react_surf = 0;
   nslist_coll_tally = nslist_react_tally = 0;
   nsc_index_cached = -1;
+  rigid_on = 0;
 
   // the Kokkos views of Particle/Grid/Surf are populated from the host data
   //   once, by setup() when prewrap is set, which then clears prewrap
@@ -283,6 +286,10 @@ void UpdateKokkos::init()
     }
   }
 
+  // setup when using fix rigid for rigid body objects comprised of surfs
+
+  init_rigid();
+
   // checks on external field options
 
   if (fstyle == CFIELD) {
@@ -405,6 +412,100 @@ void UpdateKokkos::setup()
   //  fflush(stdout);
   //  sleep(30);
   //  printf("Continuing...\n");
+}
+
+/* ----------------------------------------------------------------------
+   the fix rebuilt its per-surf maps: mirror the body map on the device,
+     one entry per local+ghost surf
+------------------------------------------------------------------------- */
+
+void UpdateKokkos::rigid_maps_changed(FixRigid *fix)
+{
+  Update::rigid_maps_changed(fix);
+
+  int n = surf->nlocal + surf->nghost;
+  if ((int) k_rigidmap.extent(0) < n) {
+    k_rigidmap = DAT::tdual_int_1d("update:rigidmap",n);
+    k_surfelem = DAT::tdual_int_1d("update:surfelem",n);
+  }
+  auto h_rigidmap = k_rigidmap.view_host();
+  auto h_surfelem = k_surfelem.view_host();
+  for (int i = 0; i < n; i++) {
+    h_rigidmap(i) = rigidmap[i];
+    h_surfelem(i) = fix->surfelem[i];
+  }
+  k_rigidmap.modify_host();
+  k_rigidmap.sync_device();
+  k_surfelem.modify_host();
+  k_surfelem.sync_device();
+  d_rigidmap = k_rigidmap.view_device();
+  d_surfelem = k_surfelem.view_device();
+}
+
+/* ----------------------------------------------------------------------
+   upload the start-of-step kinematics of every rigid body for the move
+     kernel: xcm, vcm, omega, all in the space frame, plus 1/mass and
+     the space-frame inverse inertia, set by FixRigid::start_of_step()
+     which runs before the move
+   also the species table and weighting flag for the recoil correction
+------------------------------------------------------------------------- */
+
+void UpdateKokkos::rigid_upload()
+{
+  int nbody = fixrigid->nbody;
+  if ((int) k_rigidbody.extent(0) < nbody)
+    k_rigidbody = tdual_rigidbody_2d("update:rigidbody",nbody,22);
+  auto h_rigidbody = k_rigidbody.view_host();
+  for (int m = 0; m < nbody; m++) {
+    for (int k = 0; k < 3; k++) {
+      h_rigidbody(m,k) = fixrigid->xcm[m][k];
+      h_rigidbody(m,3+k) = fixrigid->vcm[m][k];
+      h_rigidbody(m,6+k) = fixrigid->omega[m][k];
+      h_rigidbody(m,19+k) = fixrigid->xcmmid[m][k];
+    }
+    h_rigidbody(m,9) = fixrigid->invmass[m];
+    for (int k = 0; k < 9; k++) h_rigidbody(m,10+k) = fixrigid->invinertia[m][k];
+  }
+  k_rigidbody.modify_host();
+  k_rigidbody.sync_device();
+  d_rigidbody = k_rigidbody.view_device();
+
+  // the fix's per-element force/torque tallies, zeroed by the fix in
+  //   start_of_step(), accumulated by the move kernel below through a
+  //   scatter view (duplicated on host threads, atomic on a GPU) and
+  //   summed per body by the fix in end_of_step()
+  // the force is the momentum given the surf times fnum/dt, with the
+  //   same expression as compute surf so the two agree bit for bit
+
+  FixRigidKokkos *fixrigid_kk = dynamic_cast<FixRigidKokkos *>(fixrigid);
+  if (!fixrigid_kk) error->all(FLERR,"Fix rigid requires rigid/kk with -k on");
+  d_rigidtally = fixrigid_kk->d_ftally;
+  double nfactor = dt/fnum;
+  nfactor_inverse_kk = 1.0/nfactor;
+
+  need_dup_rigid = sparta->kokkos->need_dup<DeviceType>();
+  if (need_dup_rigid)
+    dup_rigidtally = Kokkos::Experimental::create_scatter_view<typename Kokkos::Experimental::ScatterSum, typename Kokkos::Experimental::ScatterDuplicated>(d_rigidtally);
+  else
+    ndup_rigidtally = Kokkos::Experimental::create_scatter_view<typename Kokkos::Experimental::ScatterSum, typename Kokkos::Experimental::ScatterNonDuplicated>(d_rigidtally);
+
+  ParticleKokkos* particle_kk = (ParticleKokkos*) particle;
+  particle_kk->sync(Device,SPECIES_MASK);
+  d_species = particle_kk->k_species.view_device();
+  cellweightflag_kk = grid->cellweightflag;
+}
+
+/* ----------------------------------------------------------------------
+   after the move: the duplicated per-thread tallies of the host backends
+     are summed into the fix's tally view; a GPU accumulated in place
+------------------------------------------------------------------------- */
+
+void UpdateKokkos::rigid_tally_done()
+{
+  if (need_dup_rigid) {
+    Kokkos::Experimental::contribute(d_rigidtally,dup_rigidtally);
+    dup_rigidtally = {};
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -665,6 +766,15 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
   // first iteration = all my particles
   // subsequent iterations = received particles
 
+  // mobile rigid bodies: upload this step's body kinematics; the per-surf
+  //   body map was uploaded when the surf arrays last changed
+
+  rigid_on = 0;
+  if (rigidflag && fixrigid) {
+    rigid_upload();
+    rigid_on = 1;
+  }
+
   while (1) {
 
     if (!continue_loop_flag)
@@ -693,6 +803,14 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
     hash_kk = grid_kk->hash_kk;
 
     d_csurfs = grid_kk->d_csurfs;
+    d_csurfs_move = grid_kk->d_csurfs_move;
+    swextras = grid_kk->swextras;
+    if (swextras) {
+      d_swrow = grid_kk->d_swrow;
+      d_swoff = grid_kk->d_swoff;
+      d_swext = grid_kk->d_swext;
+      d_swelem = grid_kk->d_swelem;
+    }
     d_csplits = grid_kk->d_csplits;
     d_csubs = grid_kk->d_csubs;
 
@@ -990,6 +1108,10 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
     optmove_surf_tally();
   }
 
+  // mobile rigid bodies: fold the move kernel's tallies into the fix's
+
+  if (rigid_on) rigid_tally_done();
+
   // accumulate running totals
 
   niterate_running += niterate;
@@ -1240,10 +1362,13 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
   int side,minsurf,nsurf,cflag,isurf,exclude,stuck_iterate;
   double dtremain,frac,newfrac,param,minparam,rnew,dtsurf,tc,tmp;
   double xnew[3],xhold[3],xc[3],vc[3],minxc[3],minvc[3];
+  int minmoving = 0;
+  int minbody = -1;
+  double nhit[3],vwallhit[3],minnorm[3],minvwall[3],vpre[3];
   double *x,*v;
   Surf::Tri *tri;
   Surf::Line *line;
-  int reaction;
+  int reaction = 0;
 
   Particle::OnePart &particle_i = d_particles[i];
   pflag = particle_i.flag;
@@ -1672,8 +1797,31 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
 
       // skip surf checks if particle flagged as EXITing this cell
       // then unset pflag so not checked again for this particle
+      // the surfs to test are the cell's row of the device graph: its
+      //   cut list, or the collision list a fix which moves surfs set
+      //   for this step (Grid::set_collision_surfs), which is longer;
+      //   then the swept surfs fix rigid/kk appended for this step, a
+      //   row over the touched cells (GridKokkos::d_swrow): an unsplit
+      //   cell reads its own row, a sub cell its split cell's, a split
+      //   cell none.  an empty ghost cell (nsurf < 0) has no row and is
+      //   counted as Update::move() counts it
 
+      int ncut = 0,extraoff = 0;
       nsurf = d_cells[icell].nsurf;
+      if (nsurf >= 0) {
+        nsurf = d_csurfs_move.row_map(icell+1) - d_csurfs_move.row_map(icell);
+        ncut = nsurf;
+        if (swextras) {
+          int t = -1;
+          const int nsplit = d_cells[icell].nsplit;
+          if (nsplit == 1) t = d_swrow(icell);
+          else if (nsplit <= 0) t = d_swrow(d_sinfo[d_cells[icell].isplit].icell);
+          if (t >= 0) {
+            extraoff = d_swoff(t);
+            nsurf += d_swext(t);
+          }
+        }
+      }
       if (pflag == PEXIT) {
         nsurf = 0;
         pflag = 0;
@@ -1711,8 +1859,10 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
 
         // for axisymmetric, dtsurf = time that particle stays in cell
         // used as arg to axi_line_intersect()
+        // for rigid bodies, dtsurf = same quantity, the time window of
+        //   the moving-surf intersection tests
 
-        if (DIM == 1) {
+        if (DIM == 1 || rigid_on) {
           if (outface == INTERIOR) dtsurf = dtremain;
           else dtsurf = dtremain * frac;
         }
@@ -1726,35 +1876,120 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
 
         cflag = 0;
         minparam = 2.0;
-        auto csurfs_begin = d_csurfs.row_map(icell);
+        minmoving = 0;
+        auto csurfs_begin = d_csurfs_move.row_map(icell);
+
+        // body whose path endpoints are currently mapped, and the mapping
+        //   itself: it depends on the path and the body, not on which
+        //   element is tested, so it is reused across a body's elements
+
+        int mapbody = -1;
+        int reentry = 0;
+        double mxcm[3],mvcm[3],momega[3],ymap0[3],ymap1[3];
 
         for (int m = 0; m < nsurf; m++) {
-          isurf = d_csurfs.entries(csurfs_begin + m);
+          if (m < ncut) isurf = d_csurfs_move.entries(csurfs_begin + m);
+          else isurf = d_swelem(extraoff + m - ncut);
+
+          // skip collisions with previous surf, but not for a moving
+          //   rigid-body surf, whose round-off re-hit at param ~ 0 is
+          //   rejected below, as in Update::move()
+          // moving-surf tests use the body motion for this step: x is the
+          //   particle position at time dt-dtremain from the start of the
+          //   step and its path to xnew spans the next dtsurf
+          //   xnew is the same cell-face-clipped endpoint used for static
+          //   surfs, so a body face on a cell boundary cannot be missed
+
+          int ibody = -1;
+          if (rigid_on) ibody = d_rigidmap(isurf);
 
           if (DIM > 1) {
-            if (isurf == exclude) continue;
+            if (isurf == exclude && ibody < 0) continue;
           }
+
+          // moving surf: body motion and the mapped path endpoints are
+          //   loaded once per body and reused for that body's elements,
+          //   as in Update::move(); 2d mapped z set to zero exactly
+
+          if (ibody >= 0 && ibody != mapbody) {
+            for (int k = 0; k < 3; k++) {
+              mxcm[k] = d_rigidbody(ibody,k);
+              mvcm[k] = d_rigidbody(ibody,3+k);
+              momega[k] = d_rigidbody(ibody,6+k);
+            }
+            if (DIM > 1) {
+              GeometryKokkos::body_frame_path(x,xnew,dt-dtremain,dtsurf,
+                                              mxcm,mvcm,momega,ymap0,ymap1);
+              if (DIM == 2) ymap0[2] = ymap1[2] = 0.0;
+            }
+            mapbody = ibody;
+
+            // path starts on this body's surface and has curved back
+            //   behind the plane of the element it left, as in
+            //   Update::move(): test the body's elements on the exact path
+
+            reentry = 0;
+            if (DIM > 1 && exclude >= 0 && d_rigidmap(exclude) == ibody) {
+              const double *ep,*en;
+              if (DIM == 3) {
+                ep = d_tris[exclude].p1;
+                en = d_tris[exclude].norm;
+              } else {
+                ep = d_lines[exclude].p1;
+                en = d_lines[exclude].norm;
+              }
+              if ((ymap1[0]-ep[0])*en[0] + (ymap1[1]-ep[1])*en[1] +
+                  (ymap1[2]-ep[2])*en[2] < 0.0) reentry = 1;
+            }
+          }
+
           if (DIM == 3) {
             tri = &d_tris[isurf];
-            hitflag = GeometryKokkos::
-              line_tri_intersect(x,xnew,
-                                 tri->p1,tri->p2,
-                                 tri->p3,tri->norm,xc,param,side);
+            if (ibody >= 0) {
+              hitflag = GeometryKokkos::
+                line_tri_moving_intersect(x,xnew,dt-dtremain,dtsurf,
+                                          tri->p1,tri->p2,tri->p3,
+                                          tri->norm,mxcm,mvcm,momega,
+                                          ymap0,ymap1,reentry,
+                                          xc,nhit,vwallhit,param,side);
+            } else {
+              hitflag = GeometryKokkos::
+                line_tri_intersect(x,xnew,
+                                   tri->p1,tri->p2,
+                                   tri->p3,tri->norm,xc,param,side);
+            }
           }
           if (DIM == 2) {
             line = &d_lines[isurf];
-            hitflag = GeometryKokkos::
-              line_line_intersect(x,xnew,
-                                  line->p1,line->p2,
-                                  line->norm,xc,param,side);
+            if (ibody >= 0) {
+              hitflag = GeometryKokkos::
+                line_line_moving_intersect(x,xnew,dt-dtremain,dtsurf,
+                                           line->p1,line->p2,
+                                           line->norm,mxcm,mvcm,momega,
+                                           ymap0,ymap1,reentry,
+                                           xc,nhit,vwallhit,param,side);
+            } else {
+              hitflag = GeometryKokkos::
+                line_line_intersect(x,xnew,
+                                    line->p1,line->p2,
+                                    line->norm,xc,param,side);
+            }
           }
           if (DIM == 1) {
             line = &d_lines[isurf];
-            hitflag = GeometryKokkos::
-              axi_line_intersect(dtsurf,x,v,outface,lo,hi,
-                                 line->p1,line->p2,
-                                 line->norm,exclude == isurf,
-                                 xc,vc,param,side);
+            if (ibody >= 0) {
+              hitflag = GeometryKokkos::
+                axi_line_moving_intersect(dtsurf,x,v,dt-dtremain,
+                                          line->p1,line->p2,line->norm,
+                                          exclude == isurf,mvcm,momega,
+                                          xc,vc,nhit,vwallhit,param,side);
+            } else {
+              hitflag = GeometryKokkos::
+                axi_line_intersect(dtsurf,x,v,outface,lo,hi,
+                                   line->p1,line->p2,
+                                   line->norm,exclude == isurf,
+                                   xc,vc,param,side);
+            }
           }
 
 #ifdef MOVE_DEBUG
@@ -1819,6 +2054,10 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
           }
 #endif
 
+          if (rigid_on && hitflag && isurf == exclude && param < EPSREHIT &&
+              !reentry)
+            hitflag = 0;
+
           if (hitflag && param < minparam && side == OUTSIDE) {
 
             // NOTE: these were the old checks
@@ -1856,6 +2095,22 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
               minvc[1] = vc[1];
               minvc[2] = vc[2];
             }
+
+            // for hit on moving surf, save normal and
+            // wall velocity at hit time and hit point
+
+            if (rigid_on) {
+              if (ibody >= 0) {
+                minmoving = 1;
+                minbody = ibody;
+                minnorm[0] = nhit[0];
+                minnorm[1] = nhit[1];
+                minnorm[2] = nhit[2];
+                minvwall[0] = vwallhit[0];
+                minvwall[1] = vwallhit[1];
+                minvwall[2] = vwallhit[2];
+              } else minmoving = 0;
+            }
           }
 
         } // END of for loop over surfs
@@ -1888,18 +2143,39 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
           ipart->icell = icell;
           dtremain *= 1.0 - minparam*frac;
 
-          if (nsurf_tally)
+          if (nsurf_tally || (rigid_on && minmoving))
             iorig = particle_i;
           const int n = DIM == 3 ? tri->isc : line->isc;
 
+          // for hit on moving surf: perform the collision in the frame of
+          //   the moving wall, with the surf normal at the hit time, then
+          //   add the wall velocity back, so surf tallies see space-frame
+          //   velocities and the full momentum exchange with the wall
+
+          const int moving = rigid_on && minmoving;
+          int isppre = 0;
+          double wtpre = 1.0;
+          if (moving) {
+            vpre[0] = v[0];
+            vpre[1] = v[1];
+            vpre[2] = v[2];
+            isppre = particle_i.ispecies;
+            wtpre = particle_i.weight;
+            v[0] -= minvwall[0];
+            v[1] -= minvwall[1];
+            v[2] -= minvwall[2];
+          }
+
           if (DIM == 3) {
             jpart = surf_collide_dispatch<REACT,ATOMIC_REDUCTION>
-              (n,ipart,dtremain,minsurf,tri->norm,tri->isr,reaction,d_retry,d_nlocal);
+              (n,ipart,dtremain,minsurf,moving ? minnorm : tri->norm,
+               tri->isr,reaction,d_retry,d_nlocal);
           }
 
           if (DIM != 3) {
             jpart = surf_collide_dispatch<REACT,ATOMIC_REDUCTION>
-              (n,ipart,dtremain,minsurf,line->norm,line->isr,reaction,d_retry,d_nlocal);
+              (n,ipart,dtremain,minsurf,moving ? minnorm : line->norm,
+               line->isr,reaction,d_retry,d_nlocal);
           }
 
           if (jpart) {
@@ -1908,6 +2184,44 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
             jpart->flag = PSURF + 1 + minsurf;
             jpart->dtremain = dtremain;
             jpart->weight = particle_i.weight;
+          }
+
+          if (moving) {
+            if (ipart) {
+              ipart->v[0] += minvwall[0];
+              ipart->v[1] += minvwall[1];
+              ipart->v[2] += minvwall[2];
+            }
+            if (jpart) {
+              jpart->v[0] += minvwall[0];
+              jpart->v[1] += minvwall[1];
+              jpart->v[2] += minvwall[2];
+            }
+
+            // correct the reflected velocity for the recoil of the
+            //   finite-mass body, as in Update::move(), including the
+            //   case where a surface reaction changed the species and so
+            //   the mass which carries the impulse
+
+            if (ipart && !jpart) {
+              double bxcm[3],bvcm[3],binvi[9];
+              for (int k = 0; k < 3; k++) {
+                bxcm[k] = d_rigidbody(minbody,k);
+                bvcm[k] = d_rigidbody(minbody,3+k);
+              }
+              const double binvmass = d_rigidbody(minbody,9);
+              for (int k = 0; k < 9; k++) binvi[k] = d_rigidbody(minbody,10+k);
+              double mpre = fnum * d_species(isppre).mass;
+              double mpost = fnum * d_species(ipart->ispecies).mass;
+              if (cellweightflag_kk) {
+                mpre *= wtpre;
+                mpost *= ipart->weight;
+              }
+              GeometryKokkos::rigid_recoil(DIM,mpre,mpost,
+                                           minnorm,minvwall,
+                                           vpre,ipart->v,x,dt-dtremain,
+                                           bxcm,bvcm,binvmass,binvi);
+            }
           }
 
           if (nsurf_tally) {
@@ -1931,9 +2245,15 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
                     surf_tally_kk<ATOMIC_REDUCTION>(dtremain,minsurf,icell,reaction,&iorig,ipart,jpart);
           }
 
+          // force/torque on a body from the collision, tallied for the fix
+
+          if (rigid_on && minmoving)
+            rigid_tally<ATOMIC_REDUCTION>(minsurf,minbody,&iorig,ipart,jpart);
+
           // stuck_iterate = consecutive iterations particle is immobile
 
-          if (minparam <= 1.0e-14) stuck_iterate++;
+          if (minparam <= 1.0e-14 || (rigid_on && minsurf == exclude))
+            stuck_iterate++;
           else stuck_iterate = 0;
 
           // reset post-bounce xnew

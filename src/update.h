@@ -51,6 +51,20 @@ class Update : protected Pointers {
   int *field_active;     // ptr to field_active flags in fix
   int fieldfreq;         // update GFIELD every this many timsteps
 
+  int rigidflag;         // 1 if a mobile rigid-body surf object will be used
+  int rigid_notify_sr;   // 1 if surf reaction models must be told of new
+                         //   local body-surf copies once they have init'd
+  class FixRigid *fixrigid;   // the FixRigid instance, NULL if none
+  int *rigidmap;              // which rigid body each surf belongs to
+                              // = body index in fixrigid, -1 = static surf
+                              // length = surf->nlocal + surf->nghost, since
+                              //   the mover tests surfs of ghost cells too
+                              // owned by the fix (FixRigid::surfbody)
+
+  virtual void rigid_maps_changed(class FixRigid *); // the fix rebuilt its maps
+  class FixRigid *find_fixrigid();  // look up the fix rigid in Modify
+  void init_rigid();          // per-run setup of the rigid bodies
+
   int nmigrate;          // # of particles to migrate to new procs
   int *mlist;            // indices of particles to migrate
 
@@ -203,7 +217,7 @@ class Update : protected Pointers {
 
   typedef void (Update::*FnPtr)();
   FnPtr moveptr;             // ptr to move method
-  template < int, int, int > void move();
+  template < int, int, int, int > void move();
 
   int perturbflag;
   typedef void (Update::*FnPtr2)(int, int, double, double *, double *);

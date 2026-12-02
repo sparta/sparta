@@ -1,0 +1,46 @@
+# TEST: push-off contact between TWO bodies of revolution on the same axis
+#
+# no particles.  a cylinder slides along the axis into a second, stationary
+# cylinder and they exchange momentum through the contact spring.  the
+# contact force is ring-weighted by 2*pi*r, and the equal-and-opposite
+# reaction on the second body uses the SAME weighted force, so the total
+# axial momentum of the pair is conserved exactly however the weighting is
+# chosen.  both bodies must stay on the axis
+#
+# this is the body-body branch of push_contact in an axisymmetric domain,
+# which the single-body axipush deck does not reach
+
+seed	    	    12345
+
+variable            dist index 0
+if "${dist} == 1" then "global surfs explicit/distributed"
+dimension   	    2
+boundary            o ar p
+
+create_box  	    0 2 0 0.3 -0.5 0.5
+create_grid 	    40 6 1
+balance_grid        rcb cell
+
+global		    nrho 1.0 fnum 0.001
+
+species		    air.species N
+mixture		    air N vstream 0 0 0 temp 273.0
+
+read_surf           adata.cylinder group bodies trans 0.2 0 0
+read_surf           adata.cylinder group bodies trans 0.55 0 0 typeadd 1
+surf_collide	    1 specular
+surf_modify         all collide 1
+
+timestep 	    1.0e-6
+
+
+global              rigid yes
+
+fix		    1 rigid bodies type infile data.axipair.bodies &
+                    push 5.0e-15 0.03
+
+stats		    250
+stats_style         step f_1[1][1] f_1[1][4] f_1[1][5] &
+                    f_1[2][1] f_1[2][4] f_1[2][5] f_1[1][21] f_1[2][21]
+stats_modify        format float %20.14e
+run 		    3000
