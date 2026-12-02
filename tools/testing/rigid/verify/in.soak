@@ -1,0 +1,69 @@
+# SOAK: a long run of a gas-driven body near static geometry, to reach
+# rare code paths that short decks do not: many incremental re-cuts and
+# fallbacks to the full re-map, split cells near a curved static surface,
+# contacts with it, and particle migration between ranks
+#
+# A free cube (diffuse, so the gas spins it) is driven by a drifting VSS
+# gas past a 1200-triangle static sphere (specular) in a periodic box.
+# Collisions are on, at a density where the mean free path is about one
+# grid cell.  The body is heavy (M / (fnum m) ~ 3e7), so it drifts slowly
+# and its contacts with the sphere are resolved by ~200 steps; the
+# contact spring absorbs ~10x the body's kinetic energy.
+#
+# Checks (m_soak.py): no particle deleted inside the body, particle count
+# exactly constant (periodic box, VSS collisions), no error, and the
+# total energy of gas + body (+ contact springs) bounded.  Diffuse walls
+# exchange energy with the gas, so the box is held at the wall
+# temperature: the gas starts at 300 K and the body surface is at 300 K.
+#
+#   -var nsteps <n>  -var dist 0|1  -var seed <s>
+
+variable            seed   index 12345
+variable            nsteps index 70000
+variable            dist   index 1
+seed                ${seed}
+if "${dist} == 1" then "global surfs explicit/distributed"
+
+dimension           3
+global              comm/sort yes
+boundary            p p p
+
+create_box          0 8 0 8 0 8
+create_grid         32 32 32
+balance_grid        rcb cell
+
+global              nrho 5.0e18 fnum 1.0e16 surfmax 400
+
+species             air.species N
+mixture             air N vstream 60.0 15.0 8.0 temp 300.0
+collide             vss air air.vss
+
+read_surf           sdata.cube group body trans 4.0 4.0 4.0
+read_surf           data.sphere group wall trans 6.5 4.5 4.0
+surf_collide        1 specular
+surf_collide        2 diffuse 300.0 1.0
+surf_modify         wall collide 1
+surf_modify         body collide 2
+
+timestep            2.0e-4
+global              rigid yes
+
+# cube of side 1, mass 1e-2: Ixx = Iyy = Izz = M/6
+fix                 1 rigid body single body mass 1.0e-2 com 4.0 4.0 4.0 &
+                    vcom 0 0 0 moi 1.6667e-3 1.6667e-3 1.6667e-3 0 0 0 &
+                    angmom 0 0 0 remap incremental push 2.5 0.3
+
+create_particles    air n 0
+
+# kinetic energy of the gas, and of the body (translation + rotation)
+compute             ke ke/particle
+compute             kesum reduce sum c_ke
+variable            vb2 equal f_1[4]^2+f_1[5]^2+f_1[6]^2
+variable            wb2 equal f_1[13]^2+f_1[14]^2+f_1[15]^2
+variable            keb equal 0.5*1.0e-2*v_vb2+0.5*1.6667e-3*v_wb2
+
+stats               500
+stats_style         step cpu np f_1 c_kesum v_keb f_1[1] f_1[2] f_1[3] &
+                    f_1[4] f_1[5] f_1[6] f_1[20] f_1[21] f_1[22]
+stats_modify        format float %20.13e
+run                 ${nsteps}
