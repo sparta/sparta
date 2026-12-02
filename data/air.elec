@@ -46,7 +46,8 @@
 # configurations up to 4s and 3d on the lowest parent term (N, O) or up to
 # 2p3s and the 2s2p^n terms (N+, O+); the higher Rydberg levels are left
 # out.  The N and O partition functions then agree with those of the CEA
-# database (Gurvich level sets) within 0.5% up to 20000 K, apart from the
+# database (level sets of Moore and of Martin; McBride, Zehe and Gordon,
+# NASA/TP-2002-211556) within 0.5% up to 20000 K, apart from the
 # O fine structure; all levels the ASD lists below the ionization limit
 # would raise them by about 5% at 20000 K and 40% at 30000 K.
 #
