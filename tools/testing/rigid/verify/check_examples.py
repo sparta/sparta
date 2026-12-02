@@ -24,8 +24,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EXDIR = os.path.normpath(os.path.join(HERE, "..", "..", "..", "examples",
-                                      "rigid"))
+EXDIR = os.path.normpath(os.path.join(HERE, "..", "..", "..", "..",
+                                      "examples", "rigid"))
 
 
 def stats_block(text):
@@ -92,6 +92,10 @@ def main():
             print("%-4s np %d  %-16s vs %s" % (status, np_, name,
                                                 os.path.basename(refs[-1])),
                   flush=True)
+    # finding nothing to compare is a failure, not a clean pass
+    if not results:
+        print("no examples/rigid decks with logs found in %s" % EXDIR)
+        return 1
     json.dump(results, open(os.path.join(HERE, "examples.json"), "w"),
               indent=1)
     shutil.rmtree(work, ignore_errors=True)
