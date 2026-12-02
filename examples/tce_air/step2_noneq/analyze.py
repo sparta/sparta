@@ -278,9 +278,9 @@ def _fig5(out, vib, el, size):
                elec=os.path.join(HERE, "o2n2.elec"))
     fig, (a, b) = plt.subplots(1, 2, figsize=ps.DOUBLE)
     for k, (tr, rot, lab, mk, col) in enumerate((
-            ("vibonly", False, "vib", "o", ps.MICRO),
-            ("micro", False, "vib+elec", "s", ps.ALT),
-            ("micro", True, "rot discrete", "D", ps.ALT2))):
+            ("vibonly", False, "vibrational ladder only", "o", ps.MICRO),
+            ("micro", False, "joint ladder", "s", ps.ALT),
+            ("micro", True, "joint ladder, discrete rotation", "D", ps.ALT2))):
         pts = []
         for Tt in (10000, 15000, 20000):
             c = s1.collect(rl1, "tab6", tr, Tt, rot=rot)
@@ -306,7 +306,7 @@ def _fig5(out, vib, el, size):
     b.set_xlim(lim)
     b.set_ylim(lim)
     b.set_xlabel("analytic factor")
-    b.set_ylabel("SPARTA factor")
+    b.set_ylabel("SPARTA factor (joint ladder)")
     b.legend(fontsize=7, loc="upper left")
     ps.panel(b, "(b)")
     fig.tight_layout()
