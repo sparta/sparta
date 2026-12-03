@@ -1,0 +1,8 @@
+# N2 dissociation by N2 with its derived detailed-balance (B) three-body
+# recombination, as in data/air.tce (in.dissbox)
+
+N2 + N2 --> N + N + N2
+D A 1.0 1.56362e-18 1.162e-8 -1.6 -1.56362e-18
+
+N + N --> N2 + N2
+R B 0.0 0.0 0.0 0.0 0.0

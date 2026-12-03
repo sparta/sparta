@@ -1,0 +1,67 @@
+# Closed thermostatted N2/N box at chemical equilibrium, with N2
+# dissociation by N2 and the derived detailed-balance three-body
+# recombination (n2diss.tce).  The vibrational relaxation of N2 is switched
+# off (n2_vfrozen.species), so the vibrational level of an N2 molecule
+# changes only through reactions: it is lost when the molecule dissociates,
+# set when a recombination forms the molecule, and redrawn whenever the
+# molecule is the third body of a dissociation (N2 + N2 -> N + N + N2) or of
+# a recombination (N + N + N2 -> N2 + N2).  If every reaction and its
+# reverse are reversible state by state, the levels stay Boltzmann at the
+# gas temperature, so the vibrational temperature of N2 stays at T; a bias
+# in the states the reactions hand out accumulates instead, because no
+# relaxation removes it.
+#
+# The box tests the states given to the three products of a dissociation.
+# N2 is the only collision partner, so every dissociation redraws a third
+# body with a vibrational ladder, and the density makes half the gas N2
+# (with an atom partner the third body has no state to test).  Drawn from a
+# single pool with one relative translation, as the reacting disposal did
+# before its three-product ensemble was matched to the three-body reverse,
+# the third body comes out too hot and Tv(N2) settles 1.5% above T.
+#
+# Electronic excitation is switched off and the recombination boost is 1:
+# the equilibrium composition then holds enough N2 at a density where the
+# three-body recombination probability stays below 1 (it grows with
+# density; here the cap removes 0.2% of the recombination rate).
+#
+# Variables: DATA, SEED, T, NRHO, XN2 (mole fraction of N2, the
+# equilibrium value at T and NRHO from runs.py), NP, NSTEP, DT
+
+seed                ${SEED}
+dimension           3
+global              gridcut 1.0e-5 comm/sort yes
+boundary            rr rr rr
+create_box          0 1.0e-5 0 1.0e-5 0 1.0e-5
+create_grid         2 2 2
+balance_grid        rcb part
+
+species             n2_vfrozen.species N2 N rotfile ${DATA}/air.rot
+variable            xn equal 1.0-${XN2}
+mixture             gas N2 N vstream 0.0 0.0 0.0 temp ${T}
+mixture             gas N2 frac ${XN2}
+mixture             gas N  frac ${xn}
+
+variable            fn equal ${NRHO}*1.0e-15/${NP}
+global              nrho ${NRHO}
+global              fnum ${fn}
+
+collide             vss gas ${DATA}/air.vss relax constant
+collide_modify      rotate discrete vibrate discrete electronic no
+collide_modify      remain no
+
+react               tce n2diss.tce
+react_modify        partial_energy no rboost 1.0
+
+fix                 thermostat temp/rescale 10 ${T} ${T}
+
+create_particles    gas n ${NP} twopass
+compute             spc count N2 N
+compute             temp temp
+compute             trot grid all species trot
+compute             trotave reduce ave c_trot[1]
+compute             tvib tvib/grid all species
+compute             tvibave reduce ave c_tvib[1]
+stats               500
+stats_style         step cpu np c_spc[1] c_spc[2] c_temp c_trotave c_tvibave
+timestep            ${DT}
+run                 ${NSTEP}

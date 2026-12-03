@@ -46,6 +46,8 @@ CollideVSS::CollideVSS(SPARTA *sparta, int narg, char **arg) :
 {
   if (narg < 3) error->all(FLERR,"Illegal collide command");
 
+  postcoln.three_flag = 0;
+
   // optional args
 
   relaxflag = CONSTANT;
@@ -989,6 +991,36 @@ void CollideVSS::SCATTER_ThreeBodyScattering(Particle::OnePart *ip,
   double *vj = jp->v;
   double *vk = kp->v;
 
+  // translational energies drawn by reacting_disposal_exact() for three
+  // products: I,J relative energy three_eab and K's energy three_e3
+  // relative to the I,J center of mass, both isotropic in the frame of
+  // the collision's center of mass
+
+  if (postcoln.three_flag) {
+    postcoln.three_flag = 0;
+    double mtot = mass_ij + mass_k;
+    double g3 = sqrt(2.0*postcoln.three_e3*mtot/(mass_ij*mass_k));
+    double gab = sqrt(2.0*postcoln.three_eab*mass_ij/(mass_i*mass_j));
+    double n3[3],nab[3];
+    for (int d = 0; d < 2; d++) {
+      double *nv = d ? nab : n3;
+      double ct = 2.0*random->uniform() - 1.0;
+      double st = sqrt(1.0 - ct*ct);
+      double ph = 2.0*MY_PI*random->uniform();
+      nv[0] = ct;
+      nv[1] = st*cos(ph);
+      nv[2] = st*sin(ph);
+    }
+    double vcm[3] = {precoln.ucmf,precoln.vcmf,precoln.wcmf};
+    for (int d = 0; d < 3; d++) {
+      double vab = vcm[d] - (mass_k/mtot)*g3*n3[d];
+      vk[d] = vcm[d] + (mass_ij/mtot)*g3*n3[d];
+      vi[d] = vab + (mass_j/mass_ij)*gab*nab[d];
+      vj[d] = vab - (mass_i/mass_ij)*gab*nab[d];
+    }
+    return;
+  }
+
   double alpha_r = 1.0 / params[isp][jsp].alpha;
   double mr = mass_ij * mass_k / (mass_ij + mass_k);
   postcoln.eint = ip->erot + jp->erot + kp->erot
@@ -1087,9 +1119,14 @@ void CollideVSS::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
       zero_elec(kp);
     }
     numspecies = 3;
+    // used only by the sequential draws of continuous modes below
+    // (partial_energy yes); otherwise three products are drawn from the
+    // ensemble of the 3-body reverse, see reacting_disposal_exact()
     aveomega = (params[ip->ispecies][ip->ispecies].omega + params[jp->ispecies][jp->ispecies].omega +
                 params[kp->ispecies][kp->ispecies].omega)/3;
   }
+
+  postcoln.three_flag = 0;
 
   // a product with a discrete ladder (vibration, electronic states, or
   // discrete rotation of a linear molecule): draw all product states at
@@ -1122,7 +1159,12 @@ void CollideVSS::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
     if (elecstyle == DISCRETE && species[sp].elecdat != NULL) ndiscrete++;
   }
 
-  if (ndiscrete) {
+  // three products in the total-energy model (react_modify partial_energy
+  // no) take the same routine with or without a discrete ladder: their
+  // ensemble is the one the detailed-balance 3-body recombination samples,
+  // not the two-body collision ensemble of the sequential draws below
+
+  if (ndiscrete || (numspecies == 3 && react && !react->partialEnergy)) {
     reacting_disposal_exact(plist,numspecies,aveomega);
     return;
   }
@@ -1228,13 +1270,35 @@ void CollideVSS::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
    sampling is exact for any beta, and Tc of reacting_pool_temp() makes
    the acceptance high.  C is then split between translation and the
    continuous internal modes by Dirichlet stick-breaking.
+
+   three products A + B + M (a dissociation AB + M -> A + B + M or an
+   ionization; A,B = plist[0..1], the pair SCATTER_ThreeBodyScattering()
+   moves together, M = plist[2]): the reverse is the 3-body recombination
+   A + B + M -> AB + M, whose probability (ReactTCE::channel_prob,
+   ReactBird::build_db3_table)
+     P_r = num(w) / (x_AB(u) c3 V3(w)),  w = u + e3,
+   divides out the collision density x_AB(u) of the A,B pair and the
+   continuum weights c3 of the third body's energies.  At fixed total
+   energy w its flux is therefore flat in the A,B pair energy u, in M's
+   translational energy eps_t relative to the A,B center of mass and in
+   each continuous internal energy of M, carries M's discrete levels at
+   their degeneracy, and holds the A,B states at fixed u in their
+   two-body collision ensemble.  The products are drawn from that
+   ensemble in two stages:
+     (1) M's levels and continuous energies against the flat pool of
+         (u, eps_t): P ~ prod_l g_l C^(s-1) with s = 2 + one per
+         continuous internal energy of M, then u and eps_t split flat;
+     (2) the A,B states at energy u as a two-body collision product,
+         s = 5/2 - omega_AB + sum dof/2.
+   A single pool with one relative translation (s = 5/2 - omega +
+   sum dof/2 over all three), as used before, gives the third body too
+   much internal energy: in a closed N2/N box whose N2 vibration changes
+   only through reactions it held Tv 1.1% above T.
 ------------------------------------------------------------------------- */
 
 void CollideVSS::reacting_disposal_exact(Particle::OnePart **plist, int n,
                                          double aveomega)
 {
-  Particle::Species *species = particle->species;
-  double boltz = update->boltz;
   double E = postcoln.etotal;
 
   // a product without custom storage (an ambipolar electron's elist slot,
@@ -1248,6 +1312,60 @@ void CollideVSS::reacting_disposal_exact(Particle::OnePart **plist, int n,
   postcoln.nc_eelec = 0.0;
   postcoln.nc_nvib = 0;
 
+  double C;
+  if (n == 3) {
+    double cm = disposal_draw(&plist[2],1,E,2.0,1);
+    double u = cm*random->uniform();
+    double e3 = cm - u;
+    double omega_ab = params[plist[0]->ispecies][plist[1]->ispecies].omega;
+    double cab = disposal_draw(plist,2,u,2.5-omega_ab,0);
+
+    // translational energies for SCATTER_ThreeBodyScattering()
+
+    postcoln.three_flag = 1;
+    postcoln.three_eab = cab;
+    postcoln.three_e3 = e3;
+    C = cab + e3;
+  } else C = disposal_draw(plist,n,E,2.5-aveomega,0);
+
+  // post-collision energies
+
+  Particle::Species *species = particle->species;
+  double *eelecs = NULL;
+  if (elecstyle == DISCRETE)
+    eelecs = particle->edvec[particle->ewhich[index_eelec]];
+
+  postcoln.erot = postcoln.evib = postcoln.eelec = 0.0;
+  for (int i = 0; i < n; i++) {
+    Particle::OnePart *p = plist[i];
+    postcoln.erot += p->erot;
+    postcoln.evib += p->evib;
+    if (elecstyle == DISCRETE && species[p->ispecies].elecdat != NULL) {
+      if (has_custom(p)) postcoln.eelec += eelecs[p - particle->particles];
+      else postcoln.eelec += postcoln.nc_eelec;
+    }
+  }
+  postcoln.eint = postcoln.erot + postcoln.evib + postcoln.eelec;
+  postcoln.etrans = C;
+}
+
+/* ----------------------------------------------------------------------
+   one stage of reacting_disposal_exact(): draw the discrete levels of
+   products plist[0..n) at energy E from
+     P(levels) ~ prod_l g_l * C^(s-1),  C = E - sum_l eps_l,
+   s = tshape + the shapes of the products' continuous internal modes
+   (dof/2 each, or 1 each when flat is set: a flat energy variable),
+   assign them, split C between translation (shape tshape) and the
+   continuous internal modes by Dirichlet stick-breaking, and return the
+   energy left for translation
+------------------------------------------------------------------------- */
+
+double CollideVSS::disposal_draw(Particle::OnePart **plist, int n,
+                                 double E, double tshape, int flat)
+{
+  Particle::Species *species = particle->species;
+  double boltz = update->boltz;
+
   int *estates = NULL;
   double *eelecs = NULL;
   if (elecstyle == DISCRETE) {
@@ -1257,8 +1375,9 @@ void CollideVSS::reacting_disposal_exact(Particle::OnePart **plist, int n,
 
   // continuous shape of the pool and the discrete ladders of the products
 
-  double shape = 2.5 - aveomega;
-  double classical_dof = 0.0;
+  double shape = tshape;
+  double cshape = 0.0;
+  int ndrot = 0;
   double theta[3*Particle::MAXVIBMODE];
   int elecsp[3];
   int nvib = 0, nelec = 0;
@@ -1269,8 +1388,10 @@ void CollideVSS::reacting_disposal_exact(Particle::OnePart **plist, int n,
     int sp = p->ispecies;
     int rotdof = species[sp].rotdof;
     if (rotdof && rotstyle != NONE) {
-      shape += 0.5*rotdof;         // discrete rotation enters Tc as classical
-      if (!(rotstyle == DISCRETE && rotdof == 2)) classical_dof += rotdof;
+      double a = flat ? 1.0 : 0.5*rotdof;
+      shape += a;                  // discrete rotation enters Tc as classical
+      if (!(rotstyle == DISCRETE && rotdof == 2)) cshape += a;
+      else ndrot++;
     }
     int vibdof = species[sp].vibdof;
     if (vibdof && vibstyle != NONE) {
@@ -1279,14 +1400,15 @@ void CollideVSS::reacting_disposal_exact(Particle::OnePart **plist, int n,
           if (species[sp].vibtemp[m] > 0.0)
             theta[nvib++] = species[sp].vibtemp[m];
       } else {
-        shape += 0.5*vibdof;
-        classical_dof += vibdof;
+        double a = flat ? 1.0 : 0.5*vibdof;
+        shape += a;
+        cshape += a;
       }
     }
     if (elecstyle == DISCRETE && species[sp].elecdat != NULL)
       elecsp[nelec++] = sp;
   }
-  double s = 2.5 - aveomega + 0.5*classical_dof;
+  double s = tshape + cshape;
 
   // proposal temperature
 
@@ -1305,7 +1427,10 @@ void CollideVSS::reacting_disposal_exact(Particle::OnePart **plist, int n,
 
   double C = (E > 0.0) ? E : 0.0;
 
-  if (E > 0.0 && tc > 0.0) {
+  // nothing to draw without a discrete ladder (e.g. the atoms of a
+  // dissociated molecule): the whole energy is continuous
+
+  if (E > 0.0 && tc > 0.0 && nvib + nelec + ndrot > 0) {
     double beta = 1.0/(boltz*tc);
     double cstar = (s - 1.0)/beta;
 
@@ -1437,42 +1562,31 @@ void CollideVSS::reacting_disposal_exact(Particle::OnePart **plist, int n,
   // split C between translation and the continuous internal modes by
   // Dirichlet stick-breaking (each draw against the modes still waiting)
 
-  double remaining_dof = classical_dof;
+  double remaining = cshape;
   for (i = 0; i < n; i++) {
     Particle::OnePart *p = plist[i];
     int sp = p->ispecies;
     int rotdof = species[sp].rotdof;
     if (rotdof && rotstyle != NONE && !(rotstyle == DISCRETE && rotdof == 2)) {
-      double b = (1.5 - aveomega) + 0.5*(remaining_dof - rotdof);
-      if (rotdof == 2) p->erot = C*(1.0 - pow(random->uniform(),1.0/(1.0+b)));
-      else p->erot = C*sample_bl(random,0.5*rotdof-1.0,b);
+      double a = flat ? 1.0 : 0.5*rotdof;
+      double b = (tshape - 1.0) + (remaining - a);
+      if (a == 1.0) p->erot = C*(1.0 - pow(random->uniform(),1.0/(1.0+b)));
+      else p->erot = C*sample_bl(random,a-1.0,b);
       C -= p->erot;
-      remaining_dof -= rotdof;
+      remaining -= a;
     }
     int vibdof = species[sp].vibdof;
     if (vibdof && vibstyle == SMOOTH) {
-      double b = (1.5 - aveomega) + 0.5*(remaining_dof - vibdof);
-      if (vibdof == 2) p->evib = C*(1.0 - pow(random->uniform(),1.0/(1.0+b)));
-      else p->evib = C*sample_bl(random,0.5*vibdof-1.0,b);
+      double a = flat ? 1.0 : 0.5*vibdof;
+      double b = (tshape - 1.0) + (remaining - a);
+      if (a == 1.0) p->evib = C*(1.0 - pow(random->uniform(),1.0/(1.0+b)));
+      else p->evib = C*sample_bl(random,a-1.0,b);
       C -= p->evib;
-      remaining_dof -= vibdof;
+      remaining -= a;
     }
   }
 
-  // post-collision energies
-
-  postcoln.erot = postcoln.evib = postcoln.eelec = 0.0;
-  for (i = 0; i < n; i++) {
-    Particle::OnePart *p = plist[i];
-    postcoln.erot += p->erot;
-    postcoln.evib += p->evib;
-    if (elecstyle == DISCRETE && species[p->ispecies].elecdat != NULL) {
-      if (has_custom(p)) postcoln.eelec += eelecs[p - particle->particles];
-      else postcoln.eelec += postcoln.nc_eelec;
-    }
-  }
-  postcoln.eint = postcoln.erot + postcoln.evib + postcoln.eelec;
-  postcoln.etrans = C;
+  return C;
 }
 
 /* ---------------------------------------------------------------------- */

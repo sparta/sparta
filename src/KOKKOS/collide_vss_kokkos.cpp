@@ -4700,6 +4700,34 @@ void CollideVSSKokkos::SCATTER_ThreeBodyScattering(Particle::OnePart *ip,
   double *vj = jp->v;
   double *vk = kp->v;
 
+  // translational energies drawn by reacting_disposal_exact() for three
+  // products (mirrors CollideVSS::SCATTER_ThreeBodyScattering)
+
+  if (postcoln.three_flag) {
+    postcoln.three_flag = 0;
+    double mtot = mass_ij + mass_k;
+    double g3 = sqrt(2.0*postcoln.three_e3*mtot/(mass_ij*mass_k));
+    double gab = sqrt(2.0*postcoln.three_eab*mass_ij/(mass_i*mass_j));
+    double n3[3],nab[3];
+    for (int d = 0; d < 2; d++) {
+      double *nv = d ? nab : n3;
+      double ct = 2.0*rand_gen.drand() - 1.0;
+      double st = sqrt(1.0 - ct*ct);
+      double ph = 2.0*MY_PI*rand_gen.drand();
+      nv[0] = ct;
+      nv[1] = st*cos(ph);
+      nv[2] = st*sin(ph);
+    }
+    double vcm[3] = {precoln.ucmf,precoln.vcmf,precoln.wcmf};
+    for (int d = 0; d < 3; d++) {
+      double vab = vcm[d] - (mass_k/mtot)*g3*n3[d];
+      vk[d] = vcm[d] + (mass_ij/mtot)*g3*n3[d];
+      vi[d] = vab + (mass_j/mass_ij)*gab*nab[d];
+      vj[d] = vab - (mass_i/mass_ij)*gab*nab[d];
+    }
+    return;
+  }
+
   double alpha_r = 1.0 / d_params(isp,jsp).alpha;
   double mr = mass_ij * mass_k / (mass_ij + mass_k);
   postcoln.eint = ip->erot + jp->erot + kp->erot
@@ -4891,9 +4919,14 @@ void CollideVSSKokkos::EEXCHANGE_ReactingEDisposal(int icell,
       zero_elec(kp);
     }
     numspecies = 3;
+    // used only by the sequential draws of continuous modes below
+    // (partial_energy yes); otherwise three products are drawn from the
+    // ensemble of the 3-body reverse, see reacting_disposal_exact()
     aveomega = (d_params(ip->ispecies,ip->ispecies).omega + d_params(jp->ispecies,jp->ispecies).omega +
                 d_params(kp->ispecies,kp->ispecies).omega)/3.0;
   }
+
+  postcoln.three_flag = 0;
 
   // a product with a discrete ladder: exact microcanonical draw of all
   // product states at once; otherwise every internal mode is continuous
@@ -4922,7 +4955,12 @@ void CollideVSSKokkos::EEXCHANGE_ReactingEDisposal(int icell,
     if (elecstyle == DISCRETE && d_nelecstates[sp] > 0) ndiscrete++;
   }
 
-  if (ndiscrete) {
+  // three products in the total-energy model (react_modify partial_energy
+  // no) take the same routine with or without a discrete ladder (as in
+  // CollideVSS::EEXCHANGE_ReactingEDisposal)
+
+  if (ndiscrete || (numspecies == 3 && react_defined &&
+                    !react_kk_copy.obj.partialEnergy)) {
     reacting_disposal_exact(plist,numspecies,aveomega,postcoln,rand_gen);
     return;
   }
@@ -5023,10 +5061,57 @@ void CollideVSSKokkos::reacting_disposal_exact(Particle::OnePart **plist,
   postcoln.nc_eelec = 0.0;
   postcoln.nc_nvib = 0;
 
+  // three products: the third body against the flat (u, eps_t) pool, u
+  // and eps_t split flat, then the first two at energy u as a two-body
+  // collision product (see CollideVSS::reacting_disposal_exact)
+
+  double C;
+  if (n == 3) {
+    double cm = disposal_draw(&plist[2],1,E,2.0,1,postcoln,rand_gen);
+    double u = cm*rand_gen.drand();
+    double e3 = cm - u;
+    double omega_ab = d_params(plist[0]->ispecies,plist[1]->ispecies).omega;
+    double cab = disposal_draw(plist,2,u,2.5-omega_ab,0,postcoln,rand_gen);
+    postcoln.three_flag = 1;
+    postcoln.three_eab = cab;
+    postcoln.three_e3 = e3;
+    C = cab + e3;
+  } else C = disposal_draw(plist,n,E,2.5-aveomega,0,postcoln,rand_gen);
+
+  postcoln.erot = postcoln.evib = postcoln.eelec = 0.0;
+  for (i = 0; i < n; i++) {
+    Particle::OnePart *p = plist[i];
+    postcoln.erot += p->erot;
+    postcoln.evib += p->evib;
+    if (elecstyle == DISCRETE && d_nelecstates[p->ispecies] > 0) {
+      if (has_custom(p)) {
+        auto &d_eelecs = k_edvec.view_device()[d_ewhich[index_eelec]].k_view.view_device();
+        postcoln.eelec += d_eelecs[p - d_particles.data()];
+      } else postcoln.eelec += postcoln.nc_eelec;
+    }
+  }
+  postcoln.eint = postcoln.erot + postcoln.evib + postcoln.eelec;
+  postcoln.etrans = C;
+}
+
+/* ----------------------------------------------------------------------
+   one stage of reacting_disposal_exact(), matching
+   CollideVSS::disposal_draw draw-for-draw
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+double CollideVSSKokkos::disposal_draw(Particle::OnePart **plist, int n,
+                                       double E, double tshape, int flat,
+                                       struct State &postcoln,
+                                       rand_type &rand_gen) const
+{
+  int i;
+
   // continuous shape of the pool and the discrete ladders of the products
 
-  double shape = 2.5 - aveomega;
-  double classical_dof = 0.0;
+  double shape = tshape;
+  double cshape = 0.0;
+  int ndrot = 0;
   double theta[3*Particle::MAXVIBMODE];
   int elecsp[3];
   int nvib = 0, nelec = 0;
@@ -5036,8 +5121,10 @@ void CollideVSSKokkos::reacting_disposal_exact(Particle::OnePart **plist,
     int sp = p->ispecies;
     int rotdof = d_species[sp].rotdof;
     if (rotdof && rotstyle != NONE) {
-      shape += 0.5*rotdof;
-      if (!(rotstyle == DISCRETE && rotdof == 2)) classical_dof += rotdof;
+      double a = flat ? 1.0 : 0.5*rotdof;
+      shape += a;
+      if (!(rotstyle == DISCRETE && rotdof == 2)) cshape += a;
+      else ndrot++;
     }
     int vibdof = d_species[sp].vibdof;
     if (vibdof && vibstyle != NONE) {
@@ -5046,14 +5133,15 @@ void CollideVSSKokkos::reacting_disposal_exact(Particle::OnePart **plist,
           if (d_species[sp].vibtemp[m] > 0.0)
             theta[nvib++] = d_species[sp].vibtemp[m];
       } else {
-        shape += 0.5*vibdof;
-        classical_dof += vibdof;
+        double a = flat ? 1.0 : 0.5*vibdof;
+        shape += a;
+        cshape += a;
       }
     }
     if (elecstyle == DISCRETE && d_nelecstates[sp] > 0)
       elecsp[nelec++] = sp;
   }
-  double s = 2.5 - aveomega + 0.5*classical_dof;
+  double s = tshape + cshape;
 
   double tc = (E > 0.0) ? reacting_pool_temp(shape,nvib,theta,nelec,elecsp,E)
     : 0.0;
@@ -5067,7 +5155,7 @@ void CollideVSSKokkos::reacting_disposal_exact(Particle::OnePart **plist,
 
   double C = (E > 0.0) ? E : 0.0;
 
-  if (E > 0.0 && tc > 0.0) {
+  if (E > 0.0 && tc > 0.0 && nvib + nelec + ndrot > 0) {
     double beta = 1.0/(boltz*tc);
     double cstar = (s - 1.0)/beta;
 
@@ -5191,42 +5279,31 @@ void CollideVSSKokkos::reacting_disposal_exact(Particle::OnePart **plist,
 
   // split C between translation and the continuous internal modes
 
-  double remaining_dof = classical_dof;
+  double remaining = cshape;
   for (i = 0; i < n; i++) {
     Particle::OnePart *p = plist[i];
     int sp = p->ispecies;
     int rotdof = d_species[sp].rotdof;
     if (rotdof && rotstyle != NONE && !(rotstyle == DISCRETE && rotdof == 2)) {
-      double b = (1.5 - aveomega) + 0.5*(remaining_dof - rotdof);
-      if (rotdof == 2) p->erot = C*(1.0 - pow(rand_gen.drand(),1.0/(1.0+b)));
-      else p->erot = C*sample_bl(rand_gen,0.5*rotdof-1.0,b);
+      double a = flat ? 1.0 : 0.5*rotdof;
+      double b = (tshape - 1.0) + (remaining - a);
+      if (a == 1.0) p->erot = C*(1.0 - pow(rand_gen.drand(),1.0/(1.0+b)));
+      else p->erot = C*sample_bl(rand_gen,a-1.0,b);
       C -= p->erot;
-      remaining_dof -= rotdof;
+      remaining -= a;
     }
     int vibdof = d_species[sp].vibdof;
     if (vibdof && vibstyle == SMOOTH) {
-      double b = (1.5 - aveomega) + 0.5*(remaining_dof - vibdof);
-      if (vibdof == 2) p->evib = C*(1.0 - pow(rand_gen.drand(),1.0/(1.0+b)));
-      else p->evib = C*sample_bl(rand_gen,0.5*vibdof-1.0,b);
+      double a = flat ? 1.0 : 0.5*vibdof;
+      double b = (tshape - 1.0) + (remaining - a);
+      if (a == 1.0) p->evib = C*(1.0 - pow(rand_gen.drand(),1.0/(1.0+b)));
+      else p->evib = C*sample_bl(rand_gen,a-1.0,b);
       C -= p->evib;
-      remaining_dof -= vibdof;
+      remaining -= a;
     }
   }
 
-  postcoln.erot = postcoln.evib = postcoln.eelec = 0.0;
-  for (i = 0; i < n; i++) {
-    Particle::OnePart *p = plist[i];
-    postcoln.erot += p->erot;
-    postcoln.evib += p->evib;
-    if (elecstyle == DISCRETE && d_nelecstates[p->ispecies] > 0) {
-      if (has_custom(p)) {
-        auto &d_eelecs = k_edvec.view_device()[d_ewhich[index_eelec]].k_view.view_device();
-        postcoln.eelec += d_eelecs[p - d_particles.data()];
-      } else postcoln.eelec += postcoln.nc_eelec;
-    }
-  }
-  postcoln.eint = postcoln.erot + postcoln.evib + postcoln.eelec;
-  postcoln.etrans = C;
+  return C;
 }
 
 /* ---------------------------------------------------------------------- */

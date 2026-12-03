@@ -6,6 +6,11 @@ Produces, in results/step4_box/:
                        sides, with the equilibrium values
   numbers.json, results.txt (with the mode temperatures of each species)
 
+The dissociation box (in.dissbox) has no figure: its check is that the
+vibrational temperature of N2, which changes only through dissociation
+by N2 and its three-body reverse, stays at the gas temperature, and that
+the N2 fraction stays at its equilibrium value.
+
 References (tce_ref.py, from the data files only):
   isothermal: K_eq(T) = n_NO n_N/(n_N2 n_O); with n_N2 = n_O and
               n_NO = n_N the NO fraction is sqrt(K)/(1 + sqrt(K))
@@ -26,7 +31,7 @@ sys.path.insert(0, HERE)
 import pkg                 # noqa: E402
 import tce_ref as R        # noqa: E402
 sys.modules.pop("runs", None)  # this step's runs.py, not another step's
-from runs import runs, STEP, T0, STARTS  # noqa: E402
+from runs import runs, STEP, T0, STARTS, DISS, xn2_eq  # noqa: E402
 
 LABEL = "N2 + O --> NO + N"
 
@@ -169,10 +174,60 @@ def analyze(size="quick"):
                           "(T %.0f K measured, %.0f K predicted)"
                           % (x0, m, 2 * e, ref, np.mean(Tm), np.mean(Teq)),
                           meas=m, ref=ref, sd=e, tol=0.005)
+    _dissbox(rep, num, size)
     _fig(out, curves, num)
     with open(os.path.join(out, "numbers.json"), "w") as fh:
         json.dump(num, fh, indent=1, default=float)
     return rep.write()
+
+
+def _dissbox(rep, num, size):
+    """closed N2/N box with frozen vibrational relaxation: Tv(N2)/T and the
+    N2 fraction over the second half of each run"""
+    sel = [r for r in runs(size) if r.tag.startswith("diss_s") and r.done()]
+    if not sel:
+        return
+    x_eq = xn2_eq(DISS["T"], DISS["NRHO"])
+    rat, xs, trot, es, ex = [], [], [], [], []
+    for r in sel:
+        head, rows = pkg.stats(r.log)
+        a = np.array(rows)
+        col = {h: i for i, h in enumerate(head)}
+        t = a[:, col["Step"]]
+        tv = a[:, col["c_tvibave"]] / a[:, col["c_temp"]]
+        x = a[:, col["c_spc[1]"]] / (a[:, col["c_spc[1]"]] +
+                                     a[:, col["c_spc[2]"]])
+        m, e = tail_mean(t, tv)
+        rat.append(m)
+        es.append(e)
+        m, e = tail_mean(t, x)
+        xs.append(m)
+        ex.append(e)
+        trot.append(tail_mean(t, a[:, col["c_trotave"]] /
+                              a[:, col["c_temp"]])[0])
+
+    def mean_err(v, e):
+        m = float(np.mean(v))
+        err = math.sqrt(sum(q * q for q in e)) / len(e)
+        if len(v) > 1:
+            err = max(err, float(np.std(v, ddof=1)) / math.sqrt(len(v)))
+        return m, err
+
+    m, e = mean_err(rat, es)
+    num["diss_tv_over_t"] = [m, 2 * e, 1.0]
+    num["diss_tv_over_t_runs"] = [float(v) for v in rat]
+    rep.check(abs(m - 1.0) <= 3 * e + 0.004,
+              "N2/N box at %.0f K, N2 vibration changed only by reactions "
+              "(%d runs): Tv(N2)/T = %.4f +/- %.4f (2 sd), reversible "
+              "reactions keep 1" % (DISS["T"], len(sel), m, 2 * e),
+              meas=m, ref=1.0, sd=e, tol=0.004)
+    mx, e_x = mean_err(xs, ex)
+    num["diss_xn2"] = [mx, 2 * e_x, x_eq]
+    rep.check(abs(mx - x_eq) <= 3 * e_x + 0.003,
+              "the same box: N2 mole fraction %.4f +/- %.4f (2 sd), "
+              "equilibrium %.4f" % (mx, 2 * e_x, x_eq),
+              meas=mx, ref=x_eq, sd=e_x, tol=0.003)
+    rep.info("the same box: T_rot(N2)/T = %.4f" % float(np.mean(trot)))
 
 
 def _fig(out, curves, num):

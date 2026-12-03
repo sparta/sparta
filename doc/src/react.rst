@@ -458,7 +458,19 @@ counts toward the energy balance: an energetic third body enhances
 recombination exactly as microscopic reversibility of the forward
 dissociation demands, and the thermal average again reproduces
 k\_f(T)/K\_eq(T) at every temperature with no cell temperature
-evaluated.  Reverse reactions require
+evaluated.  The three products of the forward reaction are drawn from
+the ensemble this probability samples, so that the pair is reversible
+state by state: the third particle's discrete levels at their
+degeneracy, with the pair energy, the third particle's translational
+energy relative to the pair and each of its continuous internal
+energies uniformly distributed at fixed total energy, and the states
+of the pair at its energy as in a two-body collision.  A closed N2/N
+box in which the vibrational levels of N2 change only through
+N2 + N2 -> N + N + N2 and its reverse then keeps the vibrational
+temperature of N2 at the gas temperature (1.002 +/- 0.003 of it;
+examples/tce\_air, step 4); drawing the three products from one pool
+with a single relative translation instead leaves the third body too
+hot and that temperature 1.5% high.  Reverse reactions require
 :doc:`react\_modify <react_modify>` *partial\_energy* *no*\ ; the default
 is *yes*\ .  With *partial\_energy* *yes*\ , B lines in the reaction file
 are switched off with a warning and the forward reactions run alone,

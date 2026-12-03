@@ -1,0 +1,17 @@
+# N2 and N of data/air.species with the vibrational relaxation of N2
+# switched off (VibRel = 0), so that N2 vibration changes only through
+# reactions (in.dissbox)
+
+# ID
+# Molwt (amu)
+# Molmass (kg)
+# Rotational dof
+# RotRel
+# Vibrational dof
+# VibRel
+# VibTemp (K)
+# species wt
+# charge
+
+N2  28.016   4.65E-26  2    0.2   2    0.0           3371.0    1.0      0.0
+N   14.008  2.325E-26  0    0.0   0    0.0           0.0       1.0      0.0

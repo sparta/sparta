@@ -71,6 +71,13 @@ class CollideVSS : public Collide {
     double nc_eelec;                   // its energy
     int nc_nvib;                       // # of vibrational modes drawn (vibdof > 2)
     int nc_vib[Particle::MAXVIBMODE];  // their quanta
+
+    // translational energies the reacting disposal drew for three
+    // products (reacting_disposal_exact): the relative energy of the
+    // first two and the third's energy relative to their center of mass;
+    // SCATTER_ThreeBodyScattering() applies them and clears the flag
+    int three_flag;
+    double three_eab,three_e3;
   };
 
   struct Params {             // VSS model parameters
@@ -119,6 +126,7 @@ class CollideVSS : public Collide {
   double vibrel (int, double);
   double reacting_pool_temp(double, int, double *, int, int *, double);
   void reacting_disposal_exact(Particle::OnePart **, int, double);
+  double disposal_draw(Particle::OnePart **, int, double, double, int);
 
   void relax_electronic_mode(Particle::OnePart *, Particle::OnePart *,
                              double&, double, bool);

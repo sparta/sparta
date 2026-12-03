@@ -86,7 +86,10 @@ def analyze(size="quick"):
                       "%.1e over the run (drift per 100 steps %+.1e)"
                       % (name, max(mx), d))
         elif name == "closed_norecomb":
-            rep.check(abs(d) < 1e-6,
+            # single-seed scatter of this drift is 3e-7 to 8e-7 at the
+            # quick size (six seeds, mean -3e-7); the drift it is set
+            # against, with the cycle closed, is 1.3e-4
+            rep.check(abs(d) < 5e-6,
                       "%-22s no reaction cycle: drift per 100 steps %+.1e "
                       "between steps 100 and 300" % (name, d))
         else:
