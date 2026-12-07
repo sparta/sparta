@@ -656,10 +656,16 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
   // evaluate once every fieldfreq steps b/c time-dependent
   // fix calculates field acting at center point of all grid cells
 
-  if (fstyle == GFIELD && fieldfreq && ((ntimestep-1) % fieldfreq == 0)) {
+  if (fstyle == GFIELD && fieldfreq && ((ntimestep-1) % fieldfreq == 0))
     modify->fix[ifieldfix]->compute_field();
+
+  // refresh the handle on every step, not only when compute_field() ran:
+  //   a field fix can also re-evaluate (and reallocate) its per-grid array
+  //   when the grid changes (load balance, adaptation), and a stale handle
+  //   would then be shorter than, or out of step with, the new cell list
+
+  if (fstyle == GFIELD)
     d_fieldfix_array_grid = KKBaseFieldFix->d_array_grid;
-  }
 
   // one or more loops over particles
   // first iteration = all my particles

@@ -136,7 +136,7 @@ effectively.
 
 **Related commands:**
 
-:doc:`fix field/grid <fix_field_grid>`, :doc:`global field <global>`
+:doc:`fix field/grid <fix_field_grid>`, :doc:`fix field/forcing/grid <fix_field_forcing_grid>`, :doc:`global field <global>`
 
 **Default:** none
 

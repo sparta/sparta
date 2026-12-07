@@ -19,6 +19,7 @@
 #include "ctype.h"
 #include "dirent.h"
 #include "read_restart.h"
+#include "modify.h"
 #include "universe.h"
 #include "update.h"
 #include "domain.h"
@@ -51,7 +52,7 @@ enum{VERSION,SMALLINT,CELLINT,BIGINT,
      SPECIES,MIXTURE,GRID,SURF,
      PARTICLE_CUSTOM,GRID_CUSTOM,SURF_CUSTOM,
      MULTIPROC,PROCSPERFILE,PERPROC_GRID,PERPROC_SURF,
-     DT,TIME};    // new fields added after TIME
+     DT,TIME,FIX,FIELDFREQ};    // new fields added after FIELDFREQ
 
 enum{KEEPID,KEEPALL};
 
@@ -156,10 +157,17 @@ void ReadRestart::command(int narg, char **arg)
   grid->exist = 1;
   surf->exist = surf_params();
 
+  // read global fix state if present, older files do not have it
+
+  int flag = read_int();
+  if (flag == FIX) {
+    modify->read_restart(fp);
+    flag = read_int();
+  }
+
   // read multiproc value
   // expecting multiproc = 0 for single file, else # of restart files
 
-  int flag = read_int();
   if (flag != MULTIPROC)
     error->all(FLERR,"Invalid flag for multiproc value");
 
@@ -575,6 +583,8 @@ void ReadRestart::header(int incompatible)
       read_double_vec(3,update->field);
     } else if (flag == FIELDID) {
       update->fieldID = read_string();
+    } else if (flag == FIELDFREQ) {
+      update->fieldfreq = read_int();
 
     } else if (flag == SURFS_IMPLICIT) {
       surf->implicit = read_int();

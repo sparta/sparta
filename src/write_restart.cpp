@@ -17,6 +17,7 @@
 #include "string.h"
 #include "stdlib.h"
 #include "write_restart.h"
+#include "modify.h"
 #include "universe.h"
 #include "update.h"
 #include "domain.h"
@@ -46,7 +47,7 @@ enum{VERSION,SMALLINT,CELLINT,BIGINT,
      SPECIES,MIXTURE,GRID,SURF,
      PARTICLE_CUSTOM,GRID_CUSTOM,SURF_CUSTOM,
      MULTIPROC,PROCSPERFILE,PERPROC_GRID,PERPROC_SURF,
-     DT,TIME};    // new fields added after TIME
+     DT,TIME,FIX,FIELDFREQ};    // new fields added after FIELDFREQ
 
 enum{NOFIELD,CFIELD,PFIELD,GFIELD};             // update.cpp
 
@@ -236,6 +237,11 @@ void WriteRestart::write(char *file)
     surf_params();
   }
 
+  // global state of fixes that store it, all procs participate
+  // only written if such fixes exist
+
+  modify->write_restart(fp,FIX);
+
   // finish header info with multiproc setting
   // multiproc = # of procs which write restart files
   // 0 for single file, else # of restart files
@@ -420,6 +426,11 @@ void WriteRestart::write_less_memory(char *file)
     grid_params();
     surf_params();
   }
+
+  // global state of fixes that store it, all procs participate
+  // only written if such fixes exist
+
+  modify->write_restart(fp,FIX);
 
   // finish header info with multiproc setting
   // multiproc = # of procs which write restart files
@@ -649,7 +660,10 @@ void WriteRestart::header()
   write_int(FSTYLE,update->fstyle);
   if (update->fstyle == CFIELD) write_double_vec(FIELD,3,update->field);
   else if (update->fstyle == PFIELD) write_string(FIELDID,update->fieldID);
-  else if (update->fstyle == GFIELD) write_string(FIELDID,update->fieldID);
+  else if (update->fstyle == GFIELD) {
+    write_string(FIELDID,update->fieldID);
+    write_int(FIELDFREQ,update->fieldfreq);
+  }
 
   write_int(SURFS_IMPLICIT,surf->implicit);
   write_int(SURFS_DISTRIBUTED,surf->distributed);

@@ -72,6 +72,9 @@ class Modify : protected Pointers {
   virtual void gas_react(int);
   virtual void surf_react(Particle::OnePart *, int &, int &);
 
+  int write_restart(FILE *, int);
+  void read_restart(FILE *);
+
   bigint memory_usage();
 
  protected:
@@ -91,6 +94,19 @@ class Modify : protected Pointers {
 
   int n_timeflag;            // list of computes that store time invocation
   int *list_timeflag;
+
+  // global fix state read from a restart file,
+  //   passed to a fix with matching ID and style when it is defined
+
+  int nfix_restart_global;
+  char **id_restart_global;
+  char **style_restart_global;
+  char **state_restart_global;
+  int *used_restart_global;
+
+  void restart_deallocate(int);
+  int read_restart_int(FILE *);
+  char *read_restart_chunk(FILE *);
 
   void list_init(int, int &, int *&);
   void list_init_end_of_step(int, int &, int *&);

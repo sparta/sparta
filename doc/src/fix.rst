@@ -82,6 +82,7 @@ styles available in SPARTA:
 * :doc:`emit/face <fix_emit_face>` - emit particles at global boundaries
 * :doc:`emit/face/file <fix_emit_face_file>` - emit particles at global boundaries using a distribution defined in a file
 * :doc:`emit/surf <fix_emit_surf>` - emit particles at surfaces
+* :doc:`field/forcing/grid <fix_field_forcing_grid>` - apply a stochastic solenoidal forcing field on a per grid cell basis
 * :doc:`field/grid <fix_field_grid>` - apply an external field on a per grid cell basis
 * :doc:`field/particle <fix_field_particle>` - apply an external field on a per particle basis
 * :doc:`grid/check <fix_grid_check>` - check if particles are in the correct grid cell

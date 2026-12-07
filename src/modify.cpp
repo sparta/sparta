@@ -17,6 +17,7 @@
 #include "modify.h"
 #include "domain.h"
 #include "update.h"
+#include "comm.h"
 #include "compute.h"
 #include "fix.h"
 #include "style_compute.h"
@@ -44,6 +45,10 @@ Modify::Modify(SPARTA *sparta) : Pointers(sparta)
 
   fix = NULL;
   fmask = NULL;
+
+  nfix_restart_global = 0;
+  id_restart_global = style_restart_global = state_restart_global = NULL;
+  used_restart_global = NULL;
   list_start_of_step = list_end_of_step = NULL;
 
   end_of_step_every = NULL;
@@ -80,6 +85,8 @@ Modify::~Modify()
   while (nfix) delete_fix(fix[0]->id);
   memory->sfree(fix);
   memory->destroy(fmask);
+
+  restart_deallocate(0);
 
   // delete all computes
 
@@ -151,6 +158,14 @@ void Modify::init()
 
 void Modify::setup()
 {
+  // global fix state from a restart file is only valid until the first run
+  //   after the restart file is read, so discard it now
+  // not done in init(), since init() is also invoked by commands such as
+  //   balance_grid, adapt_grid, write_restart, or read_restart with balancing,
+  //   which may come before the fixes are re-defined
+
+  restart_deallocate(1);
+
   // setup each fix
 
   for (int i = 0; i < nfix; i++) fix[i]->setup();
@@ -382,6 +397,30 @@ void Modify::add_fix(int narg, char **arg)
 #undef FIX_CLASS
 
     else error->all(FLERR,"Unrecognized fix style");
+  }
+
+  // if fix ID and style match global fix state stored from a restart file,
+  //   pass the state to the fix so it can reset itself
+  // style is the name given in the fix command, without a suffix added by
+  //   the suffix command or -sf switch, so with those, state written by a
+  //   fix/kk is also restored into the base fix and vice versa
+
+  for (int i = 0; i < nfix_restart_global; i++) {
+    if (strcmp(id_restart_global[i],fix[ifix]->id) == 0 &&
+        strcmp(style_restart_global[i],fix[ifix]->style) == 0) {
+      fix[ifix]->restart(state_restart_global[i]);
+      used_restart_global[i] = 1;
+      if (comm->me == 0) {
+        if (screen)
+          fprintf(screen,"Resetting global fix info from restart file:\n"
+                  "  fix style: %s, fix ID: %s\n",
+                  fix[ifix]->style,fix[ifix]->id);
+        if (logfile)
+          fprintf(logfile,"Resetting global fix info from restart file:\n"
+                  "  fix style: %s, fix ID: %s\n",
+                  fix[ifix]->style,fix[ifix]->id);
+      }
+    }
   }
 
   // set fix mask values and increment nfix (if new)
@@ -696,6 +735,154 @@ void Modify::list_init_computes()
   n_timeflag = 0;
   for (int i = 0; i < ncompute; i++)
     if (compute[i]->timeflag) list_timeflag[n_timeflag++] = i;
+}
+
+/* ----------------------------------------------------------------------
+   write global state of all fixes with restart_global set to restart file
+   called by all procs, only proc 0 writes the section header
+   each fix's write_restart() is called by all procs and writes its state
+     on proc 0 as an int byte count N followed by N bytes
+   nothing is written if no fix has global state,
+     so the file is then identical to one written without this section
+   return 1 if a section was written, else 0
+------------------------------------------------------------------------- */
+
+int Modify::write_restart(FILE *fp, int flag)
+{
+  int count = 0;
+  for (int i = 0; i < nfix; i++)
+    if (fix[i]->restart_global) count++;
+  if (count == 0) return 0;
+
+  int me = comm->me;
+
+  if (me == 0) {
+    fwrite(&flag,sizeof(int),1,fp);
+    fwrite(&count,sizeof(int),1,fp);
+  }
+
+  int n;
+  for (int i = 0; i < nfix; i++) {
+    if (!fix[i]->restart_global) continue;
+    if (me == 0) {
+      n = strlen(fix[i]->id) + 1;
+      fwrite(&n,sizeof(int),1,fp);
+      fwrite(fix[i]->id,sizeof(char),n,fp);
+      n = strlen(fix[i]->style) + 1;
+      fwrite(&n,sizeof(int),1,fp);
+      fwrite(fix[i]->style,sizeof(char),n,fp);
+    }
+    fix[i]->write_restart(fp);
+  }
+
+  return 1;
+}
+
+/* ----------------------------------------------------------------------
+   read global fix state from restart file and store it
+   called by all procs after the section flag was read, proc 0 reads
+   state is passed to a fix when one with matching ID and style is defined
+------------------------------------------------------------------------- */
+
+void Modify::read_restart(FILE *fp)
+{
+  restart_deallocate(0);
+
+  int n = read_restart_int(fp);
+  if (n <= 0) return;
+
+  id_restart_global = new char*[n];
+  style_restart_global = new char*[n];
+  state_restart_global = new char*[n];
+  used_restart_global = new int[n];
+
+  for (int i = 0; i < n; i++) {
+    id_restart_global[i] = read_restart_chunk(fp);
+    style_restart_global[i] = read_restart_chunk(fp);
+    state_restart_global[i] = read_restart_chunk(fp);
+    used_restart_global[i] = 0;
+    nfix_restart_global = i+1;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   proc 0 reads an int from restart file, bcast to all procs
+------------------------------------------------------------------------- */
+
+int Modify::read_restart_int(FILE *fp)
+{
+  int value = 0;
+  if (comm->me == 0) {
+    if (fread(&value,sizeof(int),1,fp) != 1)
+      error->one(FLERR,"Unexpected end of restart file");
+  }
+  MPI_Bcast(&value,1,MPI_INT,0,world);
+  return value;
+}
+
+/* ----------------------------------------------------------------------
+   proc 0 reads an int byte count N and N bytes from restart file
+   bcast to all procs, return them in a new char array
+------------------------------------------------------------------------- */
+
+char *Modify::read_restart_chunk(FILE *fp)
+{
+  int n = read_restart_int(fp);
+  if (n < 0) error->all(FLERR,"Invalid fix info in restart file");
+  char *buf = new char[n > 0 ? n : 1];
+  buf[0] = '\0';
+  if (comm->me == 0 && n > 0) {
+    if ((int) fread(buf,sizeof(char),n,fp) != n)
+      error->one(FLERR,"Unexpected end of restart file");
+  }
+  if (n > 0) MPI_Bcast(buf,n,MPI_CHAR,0,world);
+  return buf;
+}
+
+/* ----------------------------------------------------------------------
+   delete stored global fix state from restart file
+   if flag set, print which entries were not re-assigned to a fix
+------------------------------------------------------------------------- */
+
+void Modify::restart_deallocate(int flag)
+{
+  if (nfix_restart_global == 0) return;
+
+  if (flag && comm->me == 0) {
+    int i;
+    for (i = 0; i < nfix_restart_global; i++)
+      if (used_restart_global[i] == 0) break;
+    if (i == nfix_restart_global) {
+      if (screen)
+        fprintf(screen,"All restart file global fix info was re-assigned\n");
+      if (logfile)
+        fprintf(logfile,"All restart file global fix info was re-assigned\n");
+    } else {
+      if (screen) fprintf(screen,"Unused restart file global fix info:\n");
+      if (logfile) fprintf(logfile,"Unused restart file global fix info:\n");
+      for (i = 0; i < nfix_restart_global; i++) {
+        if (used_restart_global[i]) continue;
+        if (screen) fprintf(screen,"  fix style: %s, fix ID: %s\n",
+                            style_restart_global[i],id_restart_global[i]);
+        if (logfile) fprintf(logfile,"  fix style: %s, fix ID: %s\n",
+                             style_restart_global[i],id_restart_global[i]);
+      }
+    }
+  }
+
+  for (int i = 0; i < nfix_restart_global; i++) {
+    delete [] id_restart_global[i];
+    delete [] style_restart_global[i];
+    delete [] state_restart_global[i];
+  }
+  delete [] id_restart_global;
+  delete [] style_restart_global;
+  delete [] state_restart_global;
+  delete [] used_restart_global;
+
+  nfix_restart_global = 0;
+  id_restart_global = style_restart_global = state_restart_global = NULL;
+  used_restart_global = NULL;
 }
 
 /* ----------------------------------------------------------------------

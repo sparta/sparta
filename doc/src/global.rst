@@ -153,9 +153,9 @@ computed once at the beginning of each simulation run.  For a field
 with time-dependence you can choose how often to recompute the field,
 depending on how fast it varies.
 
-See the doc page for the :doc:`fix field/grid <fix_field_grid>` command
-for the only current fix in SPARTA which is compatible with the
-*grid* setting.
+See the doc pages for the :doc:`fix field/grid <fix_field_grid>` and
+:doc:`fix field/forcing/grid <fix_field_forcing_grid>` commands for the
+fixes in SPARTA which are compatible with the *grid* setting.
 
 Note that there is a tradeoff between the *particle* and *grid*
 options.  For the *particle* option the field must be computed every

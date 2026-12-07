@@ -15,6 +15,7 @@
 #include "string.h"
 #include "ctype.h"
 #include "fix.h"
+#include "comm.h"
 #include "memory.h"
 #include "error.h"
 #include "sparta_masks.h"
@@ -48,6 +49,7 @@ Fix::Fix(SPARTA *sparta, int, char **arg) : Pointers(sparta)
 
   time_depend = 0;
   gridmigrate = 0;
+  restart_global = 0;
   flag_update_custom = flag_gas_react = flag_surf_react = 0;
   flag_custom_surf_changed = 0;
 
@@ -77,4 +79,17 @@ Fix::~Fix()
 
   delete [] id;
   delete [] style;
+}
+
+/* ----------------------------------------------------------------------
+   default global restart state = none, written as a zero byte count
+   so the restart file stays readable for a fix that sets restart_global
+     without overriding this method
+------------------------------------------------------------------------- */
+
+void Fix::write_restart(FILE *fp)
+{
+  if (comm->me) return;
+  int n = 0;
+  fwrite(&n,sizeof(int),1,fp);
 }

@@ -62,7 +62,10 @@ IMPORTANT NOTE: Although the purpose of restart files is to enable
 restarting a simulation from where it left off, not all information
 about a simulation is stored in the file.  For example, the list of
 fixes that were specified during the initial run is not stored, which
-means the new input script must specify any fixes you want to use.
+means the new input script must specify any fixes you want to use.  A
+few fixes, such as :doc:`fix field/forcing/grid <fix_field_forcing_grid>`,
+do store their global state, which they re-initialize from when they
+are re-specified after the restart file is read.
 See the :doc:`read\_restart <read_restart>` command for details about
 what is stored in a restart file.
 
