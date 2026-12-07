@@ -43,8 +43,10 @@ command, which applies the field to particles when they are advected
 during a simulation run.  The field is evaluated at the center point of
 each grid cell and acts on all particles in the cell, in the same way
 as for the :doc:`fix field/grid <fix_field_grid>` command.  Each
-timestep the acceleration vector (a) of the grid cell a particle is in
-perturbs its straight-line motion:
+timestep when a particle is advected the acceleration vector (a) for
+the grid cell it is in acts as a perturbation on straight-line motion
+which affects both the end-of-timestep position (x) and velocity (v)
+vectors of the particle:
 
 
 .. parsed-literal::
@@ -124,6 +126,18 @@ When grid cells move between processors, due to load balancing or grid
 adaptation, the field is re-evaluated for the new set of owned grid
 cells from the current coefficients.  This does not advance the
 coefficients.
+
+Note that the :doc:`global field <global>` command provides three
+alternatives for specifying an external field:
+
+
+.. code-block:: SPARTA
+
+   global field constant ...     # field is constant in space and time
+   global field particle ...     # field is applied on a per particle basis
+   global field grid ...         # field is applied on a per grid cell basis
+
+This fix is only used for per-grid fields.
 
 Note that the field values are in units of acceleration
 (distance/time\^2, see the :doc:`units <units>` command), not force.
