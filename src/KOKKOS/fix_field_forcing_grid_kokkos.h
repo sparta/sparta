@@ -38,6 +38,7 @@ class FixFieldForcingGridKokkos : public FixFieldForcingGrid, public KokkosBase 
  public:
   FixFieldForcingGridKokkos(class SPARTA *, int, char **);
   ~FixFieldForcingGridKokkos() override;
+  void grid_changed() override;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(TagFixFieldForcingGrid, const int&) const;
@@ -56,6 +57,7 @@ class FixFieldForcingGridKokkos : public FixFieldForcingGrid, public KokkosBase 
   void grow_array_grid() override;
   void zero_array_grid() override;
   void evaluate_field() override;
+  void evaluate_field_host();
 };
 
 }

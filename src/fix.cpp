@@ -15,6 +15,7 @@
 #include "string.h"
 #include "ctype.h"
 #include "fix.h"
+#include "comm.h"
 #include "memory.h"
 #include "error.h"
 #include "sparta_masks.h"
@@ -78,4 +79,17 @@ Fix::~Fix()
 
   delete [] id;
   delete [] style;
+}
+
+/* ----------------------------------------------------------------------
+   default global restart state = none, written as a zero byte count
+   so the restart file stays readable for a fix that sets restart_global
+     without overriding this method
+------------------------------------------------------------------------- */
+
+void Fix::write_restart(FILE *fp)
+{
+  if (comm->me) return;
+  int n = 0;
+  fwrite(&n,sizeof(int),1,fp);
 }

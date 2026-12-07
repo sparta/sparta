@@ -176,7 +176,8 @@ fix ID and style, it re-initializes itself from the stored state, and
 a message saying so is printed.  This must be done before the first
 run after the restart file is read.  When that run starts, a message
 lists any stored state which was not re-assigned to a fix, and the
-stored state is discarded.
+stored state is discarded.  Commands such as :doc:`balance_grid
+<balance_grid>` may be used in between.
 
 Also note that many commands can be used after a restart file is read,
 to override a setting that was stored in the restart file.  For

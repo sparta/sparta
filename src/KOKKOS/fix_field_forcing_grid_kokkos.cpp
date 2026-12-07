@@ -96,14 +96,9 @@ void FixFieldForcingGridKokkos::evaluate_field()
 
   // before the grid is wrapped for Kokkos (e.g. init() of the first run
   //   after read_restart), its cells are not on the device yet
-  // evaluate on the host, into the host view array_grid points into,
-  //   and copy the result to the device for UpdateKokkos to read
 
   if (sparta->kokkos->prewrap) {
-    k_array_grid.clear_sync_state();
-    FixFieldForcingGrid::evaluate_field();
-    k_array_grid.modify_host();
-    k_array_grid.sync_device();
+    evaluate_field_host();
     return;
   }
 
@@ -147,6 +142,32 @@ void FixFieldForcingGridKokkos::evaluate_field()
 
   k_array_grid.modify_device();
   k_array_grid.sync_host();
+}
+
+/* ----------------------------------------------------------------------
+   grid cells changed (load balance or adaptation)
+   called from Grid::notify_changed() while the grid is being rebuilt,
+     where the host cell data is current but grid DualView flags are not
+     yet final, so do not sync the grid here: evaluate on the host
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGridKokkos::grid_changed()
+{
+  if (grid->nlocal > maxgrid) grow_array_grid();
+  evaluate_field_host();
+}
+
+/* ----------------------------------------------------------------------
+   evaluate field on the host into the host view array_grid points into,
+     then copy the result to the device for UpdateKokkos to read
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGridKokkos::evaluate_field_host()
+{
+  k_array_grid.clear_sync_state();
+  FixFieldForcingGrid::evaluate_field();
+  k_array_grid.modify_host();
+  k_array_grid.sync_device();
 }
 
 /* ---------------------------------------------------------------------- */

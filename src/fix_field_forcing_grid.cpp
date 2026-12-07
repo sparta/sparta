@@ -106,8 +106,12 @@ FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
   restart_global = 1;
 
   // random number generator, same on every proc
+  // all procs draw from ranmaster to keep its streams in step,
+  //   then use the seed from proc 0, so the field is guaranteed identical
 
-  random = new RanKnuth(update->ranmaster->uniform());
+  double seed = update->ranmaster->uniform();
+  MPI_Bcast(&seed,1,MPI_DOUBLE,0,world);
+  random = new RanKnuth(seed);
 
   // Fourier coefficients, initially zero
 
@@ -122,6 +126,7 @@ FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
 
   firstflag = 1;
   lasttime = 0.0;
+  pending = 0.0;
 
   // per-grid memory initialization
 
@@ -149,6 +154,7 @@ FixFieldForcingGrid::~FixFieldForcingGrid()
 int FixFieldForcingGrid::setmask()
 {
   int mask = 0;
+  mask |= POST_RUN;
   return mask;
 }
 
@@ -162,16 +168,21 @@ void FixFieldForcingGrid::init()
     if (update->fieldfreq == 0)
       error->all(FLERR,"Fix field/forcing/grid requires global field "
                  "with Nfreq > 0");
-    if (update->fieldfreq*update->dt > tau && comm->me == 0)
+    double interval = update->fieldfreq*update->dt;
+    if (interval >= 2.0*tau)
+      error->all(FLERR,"Fix field/forcing/grid update interval "
+                 "Nfreq*dt must be < 2*tau");
+    if (interval > tau && comm->me == 0)
       error->warning(FLERR,"Fix field/forcing/grid update interval "
                      "Nfreq*dt is larger than tau");
   }
 
-  // start the forcing clock at the beginning of the first run
-  // also reset it if simulation time moved backward, e.g. via reset_timestep
+  // (re)start the forcing clock from the current simulation time
+  // time elapsed in earlier runs since the last update was saved in pending
+  //   by post_run(), so a jump of the simulation time between runs, e.g.
+  //   via reset_timestep or the timestep command, is not counted
 
-  double now = current_time();
-  if (firstflag || now < lasttime) lasttime = now;
+  lasttime = current_time();
 
   // allocate array_grid
   // before coefficients are first updated: field is zero
@@ -183,6 +194,19 @@ void FixFieldForcingGrid::init()
   if (grid->nlocal > maxgrid) grow_array_grid();
   if (firstflag) zero_array_grid();
   else evaluate_field();
+}
+
+/* ----------------------------------------------------------------------
+   end of run: save time elapsed since last coefficient update in pending
+   before the first update, nothing is saved, so the clock starts with
+   the first run in which the coefficients are updated
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGrid::post_run()
+{
+  double now = current_time();
+  if (!firstflag) pending += now - lasttime;
+  lasttime = now;
 }
 
 /* ----------------------------------------------------------------------
@@ -211,6 +235,8 @@ void FixFieldForcingGrid::compute_field()
 
 /* ----------------------------------------------------------------------
    current simulation time, valid also when fix dt/reset changes timestep
+   only differences within one run are used, since the simulation time is
+     not kept consistent across runs by reset_timestep or timestep commands
 ------------------------------------------------------------------------- */
 
 double FixFieldForcingGrid::current_time()
@@ -233,13 +259,21 @@ double FixFieldForcingGrid::current_time()
 void FixFieldForcingGrid::advance_coeffs()
 {
   double now = current_time();
-  double dt = now - lasttime;
+  double dt = pending + (now - lasttime);
   lasttime = now;
+  pending = 0.0;
   firstflag = 0;
 
   // no time elapsed (e.g. called twice on same step), keep current values
 
   if (dt <= 0.0) return;
+
+  // explicit update is unstable for an interval >= 2 tau
+  // dt is identical on all procs
+
+  if (dt >= 2.0*tau)
+    error->all(FLERR,"Fix field/forcing/grid update interval "
+               "Nfreq*dt must be < 2*tau");
 
   double decay = 1.0 - dt/tau;
   double amp = sqrt(2.0*epsilon*dt)/tau;
@@ -346,7 +380,7 @@ void FixFieldForcingGrid::evaluate_field()
 /* ----------------------------------------------------------------------
    write global state to restart file, proc 0 only
    wave vectors, Ornstein-Uhlenbeck state, projected coefficients,
-     and time of last coefficient update
+     and simulation time elapsed since last coefficient update
    random number generator state is not stored, so a restarted run is
      statistically, not bitwise, equivalent to an uninterrupted one
 ------------------------------------------------------------------------- */
@@ -368,7 +402,12 @@ void FixFieldForcingGrid::write_restart(FILE *fp)
       buf[m++] = prefacN_r[ik][j];
       buf[m++] = prefacN_i[ik][j];
     }
-  buf[m++] = lasttime;
+  // during a run (periodic restart output), add time elapsed in this run
+  // between runs, post_run() has already saved it in pending
+
+  double elapsed = pending;
+  if (update->runflag) elapsed += current_time() - lasttime;
+  buf[m++] = firstflag ? 0.0 : elapsed;
 
   int flag = firstflag;
   fwrite(&size,sizeof(int),1,fp);
@@ -413,7 +452,7 @@ void FixFieldForcingGrid::restart(char *buf)
       prefacN_r[ik][j] = dbuf[m++];
       prefacN_i[ik][j] = dbuf[m++];
     }
-  lasttime = dbuf[m++];
+  pending = dbuf[m++];
   firstflag = flag;
 
   delete [] dbuf;

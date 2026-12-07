@@ -119,11 +119,6 @@ void Modify::init()
 
   ndefine_init = ndefine;
 
-  // global fix state from a restart file is only valid for the first run
-  //   after the restart file is read, so discard it now
-
-  restart_deallocate(1);
-
   // create lists of fixes with masks for calling at each stage of run
 
   list_init(START_OF_STEP,n_start_of_step,list_start_of_step);
@@ -163,6 +158,14 @@ void Modify::init()
 
 void Modify::setup()
 {
+  // global fix state from a restart file is only valid until the first run
+  //   after the restart file is read, so discard it now
+  // not done in init(), since init() is also invoked by commands such as
+  //   balance_grid, adapt_grid, write_restart, or read_restart with balancing,
+  //   which may come before the fixes are re-defined
+
+  restart_deallocate(1);
+
   // setup each fix
 
   for (int i = 0; i < nfix; i++) fix[i]->setup();
@@ -398,8 +401,9 @@ void Modify::add_fix(int narg, char **arg)
 
   // if fix ID and style match global fix state stored from a restart file,
   //   pass the state to the fix so it can reset itself
-  // style is the un-suffixed name, so state written by a fix/kk
-  //   is also restored into the base fix and vice versa
+  // style is the name given in the fix command, without a suffix added by
+  //   the suffix command or -sf switch, so with those, state written by a
+  //   fix/kk is also restored into the base fix and vice versa
 
   for (int i = 0; i < nfix_restart_global; i++) {
     if (strcmp(id_restart_global[i],fix[ifix]->id) == 0 &&

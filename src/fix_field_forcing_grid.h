@@ -33,7 +33,8 @@ class FixFieldForcingGrid : public Fix {
   int setmask();
   virtual void init();
   void compute_field();
-  void grid_changed();
+  void post_run();
+  virtual void grid_changed();
   void write_restart(FILE *);
   void restart(char *);
   double memory_usage();
@@ -51,7 +52,8 @@ class FixFieldForcingGrid : public Fix {
   double **fr,**fi;
   double **prefacN_r,**prefacN_i;
 
-  double lasttime;             // simulation time of last coefficient update
+  double lasttime;             // simulation time of last update or run start
+  double pending;              // time elapsed since last update in prior runs
   int firstflag;               // 1 until coefficients are first updated
   int maxgrid;                 // allocated length of array_grid
 
@@ -107,6 +109,11 @@ E: Fix field/forcing/grid wave vectors do not match restart file
 The fix stores its Fourier coefficients in restart files.  The fix
 must be re-defined after read_restart with the same wave vectors.
 
+E: Fix field/forcing/grid update interval Nfreq*dt must be < 2*tau
+
+The explicit Ornstein-Uhlenbeck update used by this fix is unstable
+for an update interval of 2*tau or larger.
+
 E: Fix field/forcing/grid requires global field with Nfreq > 0
 
 The forcing is time dependent, so the "global field grid" command must
@@ -116,6 +123,6 @@ W: Fix field/forcing/grid update interval Nfreq*dt is larger than tau
 
 The explicit Ornstein-Uhlenbeck update used by this fix is only
 accurate when the time between forcing updates is small compared to
-the correlation time tau.  It is unstable for an interval > 2*tau.
+the correlation time tau.
 
 */

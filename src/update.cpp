@@ -98,6 +98,7 @@ Update::Update(SPARTA *sparta) : Pointers(sparta)
   optmove_flag = 0;
   fstyle = NOFIELD;
   fieldID = NULL;
+  fieldfreq = 0;
 
   maxmigrate = 0;
   mlist = NULL;
