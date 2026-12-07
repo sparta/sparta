@@ -521,6 +521,7 @@ openmpi
 optionABC
 optmove
 orangered
+Ornstein
 Otahal
 outflag
 outflux
@@ -645,6 +646,7 @@ slinecolor
 slinetrans
 Smallint
 smallint
+solenoidal
 Sonine
 sonine
 Spack
@@ -743,6 +745,7 @@ tvib
 twopass
 txt
 typeadd
+Uhlenbeck
 ul
 uloop
 un

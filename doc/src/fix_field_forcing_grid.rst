@@ -17,8 +17,8 @@ fix field/forcing/grid/kk command
 * field/forcing/grid = style name of this fix command
 * epsilon = forcing intensity (acceleration\^2 \* time units, see below)
 * tau = correlation time of the forcing (time units)
-* Nk = number of forced wave vectors
-* kx1 ky1 kz1 ... = Nk wave vectors, each given as 3 integer mode numbers
+* ``Nk`` = number of forced wave vectors
+* ``kx1 ky1 kz1 ...`` = ``Nk`` wave vectors, each given as 3 integer mode numbers
 
 **Examples:**
 
@@ -53,7 +53,7 @@ perturbs its straight-line motion:
    vnew = v + dt\*a
 
 The acceleration field is a sum of Fourier modes, one for each of the
-*Nk* specified wave vectors:
+``Nk`` specified wave vectors:
 
 
 .. parsed-literal::
@@ -62,16 +62,17 @@ The acceleration field is a sum of Fourier modes, one for each of the
 
 where the sum is over the wave vectors *k* and F_k is a complex vector
 of Fourier coefficients for mode *k*.  Each wave vector is specified as
-3 integer mode numbers (nx,ny,nz) and corresponds to the physical wave
-vector k = 2 PI (nx/Lx, ny/Ly, nz/Lz), where Lx,Ly,Lz are the box
-lengths.  Using integer mode numbers ensures the field is periodic
-across the simulation box.  A mode (nx,ny,nz) and its negative
-(-nx,-ny,-nz) describe the same mode, so only one of the two should be
-listed.
+3 integer mode numbers :math:`(n_x,n_y,n_z)` and corresponds to the
+physical wave vector :math:`k = 2\pi (n_x/L_x, n_y/L_y, n_z/L_z)`,
+where :math:`L_x,L_y,L_z` are the box lengths.  Using integer mode
+numbers ensures the field is periodic across the simulation box.  A
+mode :math:`(n_x,n_y,n_z)` and its negative :math:`(-n_x,-n_y,-n_z)`
+describe the same mode, so only one of the two should be listed.
 
 Each Cartesian component of the real and imaginary part of the
-unprojected coefficients f_k is an independent Ornstein-Uhlenbeck (OU)
-random process with correlation time *tau*.  When the field is updated,
+coefficients f_k, before the projection described below, is an
+independent Ornstein-Uhlenbeck (OU) random process with correlation
+time *tau*.  When the field is updated,
 the coefficients are advanced over the elapsed time interval dt since
 the last update by
 
