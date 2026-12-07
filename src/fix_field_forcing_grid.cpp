@@ -18,6 +18,7 @@
 #include "fix_field_forcing_grid.h"
 #include "update.h"
 #include "domain.h"
+#include "comm.h"
 #include "grid.h"
 #include "input.h"
 #include "variable.h"
@@ -35,16 +36,21 @@ using namespace MathConst;
 FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
   Fix(sparta, narg, arg)
 {
-  // require a 3d periodic box
+  // 3d or 2d, but not axisymmetric
 
-  if (domain->dimension != 3) 
-    error->all(FLERR,"Fix field/forcing/grid requires 3d simulation");
+  if (domain->axisymmetric) 
+    error->all(FLERR,"Fix field/forcing/grid incompatible "
+               "with axisymmetric simulation");
 
   int periodic[3];
   int pflag = domain->periodic(periodic);
   if (!domain->periodic(periodic))
     error->all(FLERR,"Fix field/forcing/grid requires fully periodic box");
 
+  // settings
+
+  restart_global = 1;
+  
   // parse args
 
   if (narg < 5) error->all(FLERR,"Illegal fix field/forcing/grid command");
@@ -64,6 +70,8 @@ FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
     kvecs[i][0] = atof(arg[iarg]);
     kvecs[i][1] = atof(arg[iarg+1]);
     kvecs[i][2] = atof(arg[iarg+2]);
+    if (domain->dimension == 2 && kvecs[i][2] != 0.0)
+      error->all(FLERR,"Fix field/forcing/grid for 2d requires Kvec z = 0.0");
     iarg += 3;
   }
 
@@ -79,12 +87,19 @@ FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
   
   random = new RanKnuth(update->ranmaster->uniform());
 
-  // one-time K vector initialization
+  // array allocation and one-time previous value initialization
 
   memory->create(prefacN_r,nkvec,3,"field/forcing/grid:prefacN_r");
   memory->create(prefacN_i,nkvec,3,"field/forcing/grid:prefacN_i");
   memory->create(fr_prev,nkvec,3,"field/forcing/grid:fr_prev");
   memory->create(fi_prev,nkvec,3,"field/forcing/grid:fi_prev");
+
+  for (int ik = 0; ik < nkvec; ik++) {
+    fr_prev[ik][0] = fr_prev[ik][1] = fr_prev[ik][2] = 0.0;
+    fi_prev[ik][0] = fi_prev[ik][1] = fi_prev[ik][2] = 0.0;
+  }
+
+  laststep = update->ntimestep;
 
   // per-grid memory initialization
 
@@ -95,7 +110,9 @@ FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
 /* ---------------------------------------------------------------------- */
 
 FixFieldForcingGrid::~FixFieldForcingGrid()
-{  
+{
+  if (copymode) return;
+  
   delete random;
   memory->destroy(kvecs);
   memory->destroy(prefacN_r);
@@ -118,7 +135,8 @@ int FixFieldForcingGrid::setmask()
 void FixFieldForcingGrid::init()
 {
   // set initial grid values to zero in case dump is performed at step 0
-  // NOTE: maybe this should only be done one-time
+  // NOTE: this will not persist per-grid field when restarting
+  //       if restart does not occur on multiple of field calculation step
 
   if (grid->nlocal > maxgrid) {
     maxgrid = grid->maxlocal;
@@ -128,16 +146,6 @@ void FixFieldForcingGrid::init()
 
   bigint nbytes = (bigint) grid->nlocal * 3;
   memset(&array_grid[0][0],0,nbytes*sizeof(double));
-
-  // initialization of previous field values
-  // NOTE: maybe this needs adjusting, maybe should only be done one-time
-
-  laststep = update->ntimestep;
-
-  for (int ik = 0; ik < nkvec; ik++) {
-    fr_prev[ik][0] = fr_prev[ik][1] = fr_prev[ik][2] = 0.0;
-    fi_prev[ik][0] = fi_prev[ik][1] = fi_prev[ik][2] = 0.0;
-  }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -207,6 +215,7 @@ void FixFieldForcingGrid::compute_field()
 
   double *prd = domain->prd;
   double *boxlo = domain->boxlo;
+  int dimension = domain->dimension;
 
   Grid::ChildCell *cells = grid->cells;
   int nglocal = grid->nlocal;
@@ -222,7 +231,7 @@ void FixFieldForcingGrid::compute_field()
     yc = 0.5 * (cells[icell].lo[1] + cells[icell].hi[1]);
     zc = 0.5 * (cells[icell].lo[2] + cells[icell].hi[2]);
 
-    // k xyz c = convert center pt to (-PI,PI) within each periodic dim
+    // k xyz c = convert grid center pt to (-PI,PI) within each periodic dim
 
     kxc = (xc - boxlo[0]) / prd[0] * MY_2PI - MY_PI;
     kyc = (yc - boxlo[1]) / prd[1] * MY_2PI - MY_PI;
@@ -241,7 +250,60 @@ void FixFieldForcingGrid::compute_field()
 	  
       array_grid[icell][0] += 2.0 * (prefacN_r[ik][0]*c - prefacN_i[ik][0]*s);
       array_grid[icell][1] += 2.0 * (prefacN_r[ik][1]*c - prefacN_i[ik][1]*s);
-      array_grid[icell][2] += 2.0 * (prefacN_r[ik][2]*c - prefacN_i[ik][2]*s);
+      if (dimension == 3)
+        array_grid[icell][2] += 2.0 * (prefacN_r[ik][2]*c - prefacN_i[ik][2]*s);
     }
   }
+}
+
+/* ----------------------------------------------------------------------
+   write data to restart file
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGrid::write_restart(FILE *fp)
+{
+  if (comm->me == 0) {
+    int size = sizeof(int) + 2*3*nkvec*sizeof(double) + sizeof(bigint);
+    fwrite(&size,sizeof(int),1,fp);
+    fwrite(&nkvec,sizeof(int),1,fp);
+    fwrite(&fr_prev[0][0],sizeof(double),3*nkvec,fp);
+    fwrite(&fi_prev[0][0],sizeof(double),3*nkvec,fp);
+    fwrite(&laststep,sizeof(bigint),1,fp);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   use selected state info from restart file to restart the Fix
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGrid::restart(char *buf)
+{
+  int m;
+  double *prev;
+  
+  int nkvec_restart = *((int *) buf);
+  buf += sizeof(int);
+
+  if (nkvec_restart != nkvec)
+    error->all(FLERR,"Fix field/forcing/grid Nkvec not consistent with restart");
+
+  prev = (double *) buf;
+  m = 0;
+  for (int i = 0; i < nkvec; i++) {
+    fr_prev[i][0] = prev[m++];
+    fr_prev[i][1] = prev[m++];
+    fr_prev[i][2] = prev[m++];
+  }
+  buf += 3*nkvec*sizeof(double);
+
+  prev = (double *) buf;
+  m = 0;
+  for (int i = 0; i < nkvec; i++) {
+    fi_prev[i][0] = prev[m++];
+    fi_prev[i][1] = prev[m++];
+    fi_prev[i][2] = prev[m++];
+  }
+  buf += 3*nkvec*sizeof(double);
+  
+  laststep = *((bigint *) buf);
 }

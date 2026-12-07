@@ -29,12 +29,14 @@ namespace SPARTA_NS {
 class FixFieldForcingGrid : public Fix {
  public:
   FixFieldForcingGrid(class SPARTA *, int, char **);
-  ~FixFieldForcingGrid();
+  virtual ~FixFieldForcingGrid();
   int setmask();
-  void init();
-  void compute_field();
+  virtual void init();
+  virtual void compute_field();
+  void write_restart(FILE *);
+  void restart(char *);
 
- private:
+ protected:
   int maxgrid;
   double epsilon,tau;
   int nkvec;
