@@ -145,7 +145,7 @@ effectively.
 
 **Related commands:**
 
-:doc:`fix field/particle <fix_field_particle>`, :doc:`global field <global>`
+:doc:`fix field/particle <fix_field_particle>`, :doc:`fix field/forcing/grid <fix_field_forcing_grid>`, :doc:`global field <global>`
 
 **Default:** none
 

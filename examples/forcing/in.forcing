@@ -1,0 +1,94 @@
+################################################################################
+# stochastic solenoidal forcing of a thermal gas in a 3d periodic box
+#
+# fix field/forcing/grid drives a random, divergence-free acceleration field
+# built from a few low wave number Fourier modes.  The field is applied to
+# particles via the "global field grid" command and updated every 10 steps.
+# The forcing puts energy into the gas, which is seen as a rise of the
+# temperature.
+#
+# The second part writes a restart file, reads it back, and continues the
+# run.  The Fourier coefficients of the forcing are restored from the
+# restart file, so the forcing continues from its state at the end of the
+# first part.  fix balance exercises re-evaluation of the field when grid
+# cells move between processors.
+#
+# The restart file name carries the MPI rank count, so concurrent mpi_1 and
+# mpi_4 runs in one directory do not write the same file.
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed	    	    12345
+dimension   	    3
+global              gridcut 1.0e-5 comm/sort yes
+
+boundary	    p p p
+
+create_box  	    0 0.0001 0 0.0001 0 0.0001
+create_grid 	    10 10 10
+
+balance_grid        rcb cell
+
+species		    ar.species Ar
+mixture		    air Ar vstream 0.0 0.0 0.0 temp 273.15
+
+global              nrho 7.07043E22
+global              fnum 7.07043E6
+
+collide		    vss air ar.vss
+
+create_particles    air n 10000 twopass
+
+# forcing: epsilon tau Nk, then Nk integer wave vectors
+
+fix                 force field/forcing/grid 5.0e7 1.0e-6 4 &
+                    1 0 0  0 1 0  0 0 1  1 1 0
+global              field grid force 10
+
+fix                 lb balance 100 1.001 rcb part
+
+compute             temp temp
+compute             ke ke/particle
+compute             sumke reduce sum c_ke
+compute             fsq reduce avesq f_force[*]
+
+stats		    100
+stats_style	    step cpu np nattempt ncoll c_temp c_sumke c_fsq[*]
+
+#dump                1 grid all 100 tmp.forcing.grid.* id xc yc zc f_force[*]
+
+timestep 	    7.00E-9
+run 		    1000
+
+variable            np equal extract_setting(world_size)
+write_restart       tmp.forcing.np${np}.restart
+
+# read the restart back and continue the run
+
+clear
+seed                54321
+variable            np equal extract_setting(world_size)
+read_restart        tmp.forcing.np${np}.restart
+
+collide		    vss air ar.vss
+
+fix                 force field/forcing/grid 5.0e7 1.0e-6 4 &
+                    1 0 0  0 1 0  0 0 1  1 1 0
+global              field grid force 10
+
+fix                 lb balance 100 1.001 rcb part
+
+compute             temp temp
+compute             ke ke/particle
+compute             sumke reduce sum c_ke
+compute             fsq reduce avesq f_force[*]
+
+stats		    100
+stats_style	    step cpu np nattempt ncoll c_temp c_sumke c_fsq[*]
+
+timestep 	    7.00E-9
+run 		    1000

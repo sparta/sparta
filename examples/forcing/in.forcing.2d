@@ -1,0 +1,51 @@
+################################################################################
+# stochastic solenoidal forcing of a thermal gas in a 2d periodic box
+#
+# fix field/forcing/grid drives a random, divergence-free acceleration field
+# in the xy plane, built from a few low wave number Fourier modes.  The field
+# is applied to particles via the "global field grid" command and updated
+# every 5 steps.  For 2d all wave vectors must have a zero z component.
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed	    	    12345
+dimension   	    2
+global              gridcut 1.0e-5 comm/sort yes
+
+boundary	    p p p
+
+create_box  	    0 0.0001 0 0.0001 -0.5 0.5
+create_grid 	    20 20 1
+
+balance_grid        rcb cell
+
+species		    ar.species Ar
+mixture		    air Ar vstream 0.0 0.0 0.0 temp 273.15
+
+global              nrho 7.07043E22
+global              fnum 1.0E12
+
+collide		    vss air ar.vss
+
+create_particles    air n 10000 twopass
+
+# forcing: epsilon tau Nk, then Nk integer wave vectors
+
+fix                 force field/forcing/grid 5.0e7 1.0e-6 5 &
+                    1 0 0  0 1 0  1 1 0  1 -1 0  2 1 0
+global              field grid force 5
+
+compute             temp temp
+compute             ke ke/particle
+compute             sumke reduce sum c_ke
+compute             fsq reduce avesq f_force[*]
+
+stats		    100
+stats_style	    step cpu np nattempt ncoll c_temp c_sumke c_fsq[*]
+
+timestep 	    7.00E-9
+run 		    1000

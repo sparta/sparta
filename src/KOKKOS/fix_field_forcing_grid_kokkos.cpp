@@ -1,7 +1,7 @@
 /* ----------------------------------------------------------------------
    SPARTA - Stochastic PArallel Rarefied-gas Time-accurate Analyzer
-   http://sparta.sandia.gov
-   Steve Plimpton, sjplimp@sandia.gov, Michael Gallis, magalli@sandia.gov
+   http://sparta.github.io
+   Steve Plimpton, sjplimp@gmail.com, Michael Gallis, magalli@sandia.gov
    Sandia National Laboratories
 
    Copyright (2014) Sandia Corporation.  Under the terms of Contract
@@ -13,19 +13,12 @@
 ------------------------------------------------------------------------- */
 
 #include "math.h"
-#include "stdlib.h"
-#include "string.h"
 #include "fix_field_forcing_grid_kokkos.h"
-#include "update.h"
 #include "domain.h"
 #include "grid_kokkos.h"
-#include "input.h"
-#include "variable.h"
-#include "random_knuth.h"
-#include "random_mars.h"
+#include "kokkos.h"
 #include "math_const.h"
 #include "memory_kokkos.h"
-#include "error.h"
 #include "sparta_masks.h"
 
 using namespace SPARTA_NS;
@@ -33,154 +26,135 @@ using namespace MathConst;
 
 /* ---------------------------------------------------------------------- */
 
-FixFieldForcingGridKokkos::FixFieldForcingGridKokkos(SPARTA *sparta, int narg, char **arg) :
+FixFieldForcingGridKokkos::FixFieldForcingGridKokkos(SPARTA *sparta,
+                                                     int narg, char **arg) :
   FixFieldForcingGrid(sparta, narg, arg)
 {
+  // this fix reads and writes no particle data
+  // it is not invoked through Modify for compute_field() --
+  //   UpdateKokkos calls compute_field() directly
+
   kokkos_flag = 1;
   execution_space = Device;
   datamask_read = EMPTY_MASK;
   datamask_modify = EMPTY_MASK;
 
-  d_kvecs = DAT::t_float_1d_3("field/forcing/grid:kvecs",nkvec);
+  d_kvecs = DAT::t_float_1d_3("field/forcing/grid/kk:kvecs",nkvec);
   auto h_kvecs = Kokkos::create_mirror_view(d_kvecs);
-  for (int i = 0; i < nkvec; i++) {
-    h_kvecs(i,0) = kvecs[i][0];
-    h_kvecs(i,1) = kvecs[i][1];
-    h_kvecs(i,2) = kvecs[i][2];
-  }
+  for (int ik = 0; ik < nkvec; ik++)
+    for (int m = 0; m < 3; m++)
+      h_kvecs(ik,m) = kvecs[ik][m];
   Kokkos::deep_copy(d_kvecs,h_kvecs);
 
-  d_prefacN_r = DAT::t_float_1d_3("field/forcing/grid:prefacN_r",nkvec);
-  d_prefacN_i = DAT::t_float_1d_3("field/forcing/grid:prefacN_i",nkvec);
+  d_prefacN_r = DAT::t_float_1d_3("field/forcing/grid/kk:prefacN_r",nkvec);
+  d_prefacN_i = DAT::t_float_1d_3("field/forcing/grid/kk:prefacN_i",nkvec);
 }
 
 /* ---------------------------------------------------------------------- */
 
 FixFieldForcingGridKokkos::~FixFieldForcingGridKokkos()
-{  
+{
   if (copymode) return;
 
+  // array_grid points into k_array_grid, so base class must not free it
+
   memoryKK->destroy_kokkos(k_array_grid,array_grid);
+  array_grid = NULL;
+}
+
+/* ----------------------------------------------------------------------
+   reallocate k_array_grid, with host array_grid pointing into it
+     so dumps and other non-Kokkos styles can read it
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGridKokkos::grow_array_grid()
+{
+  maxgrid = grid->maxlocal;
+  memoryKK->destroy_kokkos(k_array_grid,array_grid);
+  memoryKK->create_kokkos(k_array_grid,array_grid,maxgrid,3,
+                          "field/forcing/grid/kk:array_grid");
+  d_array_grid = k_array_grid.view_device();
 }
 
 /* ---------------------------------------------------------------------- */
 
-void FixFieldForcingGridKokkos::init()
+void FixFieldForcingGridKokkos::zero_array_grid()
 {
-  // NOTE: this will not persist per-grid field when restarting
-  //       if restart does not occur on multiple of field calculation step
-
-  if (grid->nlocal > maxgrid) {
-    maxgrid = grid->maxlocal;
-    memoryKK->destroy_kokkos(k_array_grid,array_grid);
-    memoryKK->grow_kokkos(k_array_grid,array_grid,maxgrid,3,"field/forcing:array_grid");
-    d_array_grid = k_array_grid.d_view;
-  }
+  Kokkos::deep_copy(k_array_grid.view_host(),0.0);
+  Kokkos::deep_copy(k_array_grid.view_device(),0.0);
+  k_array_grid.clear_sync_state();
 }
 
-/* ---------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------
+   evaluate forcing field at center point of every owned grid cell
+   on the device, then sync result to host array_grid
+------------------------------------------------------------------------- */
 
-void FixFieldForcingGridKokkos::compute_field()
+void FixFieldForcingGridKokkos::evaluate_field()
 {
-  // reallocate array_grid if necessary
+  if (grid->nlocal > maxgrid) grow_array_grid();
 
-  if (grid->nlocal > maxgrid) {
-    maxgrid = grid->maxlocal;
-    memoryKK->destroy_kokkos(k_array_grid,array_grid);
-    memoryKK->grow_kokkos(k_array_grid,array_grid,maxgrid,3,"field/forcing:array_grid");
-    d_array_grid = k_array_grid.d_view;
+  // before the grid is wrapped for Kokkos (e.g. init() of the first run
+  //   after read_restart), its cells are not on the device yet
+  // evaluate on the host, into the host view array_grid points into,
+  //   and copy the result to the device for UpdateKokkos to read
+
+  if (sparta->kokkos->prewrap) {
+    k_array_grid.clear_sync_state();
+    FixFieldForcingGrid::evaluate_field();
+    k_array_grid.modify_host();
+    k_array_grid.sync_device();
+    return;
   }
 
-  // loop over kvecs to compute forcing coefficients prefacN_ri
-
-  double dt = (update->ntimestep - laststep) * update->dt;
-  laststep = update->ntimestep;
+  // copy current coefficients to device
 
   auto h_prefacN_r = Kokkos::create_mirror_view(d_prefacN_r);
   auto h_prefacN_i = Kokkos::create_mirror_view(d_prefacN_i);
-
-  for (int ik = 0; ik < nkvec; ik++) {
-    double kx = kvecs[ik][0];
-    double ky = kvecs[ik][1];
-    double kz = kvecs[ik][2];
-    double ksq = kx*kx + ky*ky + kz*kz;
-    double rnxr = random->gaussian();
-    double rnyr = random->gaussian();
-    double rnzr = random->gaussian();
-    double rnxi = random->gaussian();
-    double rnyi = random->gaussian();
-    double rnzi = random->gaussian();
-      
-    double fxr = (1.0-dt/tau) * fr_prev[ik][0] + sqrt(2.0*epsilon*dt)/tau * rnxr;
-    double fyr = (1.0-dt/tau) * fr_prev[ik][1] + sqrt(2.0*epsilon*dt)/tau * rnyr;
-    double fzr = (1.0-dt/tau) * fr_prev[ik][2] + sqrt(2.0*epsilon*dt)/tau * rnzr;
-    
-    double fxi = (1.0-dt/tau) * fi_prev[ik][0] + sqrt(2.0*epsilon*dt)/tau * rnxi;
-    double fyi = (1.0-dt/tau) * fi_prev[ik][1] + sqrt(2.0*epsilon*dt)/tau * rnyi;
-    double fzi = (1.0-dt/tau) * fi_prev[ik][2] + sqrt(2.0*epsilon*dt)/tau * rnzi;
-    
-    double frdotk = fxr*kx + fyr*ky + fzr*kz;
-    double fidotk = fxi*kx + fyi*ky + fzi*kz;
-    
-    // solenoidal projection of real part
-
-    h_prefacN_r(ik,0) = fxr - kx*frdotk/ksq;
-    h_prefacN_r(ik,1) = fyr - ky*frdotk/ksq;
-    h_prefacN_r(ik,2) = fzr - kz*frdotk/ksq;
-    
-    // solenoidal projection of imaginary part
-
-    h_prefacN_i(ik,0) = fxi - kx * fidotk / ksq;
-    h_prefacN_i(ik,1) = fyi - ky * fidotk / ksq;
-    h_prefacN_i(ik,2) = fzi - kz * fidotk / ksq;
-
-    // persist f real/image values from one field invocation to the next
-
-    fr_prev[ik][0] = fxr;
-    fr_prev[ik][1] = fyr;
-    fr_prev[ik][2] = fzr;
-    fi_prev[ik][0] = fxi;
-    fi_prev[ik][1] = fyi;
-    fi_prev[ik][2] = fzi;
-  }
-
+  for (int ik = 0; ik < nkvec; ik++)
+    for (int m = 0; m < 3; m++) {
+      h_prefacN_r(ik,m) = prefacN_r[ik][m];
+      h_prefacN_i(ik,m) = prefacN_i[ik][m];
+    }
   Kokkos::deep_copy(d_prefacN_r,h_prefacN_r);
   Kokkos::deep_copy(d_prefacN_i,h_prefacN_i);
 
-  // loop over grid cells
-  // array_grid = current field at each grid cell center point
-
-  prd[0] = domain->prd[0];
-  prd[1] = domain->prd[1];
-  prd[2] = domain->prd[2];
-  boxlo[0] = domain->boxlo[0];
-  boxlo[1] = domain->boxlo[1];
-  boxlo[2] = domain->boxlo[2];
+  for (int m = 0; m < 3; m++) {
+    prd[m] = domain->prd[m];
+    boxlo[m] = domain->boxlo[m];
+  }
+  dim = dimension;
 
   GridKokkos* grid_kk = (GridKokkos*) grid;
-  d_cells = grid_kk->k_cells.d_view;
   grid_kk->sync(Device,CELL_MASK);
+  d_cells = grid_kk->k_cells.view_device();
 
-  k_array_grid.sync_device();
+  const int nglocal = grid->nlocal;
 
-  int nglocal = grid->nlocal;
-  dimension = domain->dimension;
+  // every owned row is overwritten, so no need to sync host data first
+
+  k_array_grid.clear_sync_state();
 
   copymode = 1;
-
-  Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagFixFieldForcingGrid>(0,nglocal),*this);
-
+  Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType,TagFixFieldForcingGrid>
+                       (0,nglocal),*this);
   copymode = 0;
 
+  d_cells = t_cell_1d();
+
+  // host copy is needed by dumps, computes, and other non-Kokkos readers
+  // this is done once every Nfreq steps, not every step
+
   k_array_grid.modify_device();
-  k_array_grid.sync_host(); // could make this more efficient
+  k_array_grid.sync_host();
 }
 
 /* ---------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
-void FixFieldForcingGridKokkos::operator()(TagFixFieldForcingGrid, const int &icell) const {
-
+void FixFieldForcingGridKokkos::operator()(TagFixFieldForcingGrid,
+                                           const int &icell) const
+{
   // center point of grid cell
 
   const double xc = 0.5 * (d_cells[icell].lo[0] + d_cells[icell].hi[0]);
@@ -193,20 +167,25 @@ void FixFieldForcingGridKokkos::operator()(TagFixFieldForcingGrid, const int &ic
   const double kyc = (yc - boxlo[1]) / prd[1] * MY_2PI - MY_PI;
   const double kzc = (zc - boxlo[2]) / prd[2] * MY_2PI - MY_PI;
 
-  // loop over KSpace vectors
+  // loop over wave vectors, same order of operations as host version
 
-  d_array_grid(icell,0) = 0.0;
-  d_array_grid(icell,1) = 0.0;
-  d_array_grid(icell,2) = 0.0;
+  double fx = 0.0;
+  double fy = 0.0;
+  double fz = 0.0;
 
   for (int ik = 0; ik < nkvec; ik++) {
-    double kdotx = d_kvecs(ik,0)*kxc + d_kvecs(ik,1)*kyc + d_kvecs(ik,2)*kzc;
-    double c = cos(kdotx);
-    double s = sin(kdotx);
-   
-    d_array_grid(icell,0) += 2.0 * (d_prefacN_r(ik,0)*c - d_prefacN_i(ik,0)*s);
-    d_array_grid(icell,1) += 2.0 * (d_prefacN_r(ik,1)*c - d_prefacN_i(ik,1)*s);
-    if (dimension == 3)
-      d_array_grid(icell,2) += 2.0 * (d_prefacN_r(ik,2)*c - d_prefacN_i(ik,2)*s);
+    const double kdotx = d_kvecs(ik,0)*kxc + d_kvecs(ik,1)*kyc +
+      d_kvecs(ik,2)*kzc;
+    const double c = cos(kdotx);
+    const double s = sin(kdotx);
+
+    fx += 2.0 * (d_prefacN_r(ik,0)*c - d_prefacN_i(ik,0)*s);
+    fy += 2.0 * (d_prefacN_r(ik,1)*c - d_prefacN_i(ik,1)*s);
+    if (dim == 3)
+      fz += 2.0 * (d_prefacN_r(ik,2)*c - d_prefacN_i(ik,2)*s);
   }
+
+  d_array_grid(icell,0) = fx;
+  d_array_grid(icell,1) = fy;
+  d_array_grid(icell,2) = fz;
 }

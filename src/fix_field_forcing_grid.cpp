@@ -1,7 +1,7 @@
 /* ----------------------------------------------------------------------
    SPARTA - Stochastic PArallel Rarefied-gas Time-accurate Analyzer
-   http://sparta.sandia.gov
-   Steve Plimpton, sjplimp@sandia.gov, Michael Gallis, magalli@sandia.gov
+   http://sparta.github.io
+   Steve Plimpton, sjplimp@gmail.com, Michael Gallis, magalli@sandia.gov
    Sandia National Laboratories
 
    Copyright (2014) Sandia Corporation.  Under the terms of Contract
@@ -21,7 +21,6 @@
 #include "comm.h"
 #include "grid.h"
 #include "input.h"
-#include "variable.h"
 #include "random_knuth.h"
 #include "random_mars.h"
 #include "math_const.h"
@@ -31,75 +30,98 @@
 using namespace SPARTA_NS;
 using namespace MathConst;
 
+enum{NOFIELD,CFIELD,PFIELD,GFIELD};             // same as update.cpp
+
 /* ---------------------------------------------------------------------- */
 
 FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
   Fix(sparta, narg, arg)
 {
-  // 3d or 2d, but not axisymmetric
+  // 3d or 2d, but not axisymmetric, and fully periodic
 
-  if (domain->axisymmetric) 
-    error->all(FLERR,"Fix field/forcing/grid incompatible "
-               "with axisymmetric simulation");
+  if (domain->axisymmetric)
+    error->all(FLERR,"Fix field/forcing/grid cannot be used with "
+               "axisymmetric simulation");
 
   int periodic[3];
-  int pflag = domain->periodic(periodic);
   if (!domain->periodic(periodic))
-    error->all(FLERR,"Fix field/forcing/grid requires fully periodic box");
+    error->all(FLERR,"Fix field/forcing/grid requires fully periodic "
+               "simulation box");
 
-  // settings
+  dimension = domain->dimension;
 
-  restart_global = 1;
-  
   // parse args
 
   if (narg < 5) error->all(FLERR,"Illegal fix field/forcing/grid command");
 
-  epsilon = atof(arg[2]);
-  tau = atof(arg[3]);
-  nkvec = atoi(arg[4]);
+  epsilon = input->numeric(FLERR,arg[2]);
+  tau = input->numeric(FLERR,arg[3]);
+  nkvec = input->inumeric(FLERR,arg[4]);
 
-  if (nkvec <= 0) error->all(FLERR,"Fix field/forcing/grid requires Kspace vecs");
-  if (narg-5 != 3*nkvec) 
+  if (epsilon < 0.0)
+    error->all(FLERR,"Fix field/forcing/grid epsilon must be >= 0.0");
+  if (tau <= 0.0) error->all(FLERR,"Fix field/forcing/grid tau must be > 0.0");
+  if (nkvec <= 0) error->all(FLERR,"Illegal fix field/forcing/grid command");
+  if (narg-5 != 3*nkvec)
     error->all(FLERR,"Illegal fix field/forcing/grid command");
+
+  // wave vectors are integer mode numbers in units of 2 PI / box length
+  // integer values ensure the field is periodic across the box
 
   memory->create(kvecs,nkvec,3,"field/forcing/grid:kvecs");
 
   int iarg = 5;
-  for (int i = 0; i < nkvec; i++) {
-    kvecs[i][0] = atof(arg[iarg]);
-    kvecs[i][1] = atof(arg[iarg+1]);
-    kvecs[i][2] = atof(arg[iarg+2]);
-    if (domain->dimension == 2 && kvecs[i][2] != 0.0)
-      error->all(FLERR,"Fix field/forcing/grid for 2d requires Kvec z = 0.0");
+  for (int ik = 0; ik < nkvec; ik++) {
+    kvecs[ik][0] = input->inumeric(FLERR,arg[iarg]);
+    kvecs[ik][1] = input->inumeric(FLERR,arg[iarg+1]);
+    kvecs[ik][2] = input->inumeric(FLERR,arg[iarg+2]);
+    if (kvecs[ik][0] == 0.0 && kvecs[ik][1] == 0.0 && kvecs[ik][2] == 0.0)
+      error->all(FLERR,"Fix field/forcing/grid wave vector cannot be (0,0,0)");
+    if (dimension == 2 && kvecs[ik][2] != 0.0)
+      error->all(FLERR,"Fix field/forcing/grid wave vector z component "
+                 "must be 0 for 2d");
     iarg += 3;
   }
 
   // fix settings
+  // array_grid always has 3 columns, z column is zero for 2d
+  // only x,y field components act on particles for 2d
 
   per_grid_flag = 1;
   size_per_grid_cols = 3;
   per_grid_freq = 1;
   per_grid_field = 1;
-  field_active[0] = field_active[1] = field_active[2] = 1;
+
+  field_active[0] = field_active[1] = 1;
+  field_active[2] = (dimension == 3) ? 1 : 0;
+
+  // gridmigrate so that grid_changed() is invoked when grid cells change
+  // array_grid is not migrated, instead it is re-evaluated immediately
+  //   from the current Fourier coefficients for the new set of owned cells
+
+  gridmigrate = 1;
+
+  // Fourier coefficients and forcing clock are stored in restart files
+
+  restart_global = 1;
 
   // random number generator, same on every proc
-  
+
   random = new RanKnuth(update->ranmaster->uniform());
 
-  // array allocation and one-time previous value initialization
+  // Fourier coefficients, initially zero
 
+  memory->create(fr,nkvec,3,"field/forcing/grid:fr");
+  memory->create(fi,nkvec,3,"field/forcing/grid:fi");
   memory->create(prefacN_r,nkvec,3,"field/forcing/grid:prefacN_r");
   memory->create(prefacN_i,nkvec,3,"field/forcing/grid:prefacN_i");
-  memory->create(fr_prev,nkvec,3,"field/forcing/grid:fr_prev");
-  memory->create(fi_prev,nkvec,3,"field/forcing/grid:fi_prev");
 
-  for (int ik = 0; ik < nkvec; ik++) {
-    fr_prev[ik][0] = fr_prev[ik][1] = fr_prev[ik][2] = 0.0;
-    fi_prev[ik][0] = fi_prev[ik][1] = fi_prev[ik][2] = 0.0;
-  }
+  for (int ik = 0; ik < nkvec; ik++)
+    for (int m = 0; m < 3; m++)
+      fr[ik][m] = fi[ik][m] = prefacN_r[ik][m] = prefacN_i[ik][m] = 0.0;
 
-  laststep = update->ntimestep;
+  firstflag = 1;
+  lasttime = 0.0;
 
   // per-grid memory initialization
 
@@ -112,13 +134,13 @@ FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
 FixFieldForcingGrid::~FixFieldForcingGrid()
 {
   if (copymode) return;
-  
+
   delete random;
   memory->destroy(kvecs);
+  memory->destroy(fr);
+  memory->destroy(fi);
   memory->destroy(prefacN_r);
   memory->destroy(prefacN_i);
-  memory->destroy(fr_prev);
-  memory->destroy(fi_prev);
   memory->destroy(array_grid);
 }
 
@@ -134,94 +156,159 @@ int FixFieldForcingGrid::setmask()
 
 void FixFieldForcingGrid::init()
 {
-  // set initial grid values to zero in case dump is performed at step 0
-  // NOTE: this will not persist per-grid field when restarting
-  //       if restart does not occur on multiple of field calculation step
+  // if this fix provides the global field, it must be updated periodically
 
-  if (grid->nlocal > maxgrid) {
-    maxgrid = grid->maxlocal;
-    memory->destroy(array_grid);
-    memory->create(array_grid,maxgrid,3,"field/forcing:array_grid");
+  if (update->fstyle == GFIELD && strcmp(update->fieldID,id) == 0) {
+    if (update->fieldfreq == 0)
+      error->all(FLERR,"Fix field/forcing/grid requires global field "
+                 "with Nfreq > 0");
+    if (update->fieldfreq*update->dt > tau && comm->me == 0)
+      error->warning(FLERR,"Fix field/forcing/grid update interval "
+                     "Nfreq*dt is larger than tau");
   }
 
-  bigint nbytes = (bigint) grid->nlocal * 3;
-  memset(&array_grid[0][0],0,nbytes*sizeof(double));
+  // start the forcing clock at the beginning of the first run
+  // also reset it if simulation time moved backward, e.g. via reset_timestep
+
+  double now = current_time();
+  if (firstflag || now < lasttime) lasttime = now;
+
+  // allocate array_grid
+  // before coefficients are first updated: field is zero
+  // afterwards (later run, or coefficients restored from restart file):
+  //   evaluate field from current coefficients, since grid cells may have
+  //   changed and the field must be valid for a dump on the setup step and
+  //   for the steps of this run before the next coefficient update
+
+  if (grid->nlocal > maxgrid) grow_array_grid();
+  if (firstflag) zero_array_grid();
+  else evaluate_field();
+}
+
+/* ----------------------------------------------------------------------
+   per-processor list of grid cells changed (load balance or adaptation)
+   array_grid is now indexed incorrectly and may be too small
+   re-evaluate it now, so it is also valid for output on this step
+     (e.g. fix balance on a stats step), not only for the next move
+   the Fourier coefficients are not advanced
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGrid::grid_changed()
+{
+  evaluate_field();
+}
+
+/* ----------------------------------------------------------------------
+   called by Update every Nfreq steps
+   advance forcing coefficients in time, then evaluate per-grid field
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGrid::compute_field()
+{
+  advance_coeffs();
+  evaluate_field();
+}
+
+/* ----------------------------------------------------------------------
+   current simulation time, valid also when fix dt/reset changes timestep
+------------------------------------------------------------------------- */
+
+double FixFieldForcingGrid::current_time()
+{
+  return update->time +
+    (update->ntimestep - update->time_last_update) * update->dt;
+}
+
+/* ----------------------------------------------------------------------
+   advance Fourier coefficients of forcing over time since last update
+   each component of f_r and f_i is an Ornstein-Uhlenbeck process:
+     f(t+dt) = (1 - dt/tau) f(t) + sqrt(2 epsilon dt)/tau * N(0,1)
+   prefacN_r,prefacN_i = solenoidal projection of f_r,f_i
+     removes component of f parallel to k, so forcing is divergence free
+     uses direction of physical wave vector 2 PI (nx/Lx, ny/Ly, nz/Lz),
+       scaled by Lx/(2 PI) so a cubic box uses the mode numbers unchanged
+   same random numbers on every proc, so coefficients are identical
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGrid::advance_coeffs()
+{
+  double now = current_time();
+  double dt = now - lasttime;
+  lasttime = now;
+  firstflag = 0;
+
+  // no time elapsed (e.g. called twice on same step), keep current values
+
+  if (dt <= 0.0) return;
+
+  double decay = 1.0 - dt/tau;
+  double amp = sqrt(2.0*epsilon*dt)/tau;
+
+  double *prd = domain->prd;
+  double yscale = prd[0]/prd[1];
+  double zscale = prd[0]/prd[2];
+
+  for (int ik = 0; ik < nkvec; ik++) {
+    double kx = kvecs[ik][0];
+    double ky = kvecs[ik][1] * yscale;
+    double kz = kvecs[ik][2] * zscale;
+    double ksq = kx*kx + ky*ky + kz*kz;
+
+    for (int m = 0; m < 3; m++) fr[ik][m] = decay*fr[ik][m] +
+                                  amp*random->gaussian();
+    for (int m = 0; m < 3; m++) fi[ik][m] = decay*fi[ik][m] +
+                                  amp*random->gaussian();
+
+    double frdotk = fr[ik][0]*kx + fr[ik][1]*ky + fr[ik][2]*kz;
+    double fidotk = fi[ik][0]*kx + fi[ik][1]*ky + fi[ik][2]*kz;
+
+    prefacN_r[ik][0] = fr[ik][0] - kx*frdotk/ksq;
+    prefacN_r[ik][1] = fr[ik][1] - ky*frdotk/ksq;
+    prefacN_r[ik][2] = fr[ik][2] - kz*frdotk/ksq;
+
+    prefacN_i[ik][0] = fi[ik][0] - kx*fidotk/ksq;
+    prefacN_i[ik][1] = fi[ik][1] - ky*fidotk/ksq;
+    prefacN_i[ik][2] = fi[ik][2] - kz*fidotk/ksq;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   reallocate array_grid to hold all owned grid cells
+------------------------------------------------------------------------- */
+
+void FixFieldForcingGrid::grow_array_grid()
+{
+  maxgrid = grid->maxlocal;
+  memory->destroy(array_grid);
+  memory->create(array_grid,maxgrid,3,"field/forcing/grid:array_grid");
 }
 
 /* ---------------------------------------------------------------------- */
 
-void FixFieldForcingGrid::compute_field()
+void FixFieldForcingGrid::zero_array_grid()
 {
-  // reallocate array_grid if necessary
+  bigint nbytes = (bigint) grid->nlocal * 3;
+  if (nbytes) memset(&array_grid[0][0],0,nbytes*sizeof(double));
+}
 
-  if (grid->nlocal > maxgrid) {
-    maxgrid = grid->maxlocal;
-    memory->destroy(array_grid);
-    memory->create(array_grid,maxgrid,3,"field/forcing:array_grid");
-  }
+/* ----------------------------------------------------------------------
+   evaluate forcing field at center point of every owned grid cell
+   field = sum over k of 2 Re[ (prefacN_r + i prefacN_i) exp(i k.x) ]
+     with k.x evaluated in box-scaled coords, x in (-PI,PI) in each dim
+------------------------------------------------------------------------- */
 
-  // loop over kvecs to compute forcing coefficients prefacN_ri
-
-  double dt = (update->ntimestep - laststep) * update->dt;
-  laststep = update->ntimestep;
-
-  for (int ik = 0; ik < nkvec; ik++) {
-    double kx = kvecs[ik][0];
-    double ky = kvecs[ik][1];
-    double kz = kvecs[ik][2];
-    double ksq = kx*kx + ky*ky + kz*kz;
-    double rnxr = random->gaussian();
-    double rnyr = random->gaussian();
-    double rnzr = random->gaussian();
-    double rnxi = random->gaussian();
-    double rnyi = random->gaussian();
-    double rnzi = random->gaussian();
-      
-    double fxr = (1.0-dt/tau) * fr_prev[ik][0] + sqrt(2.0*epsilon*dt)/tau * rnxr;
-    double fyr = (1.0-dt/tau) * fr_prev[ik][1] + sqrt(2.0*epsilon*dt)/tau * rnyr;
-    double fzr = (1.0-dt/tau) * fr_prev[ik][2] + sqrt(2.0*epsilon*dt)/tau * rnzr;
-    
-    double fxi = (1.0-dt/tau) * fi_prev[ik][0] + sqrt(2.0*epsilon*dt)/tau * rnxi;
-    double fyi = (1.0-dt/tau) * fi_prev[ik][1] + sqrt(2.0*epsilon*dt)/tau * rnyi;
-    double fzi = (1.0-dt/tau) * fi_prev[ik][2] + sqrt(2.0*epsilon*dt)/tau * rnzi;
-    
-    double frdotk = fxr*kx + fyr*ky + fzr*kz;
-    double fidotk = fxi*kx + fyi*ky + fzi*kz;
-    
-    // solenoidal projection of real part
-
-    prefacN_r[ik][0] = fxr - kx*frdotk/ksq;
-    prefacN_r[ik][1] = fyr - ky*frdotk/ksq;
-    prefacN_r[ik][2] = fzr - kz*frdotk/ksq;
-    
-    // solenoidal projection of imaginary part
-
-    prefacN_i[ik][0] = fxi - kx * fidotk / ksq;
-    prefacN_i[ik][1] = fyi - ky * fidotk / ksq;
-    prefacN_i[ik][2] = fzi - kz * fidotk / ksq;
-
-    // persist f real/image values from one field invocation to the next
-
-    fr_prev[ik][0] = fxr;
-    fr_prev[ik][1] = fyr;
-    fr_prev[ik][2] = fzr;
-    fi_prev[ik][0] = fxi;
-    fi_prev[ik][1] = fyi;
-    fi_prev[ik][2] = fzi;
-  }
-
-  // loop over grid cells
-  // array_grid = current field at each grid cell center point
+void FixFieldForcingGrid::evaluate_field()
+{
+  if (grid->nlocal > maxgrid) grow_array_grid();
 
   double *prd = domain->prd;
   double *boxlo = domain->boxlo;
-  int dimension = domain->dimension;
 
   Grid::ChildCell *cells = grid->cells;
   int nglocal = grid->nlocal;
 
-  double xc,yc,zc;
-  double kxc,kyc,kzc;
+  double xc,yc,zc,kxc,kyc,kzc;
+  double kdotx,c,s;
 
   for (int icell = 0; icell < nglocal; icell++) {
 
@@ -237,17 +324,17 @@ void FixFieldForcingGrid::compute_field()
     kyc = (yc - boxlo[1]) / prd[1] * MY_2PI - MY_PI;
     kzc = (zc - boxlo[2]) / prd[2] * MY_2PI - MY_PI;
 
-    // loop over KSpace vectors
+    // loop over wave vectors
 
     array_grid[icell][0] = 0.0;
     array_grid[icell][1] = 0.0;
     array_grid[icell][2] = 0.0;
 
     for (int ik = 0; ik < nkvec; ik++) {
-      double kdotx = kvecs[ik][0]*kxc + kvecs[ik][1]*kyc + kvecs[ik][2]*kzc;
-      double c = cos(kdotx);
-      double s = sin(kdotx);
-	  
+      kdotx = kvecs[ik][0]*kxc + kvecs[ik][1]*kyc + kvecs[ik][2]*kzc;
+      c = cos(kdotx);
+      s = sin(kdotx);
+
       array_grid[icell][0] += 2.0 * (prefacN_r[ik][0]*c - prefacN_i[ik][0]*s);
       array_grid[icell][1] += 2.0 * (prefacN_r[ik][1]*c - prefacN_i[ik][1]*s);
       if (dimension == 3)
@@ -257,53 +344,87 @@ void FixFieldForcingGrid::compute_field()
 }
 
 /* ----------------------------------------------------------------------
-   write data to restart file
+   write global state to restart file, proc 0 only
+   wave vectors, Ornstein-Uhlenbeck state, projected coefficients,
+     and time of last coefficient update
+   random number generator state is not stored, so a restarted run is
+     statistically, not bitwise, equivalent to an uninterrupted one
 ------------------------------------------------------------------------- */
 
 void FixFieldForcingGrid::write_restart(FILE *fp)
 {
-  if (comm->me == 0) {
-    int size = sizeof(int) + 2*3*nkvec*sizeof(double) + sizeof(bigint);
-    fwrite(&size,sizeof(int),1,fp);
-    fwrite(&nkvec,sizeof(int),1,fp);
-    fwrite(&fr_prev[0][0],sizeof(double),3*nkvec,fp);
-    fwrite(&fi_prev[0][0],sizeof(double),3*nkvec,fp);
-    fwrite(&laststep,sizeof(bigint),1,fp);
-  }
+  if (comm->me) return;
+
+  int ndouble = 15*nkvec + 1;
+  int size = 2*sizeof(int) + ndouble*sizeof(double);
+
+  double *buf = new double[ndouble];
+  int m = 0;
+  for (int ik = 0; ik < nkvec; ik++)
+    for (int j = 0; j < 3; j++) {
+      buf[m++] = kvecs[ik][j];
+      buf[m++] = fr[ik][j];
+      buf[m++] = fi[ik][j];
+      buf[m++] = prefacN_r[ik][j];
+      buf[m++] = prefacN_i[ik][j];
+    }
+  buf[m++] = lasttime;
+
+  int flag = firstflag;
+  fwrite(&size,sizeof(int),1,fp);
+  fwrite(&nkvec,sizeof(int),1,fp);
+  fwrite(&flag,sizeof(int),1,fp);
+  fwrite(buf,sizeof(double),ndouble,fp);
+
+  delete [] buf;
 }
 
 /* ----------------------------------------------------------------------
-   use selected state info from restart file to restart the Fix
+   restore global state from restart file buffer, on every proc
+   buf may not be aligned for doubles, so copy values out with memcpy
 ------------------------------------------------------------------------- */
 
 void FixFieldForcingGrid::restart(char *buf)
 {
-  int m;
-  double *prev;
-  
-  int nkvec_restart = *((int *) buf);
+  int nkvec_restart,flag;
+  memcpy(&nkvec_restart,buf,sizeof(int));
+  buf += sizeof(int);
+  memcpy(&flag,buf,sizeof(int));
   buf += sizeof(int);
 
   if (nkvec_restart != nkvec)
-    error->all(FLERR,"Fix field/forcing/grid Nkvec not consistent with restart");
+    error->all(FLERR,"Fix field/forcing/grid wave vectors do not match "
+               "restart file");
 
-  prev = (double *) buf;
-  m = 0;
-  for (int i = 0; i < nkvec; i++) {
-    fr_prev[i][0] = prev[m++];
-    fr_prev[i][1] = prev[m++];
-    fr_prev[i][2] = prev[m++];
-  }
-  buf += 3*nkvec*sizeof(double);
+  int ndouble = 15*nkvec + 1;
+  double *dbuf = new double[ndouble];
+  memcpy(dbuf,buf,ndouble*sizeof(double));
 
-  prev = (double *) buf;
-  m = 0;
-  for (int i = 0; i < nkvec; i++) {
-    fi_prev[i][0] = prev[m++];
-    fi_prev[i][1] = prev[m++];
-    fi_prev[i][2] = prev[m++];
-  }
-  buf += 3*nkvec*sizeof(double);
-  
-  laststep = *((bigint *) buf);
+  int m = 0;
+  for (int ik = 0; ik < nkvec; ik++)
+    for (int j = 0; j < 3; j++) {
+      if (dbuf[m++] != kvecs[ik][j]) {
+        delete [] dbuf;
+        error->all(FLERR,"Fix field/forcing/grid wave vectors do not match "
+                   "restart file");
+      }
+      fr[ik][j] = dbuf[m++];
+      fi[ik][j] = dbuf[m++];
+      prefacN_r[ik][j] = dbuf[m++];
+      prefacN_i[ik][j] = dbuf[m++];
+    }
+  lasttime = dbuf[m++];
+  firstflag = flag;
+
+  delete [] dbuf;
+}
+
+/* ---------------------------------------------------------------------- */
+
+double FixFieldForcingGrid::memory_usage()
+{
+  double bytes = 0.0;
+  bytes += (double) maxgrid * 3 * sizeof(double);
+  bytes += (double) nkvec * 3 * 5 * sizeof(double);
+  return bytes;
 }

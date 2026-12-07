@@ -477,6 +477,7 @@ it gives quick access to documentation for all SPARTA commands.
    fix_emit_face
    fix_emit_face_file
    fix_emit_surf
+   fix_field_forcing_grid
    fix_field_grid
    fix_field_particle
    fix_grid_check

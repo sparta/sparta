@@ -147,6 +147,7 @@ simulation, as specified by the associated commands:
 * current simulation time
 * current :doc:`timestep size <timestep>`
 * current timestep number
+* global state of fixes that store it, such as :doc:`fix field/forcing/grid <fix_field_forcing_grid>`
 
 No other information is stored in the restart file.  Specifically,
 information about these simulation entities and their associated
@@ -167,6 +168,15 @@ commands is NOT stored:
 This means any information specified in the original input script by
 these commands needs to be re-specified in the restart input script,
 assuming the continued simulation needs the information.
+
+A few fixes store global state in the restart file, as noted on their
+doc pages, even though the fixes themselves are not stored.  When such
+a fix is defined again after the restart file is read, with the same
+fix ID and style, it re-initializes itself from the stored state, and
+a message saying so is printed.  This must be done before the first
+run after the restart file is read.  When that run starts, a message
+lists any stored state which was not re-assigned to a fix, and the
+stored state is discarded.
 
 Also note that many commands can be used after a restart file is read,
 to override a setting that was stored in the restart file.  For

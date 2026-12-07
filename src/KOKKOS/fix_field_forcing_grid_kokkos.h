@@ -1,7 +1,7 @@
 /* ----------------------------------------------------------------------
    SPARTA - Stochastic PArallel Rarefied-gas Time-accurate Analyzer
-   http://sparta.sandia.gov
-   Steve Plimpton, sjplimp@sandia.gov, Michael Gallis, magalli@sandia.gov
+   http://sparta.github.io
+   Steve Plimpton, sjplimp@gmail.com, Michael Gallis, magalli@sandia.gov
    Sandia National Laboratories
 
    Copyright (2014) Sandia Corporation.  Under the terms of Contract
@@ -22,38 +22,40 @@ FixStyle(field/forcing/grid/kk,FixFieldForcingGridKokkos)
 #define SPARTA_FIX_FIELD_FORCING_GRID_KOKKOS_H
 
 #include "fix_field_forcing_grid.h"
-#include "kokkos_type.h"
 #include "kokkos_base.h"
+#include "kokkos_type.h"
 
 namespace SPARTA_NS {
 
 struct TagFixFieldForcingGrid{};
 
+// the Fourier coefficients are advanced on the host (a few random numbers
+//   per wave vector, identical on every proc), then the per-grid field is
+//   evaluated on the device and published in d_array_grid, which
+//   UpdateKokkos::field_per_grid() reads
+
 class FixFieldForcingGridKokkos : public FixFieldForcingGrid, public KokkosBase {
  public:
   FixFieldForcingGridKokkos(class SPARTA *, int, char **);
   ~FixFieldForcingGridKokkos() override;
-  void init() override;
-  void compute_field() override;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(TagFixFieldForcingGrid, const int&) const;
 
  private:
-  int dimension;
+  int dim;
+  double prd[3],boxlo[3];
 
   t_cell_1d d_cells;
   DAT::tdual_float_2d_lr k_array_grid;
 
   DAT::t_float_1d_3 d_kvecs;
-
-  // field invocation values
-
   DAT::t_float_1d_3 d_prefacN_r;
   DAT::t_float_1d_3 d_prefacN_i;
 
-  double prd[3];
-  double boxlo[3];
+  void grow_array_grid() override;
+  void zero_array_grid() override;
+  void evaluate_field() override;
 };
 
 }
