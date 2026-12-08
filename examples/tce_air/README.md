@@ -55,17 +55,17 @@ outcome.
 
 | step | paper | what is checked |
 |---|---|---|
-| `step1_rates` | Secs. III-IV, VII A; Figs. 1, 4; Table VI | The equilibrium dissociation rate of O2 + N2 reproduces the input Arrhenius rate with the microcanonical factor, for vibrational, electronic and joint ladders and discrete rotation; the earlier treatments (adding electronic energy to the collision energy, leaving it out, instantaneous vibrational DOF) miss it by the amounts the paper derives. |
-| `step2_noneq` | Sec. VII B; Figs. 5-7; Table VII | With vibrational or electronic populations frozen away from the translational temperature, the rate follows an independent quadrature of the ladder average; comparison with Bird's QK model, Park's two-temperature model and QCT data for N2 + N2. |
-| `step3_balance` | Secs. V, VII D; Figs. 9, 10; Table VIII | Derived reverse reactions balance their forward partners: the Zeldovich exchange, three-body recombination with atomic and molecular third bodies, with an equilibrium-constant fit, and the full 11-species mechanism. |
-| `step4_box` | Sec. VII D; Fig. 11 | A closed reacting box with the Zeldovich pair relaxes to the equilibrium composition from both sides, thermostatted and adiabatic, and the internal modes of every species stay at the translational temperature.  A second box (`in.dissbox`) holds N2 and N at equilibrium with N2 + N2 dissociation, its three-body reverse and no vibrational relaxation: the vibrational temperature of N2 stays at the gas temperature, which tests the states given to the three products of a dissociation. |
-| `step5_energy` | Sec. VII E; Table IX | Total energy is conserved through dense reaction cycling only when reaction energies close around cycles and species masses are conserved; each defect alone makes the energy drift. |
-| `step6_noneq_reverse` | Sec. VII F; Table X | The reverse rate responds to the internal temperature with no cell temperature in the model, mode by mode, and recombination responds to the electronic populations, as the microcanonical tables predict. |
-| `step7_cap` | Secs. IV D, VII H; Table XI | Where fitted rates exceed the collision rate, the capped forward rate and its reverse follow the capped fraction of the microcanonical probability, and a reacting gas still reaches the partition-function equilibrium. |
-| `step8_thermo` | Sec. VII G; Fig. 12 | The equilibrium constants of the data files against the NASA Glenn (CEA) database; no SPARTA runs. |
-| `step9_types` | Sec. VII C; Fig. 8 | Exchange (N2 + O), associative ionization (O + N) and charge exchange (O+ + N2): the forward rate reproduces its Arrhenius fit with the microcanonical factor while the earlier treatments miss it by the amounts their quadratures give, and each derived reverse (NO + N, dissociative recombination NO+ + e, N2+ + O) runs at k_f/K_eq, or at its capped fraction where the cap acts. |
+| `step1_rates` | Secs. III-IV, VII A; Fig. 1 | The equilibrium dissociation rate of O2 + N2 reproduces the input Arrhenius rate with the microcanonical factor, for vibrational, electronic and joint ladders and discrete rotation; the earlier treatments (adding electronic energy to the collision energy, leaving it out, instantaneous vibrational DOF) miss it by the amounts the paper derives. |
+| `step2_noneq` | not in the paper | With vibrational or electronic populations frozen away from the translational temperature, the rate follows an independent quadrature of the ladder average; comparison with Bird's QK model, Park's two-temperature model and QCT data for N2 + N2.  A test of the code: the paper no longer discusses the response away from equilibrium. |
+| `step3_balance` | Secs. V, VII C; Figs. 5, 6; Table IV | Derived reverse reactions balance their forward partners: the Zeldovich exchange, three-body recombination with atomic and molecular third bodies, with an equilibrium-constant fit, and the full 11-species mechanism. |
+| `step4_box` | Sec. VII C; Fig. 7; Appendix A | A closed reacting box with the Zeldovich pair relaxes to the equilibrium composition from both sides, thermostatted and adiabatic, and the internal modes of every species stay at the translational temperature.  A second box (`in.dissbox`) holds N2 and N at equilibrium with N2 + N2 dissociation, its three-body reverse and no vibrational relaxation: the vibrational temperature of N2 stays at the gas temperature, which tests the states given to the three products of a dissociation. |
+| `step5_energy` | Sec. VI B (one paragraph) | Total energy is conserved through dense reaction cycling only when reaction energies close around cycles and species masses are conserved; each defect alone makes the energy drift. |
+| `step6_noneq_reverse` | not in the paper | The reverse rate responds to the internal temperature with no cell temperature in the model, mode by mode, and recombination responds to the electronic populations, as the microcanonical tables predict.  A test of the code, as step 2. |
+| `step7_cap` | Sec. VI A; supplement Sec. S2, Tables S3 and S4 | Where fitted rates exceed the collision rate, the capped forward rate and its reverse follow the capped fraction of the microcanonical probability, and a reacting gas still reaches the partition-function equilibrium. |
+| `step8_thermo` | Sec. VII D; Fig. 8 | The equilibrium constants of the data files against the NASA Glenn (CEA) database; no SPARTA runs. |
+| `step9_types` | Secs. VII B, VII C; Fig. 4 | Exchange (N2 + O), associative ionization (O + N) and charge exchange (O+ + N2): the forward rate reproduces its Arrhenius fit with the microcanonical factor while the earlier treatments miss it by the amounts their quadratures give, and each derived reverse (NO + N, dissociative recombination NO+ + e, N2+ + O) runs at k_f/K_eq, or at its capped fraction where the cap acts.  Particles per cell (Sec. VII C): the exchange pair at 15 kK with the same particles in more cells; the derived reverse, which uses no cell temperature, keeps its rate down to 5 particles per cell, where k_f/K_eq evaluated at the temperature of the cell's own particles would be 36% high. |
 
-Figure and table numbers are those of the draft of 2026-11-24 (paper commit be67a3f).
+Figure and table numbers are those of the draft of 2026-12-08 (paper commit 990f5f7).
 
 ## Figures and tables
 
@@ -76,22 +76,19 @@ against the pass window (gray).  `checks.json` has the same numbers.
 
 | step | file | in the paper |
 |---|---|---|
-| `step1_rates` | `fig_progression.pdf` | Fig. 1 |
-| | `fig_eq_discretevib.pdf` | Fig. 4 |
-| | `table_reservoir.tex/.txt` | Table VI |
-| `step2_noneq` | `fig_noneq.pdf` | Fig. 5 |
-| | `fig_reservoir.pdf` | Fig. 6 |
-| | `fig_qk_compare.pdf` | Fig. 7 |
-| | `table_qct.tex/.txt` | Table VII |
-| `step3_balance` | `fig_zeldovich.pdf` | Fig. 9 |
-| | `table_recomb.tex/.txt`, `fig_recomb.pdf` | Table VIII (and as a figure) |
-| | `fig_mechanism.pdf`, `mechanism_*K.txt` | Fig. 10 |
-| `step4_box` | `fig_closedbox.pdf` | Fig. 11 |
-| `step5_energy` | `table_energy.tex/.txt`, `fig_energy.pdf` | Table IX (and as a figure) |
-| `step6_noneq_reverse` | `table_cellT.tex/.txt`, `fig_cellT.pdf` | Table X (and as a figure) |
-| `step7_cap` | `table_captest.tex/.txt`, `fig_cap.pdf` | Table XI; the frozen-reservoir numbers of Sec. VII H |
-| `step8_thermo` | `fig_keq_cea.pdf` | Fig. 12 |
-| `step9_types` | `fig_types.pdf`, `table_types.tex/.txt` | Fig. 8 |
+| `step1_rates` | `fig_eqrates.pdf` | Fig. 1 |
+| | `fig_progression.pdf`, `fig_eq_discretevib.pdf`, `table_reservoir.tex/.txt` | not in the paper (more treatments of the same test case) |
+| `step2_noneq` | `fig_noneq.pdf`, `fig_reservoir.pdf`, `fig_qk_compare.pdf`, `table_qct.tex/.txt` | not in the paper |
+| `step3_balance` | `fig_zeldovich.pdf` | Fig. 5 |
+| | `table_recomb.tex/.txt`, `fig_recomb.pdf` | Table IV (and as a figure) |
+| | `fig_mechanism.pdf`, `mechanism_*K.txt` | Fig. 6 |
+| `step4_box` | `fig_closedbox.pdf` | Fig. 7 |
+| `step5_energy` | `table_energy.tex/.txt`, `fig_energy.pdf` | the drift quoted in Sec. VI B |
+| `step6_noneq_reverse` | `table_cellT.tex/.txt`, `fig_cellT.pdf` | not in the paper |
+| `step7_cap` | `table_captest.tex/.txt`, `fig_cap.pdf` | supplement, Tables S3 and S4 |
+| `step8_thermo` | `fig_keq_cea.pdf` | Fig. 8 |
+| `step9_types` | `fig_types.pdf`, `table_types.tex/.txt` | Fig. 4 |
+| | `table_percell.txt` | the particles-per-cell numbers of Sec. VII C |
 
 The figures are made from the results already on disk:
 `./tce_air.py analyze all` redraws them without running SPARTA, so a

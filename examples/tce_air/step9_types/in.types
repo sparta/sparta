@@ -6,14 +6,16 @@
 # Electrons, where present, are an ordinary species (no ambipolar treatment).
 #
 # Variables: DATA, SEED, T, S1-S4 (species), X1-X4 (mole fractions), TCE
-# (reaction file), NRHO, NP, NSTEP
+# (reaction file), NRHO, NP, NSTEP; optionally NG (cells per side)
 
 seed                ${SEED}
 dimension           3
 global              gridcut 1.0e-5 comm/sort yes
 boundary            rr rr rr
 create_box          0 1.0e-4 0 1.0e-4 0 1.0e-4
-create_grid         2 2 2
+# NG^3 cells: 2 by default; the particles-per-cell scan sets NG
+variable            NG index 2
+create_grid         ${NG} ${NG} ${NG}
 balance_grid        rcb part
 
 species             ${DATA}/air.species ${S1} ${S2} ${S3} ${S4} &

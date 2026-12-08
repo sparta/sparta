@@ -573,6 +573,28 @@ class JointLadder:
         return lhs / ref
 
 
+def cell_temperature_bias(D, fwd, T, N, n=4000):
+    """Mean of a reverse rate k_f(That)/K_eq(That) evaluated at the
+    translational temperature That of the N particles of a cell, relative
+    to its value at the gas temperature T.  At equilibrium
+    That/T = chi2(nu)/nu with nu = 3(N-1), so the bias depends on the data
+    and on N alone; it is 1 for a rate linear in T and for large N.
+    For N >= 4."""
+    nu = 3.0 * (N - 1.0)
+    a = 0.5 * nu
+    sd = math.sqrt(2.0 / nu)
+    # That below 0.02 T carries no weight for N >= 4, and k_f and K_eq
+    # both underflow there
+    x = np.linspace(max(0.02, 1.0 - 8.0 * sd), 1.0 + 12.0 * sd, n)
+    lw = (a - 1.0) * np.log(x) - a * x          # Gamma(a, 1/a) density of x
+    w = np.exp(lw - lw.max())
+    keep = w > 1.0e-12
+    x, w = x[keep], w[keep]
+    kb = np.array([arrhenius(fwd, T * xi) / D.keq(fwd, T * xi) for xi in x])
+    return float(np.sum(w * kb) / np.sum(w) / (arrhenius(fwd, T)
+                                               / D.keq(fwd, T)))
+
+
 def park_ratio(T, Tv, q, eta, Ea_K):
     """Park two-temperature rate k(Ta)/k(T), Ta = T^q Tv^(1-q)"""
     Ta = T ** q * Tv ** (1 - q)

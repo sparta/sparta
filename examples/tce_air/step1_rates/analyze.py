@@ -4,6 +4,9 @@ Produces, in results/step1_rates/:
   fig_progression.pdf     treatments of electronic energy; electronically
                             driven channel
   fig_eq_discretevib.pdf  discrete vibration
+  fig_eqrates.pdf         the two above as one figure: discrete vibration and
+                            electronic energy, standard treatment against the
+                            microcanonical factor (the paper's Fig. 1)
   table_reservoir.tex/.txt  equilibrium rows and frozen-electronic rows
   numbers.json              every number the paper quotes from this step
   results.txt               PASS/FAIL checks against independent references
@@ -208,6 +211,7 @@ def analyze(size="quick"):
     _write_table6(out, tab6, frz)
     _fig1(out, fig1, chan, curves)
     _fig3(out, tab6, th, z0, om, eta, Ea)
+    _fig_eqrates(out, fig1, tab6, curves, th, z0, om, eta, Ea)
     with open(os.path.join(out, "numbers.json"), "w") as fh:
         json.dump({k: v for k, v in num.items()}, fh, indent=1)
     return rep.write()
@@ -328,6 +332,58 @@ def _fig3(out, tab6, th, z0, om, eta, Ea):
     a.legend(loc="upper right", fontsize=7)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_eq_discretevib.pdf"))
+    plt.close(fig)
+
+
+def _fig_eqrates(out, fig1, tab6, curves, th, z0, om, eta, Ea):
+    """equilibrium rate over the input rate: (a) discrete vibration,
+    (b) electronic energy; the standard treatment and the microcanonical
+    factor in each"""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import paper_style as ps
+    ps.apply()
+    fig, (a, b) = plt.subplots(1, 2, figsize=ps.DOUBLE)
+
+    def pts(ax, d, tr, Ts, col, mk, lab, dx=0.0):
+        p = [(T, *d[(tr, T)]) for T in Ts if (tr, T) in d]
+        if p:
+            T_, r_, e_ = zip(*p)
+            ax.errorbar(np.array(T_) / 1e3 + dx, r_, yerr=2 * np.array(e_),
+                        fmt=mk, color=col, mfc="white", ls="none",
+                        elinewidth=ps.LW_THIN, label=lab)
+
+    # (a) discrete vibration
+    Tc = np.linspace(8000.0, 25000.0, 35)
+    a.plot(Tc / 1e3, [R.R_instdof(T, th[0], th[1], z0, om, eta, Ea)
+                      for T in Tc], color=ps.VERM, lw=ps.LW)
+    pts(a, tab6, "inst", (10000, 15000, 20000), ps.VERM, "s",
+        "instantaneous vibrational DOF")
+    pts(a, tab6, "micro", (10000, 15000, 20000), ps.BLUE, "o",
+        "microcanonical factor")
+    a.axhline(1.0, color=ps.BLUE, lw=ps.LW)
+    a.set_xlabel("$T$ (kK)")
+    a.set_ylabel("$k/k_{\\mathrm{Arr}}$")
+    a.set_xlim(8, 25)
+    ps.ticks(a, 5)
+    a.legend(loc="upper right", fontsize=7)
+    ps.panel(a, "(a)")
+
+    # (b) electronic energy, vibration left out
+    Tc = np.linspace(4000.0, 45000.0, 120)
+    Te = (5000, 10000, 20000, 40000)
+    b.plot(Tc / 1e3, [curves["incl"](T) for T in Tc], color=ps.VERM, lw=ps.LW)
+    pts(b, fig1, "incl", Te, ps.VERM, "s",
+        "electronic energy added to $E_c$", dx=-0.4)
+    pts(b, fig1, "micro", Te, ps.BLUE, "o", "microcanonical factor", dx=0.4)
+    b.axhline(1.0, color=ps.BLUE, lw=ps.LW)
+    b.set_xlabel("$T$ (kK)")
+    b.set_xlim(4, 45)
+    b.legend(loc="upper right", fontsize=7)
+    ps.panel(b, "(b)")
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "fig_eqrates.pdf"))
     plt.close(fig)
 
 

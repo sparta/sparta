@@ -6,6 +6,9 @@ Produces, in results/step9_types/:
                          microcanonical factor and the earlier treatments;
                          bottom: derived reverse rate relative to k_f/K_eq
   table_types.tex/.txt   the same numbers
+  table_percell.txt      forward and reverse exchange rates against the
+                         number of particles per cell, with the bias of a
+                         rate evaluated at the cell's own temperature
   numbers.json, results.txt, checks.json, summary.pdf
 
 References (tce_ref.py, from the data files only):
@@ -43,7 +46,8 @@ sys.path.insert(0, HERE)
 import pkg                 # noqa: E402
 import tce_ref as R        # noqa: E402
 sys.modules.pop("runs", None)  # this step's runs.py, not another step's
-from runs import runs, STEP, PAIRS, TYPES_T, treatments  # noqa: E402
+from runs import (runs, STEP, PAIRS, TYPES_T, treatments, OCC_T,  # noqa: E402
+                  PER_CELL)
 
 V = (1.0e-4) ** 3
 DT = 1.0e-9
@@ -169,12 +173,75 @@ def analyze(size="quick"):
                               label="%s, reverse, %.0f K" % (pair, T))
                     row[6:] = [mb, eb, refb]
                 rows.append(row)
+    _occupancy(rep, rl, D, num, out)
     _table(out, rows)
     if rows:
         _fig(out, rows, refs)
     with open(os.path.join(out, "numbers.json"), "w") as fh:
         json.dump(num, fh, indent=1, default=float)
     return rep.write()
+
+
+def _occupancy(rep, rl, D, num, out):
+    """particles per cell: the derived reverse of the exchange pair against
+    k_f/K_eq with the same particles in more cells, and the bias a rate
+    evaluated at the cell's own temperature would have"""
+    sp, x, flab, blab, lab = PAIRS["exch"]
+    fwd = D.reaction(flab)
+    groups = [("exch_micro_T%d_s" % OCC_T, None)] + [
+        ("occ_pc%d_s" % pc, pc) for pc in PER_CELL]
+    res = []
+    for prefix, pc in groups:
+        sel = [r for r in rl if r.tag.startswith(prefix) and r.done()]
+        f_vals, b_vals, Tms = [], [], []
+        for r in sel:
+            mf, mb = measure(r, flab, fwd["reac"]), measure(r, blab,
+                                                            fwd["prod"])
+            if mf is None or mb is None:
+                continue
+            Tms.append(mf[2])
+            f_vals.append((mf[0] / R.arrhenius(fwd, mf[2]), mf[1]))
+            b_vals.append((mb[0] * D.keq(fwd, mb[2])
+                           / R.arrhenius(fwd, mb[2]), mb[1]))
+        if not b_vals:
+            continue
+        NP = sel[0].variables["NP"]
+        ncell = sel[0].variables.get("NG", 2) ** 3
+        res.append((NP / ncell, mean_err(f_vals), mean_err(b_vals),
+                    float(np.mean(Tms))))
+    if len(res) < 2:
+        return
+    rep.info("particles per cell: %s and its derived reverse at %.0f K"
+             % (flab, OCC_T))
+    ref_f, ref_b = res[0][1][0], res[0][2][0]
+    L = ["particles per cell | k_f/k_Arr | k_b/(k_f/K_eq) | "
+         "k_f(T_cell)/K_eq(T_cell), mean over cells"]
+    for N, (mf, ef), (mb, eb), Tm in res:
+        bias = R.cell_temperature_bias(D, fwd, Tm, N)
+        num["occ_%d" % round(N)] = dict(per_cell=N, forward=[mf, 2 * ef],
+                                        reverse=[mb, 2 * eb],
+                                        cell_temperature=bias, T=Tm)
+        L.append("%8.1f | %.3f +/- %.3f | %.3f +/- %.3f | %.3f"
+                 % (N, mf, 2 * ef, mb, 2 * eb, bias))
+        if N == res[0][0]:
+            rep.info("%.0f per cell (reference): forward %.3f, reverse %.3f"
+                     % (N, mf, mb))
+            continue
+        e0 = res[0][2][1]
+        rep.check(abs(mb - ref_b) <= 3 * math.hypot(eb, e0) + TOL,
+                  "%5.1f per cell: reverse k_b/(k_f/K_eq) %.3f +/- %.3f "
+                  "(2 sd), %.3f at %.0f per cell; a cell-temperature rate "
+                  "would be %.3f" % (N, mb, 2 * eb, ref_b, res[0][0], bias),
+                  meas=mb, ref=ref_b, sd=math.hypot(eb, e0), tol=TOL,
+                  label="reverse, %.0f per cell" % N)
+        e0 = res[0][1][1]
+        rep.check(abs(mf - ref_f) <= 3 * math.hypot(ef, e0) + TOL,
+                  "%5.1f per cell: forward k_f/k_Arr %.3f +/- %.3f (2 sd), "
+                  "%.3f at %.0f per cell" % (N, mf, 2 * ef, ref_f, res[0][0]),
+                  meas=mf, ref=ref_f, sd=math.hypot(ef, e0), tol=TOL,
+                  label="forward, %.0f per cell" % N)
+    open(os.path.join(out, "table_percell.txt"), "w").write("\n".join(L)
+                                                            + "\n")
 
 
 def _table(out, rows):

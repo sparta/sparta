@@ -17,6 +17,14 @@ Treatments of the forward reaction:
          (comparison build, in.types_noelec_cmp); only for pairs with a
          molecule
 
+Particles per cell (group occ): the exchange pair at OCC_T with the same
+particles in more cells, PER_CELL particles per cell on average.  The
+derived reverse uses no cell temperature, so its rate must not depend on
+the number of particles in a cell; a rate k_f/K_eq evaluated at the
+temperature of the cell's own particles does (tce_ref.cell_temperature_bias).
+The reservoirs of the pair at OCC_T, 5000 particles per cell at the quick
+size, are the reference.
+
 Electron-impact ionization (N + e --> N+ + e + e) is not here: data/air.tce
 leaves it out because its fits have eta = -3.8, below the TCE bound
 eta > -3/2 of an atom-electron pair (see the comment in data/air.tce).
@@ -56,6 +64,16 @@ TREAT = {
              "partial_energy no vib_energy dof", None),
 }
 
+# particles-per-cell scan of the exchange pair
+OCC_T = 15000.0
+PER_CELL = (40, 10, 5)
+
+
+def occ_ng(NP, per_cell):
+    """cells per side that give about per_cell particles per cell"""
+    return max(2, int(round((NP / per_cell) ** (1.0 / 3.0))))
+
+
 FILES = ("exch.tce", "exch_fwd.tce", "ai.tce", "ai_fwd.tce", "cx.tce",
          "cx_fwd.tce")
 
@@ -91,4 +109,14 @@ def runs(size="quick"):
                         v["VIB"] = vib
                     out.append(_Run(STEP, "%s_%s_T%d_s%d" % (pair, tr, T, s),
                                     deck, v, kind=kind, files=FILES))
+        sp, x = PAIRS["exch"][:2]
+        for pc in PER_CELL:
+            v = dict(DATA=DATA, SEED=seed, T=OCC_T, NRHO=NRHO, NP=sz["NP"],
+                     NSTEP=sz["NSTEP"], TCE="exch.tce",
+                     NG=occ_ng(sz["NP"], pc))
+            for i in range(4):
+                v["S%d" % (i + 1)] = sp[i]
+                v["X%d" % (i + 1)] = x[i]
+            out.append(_Run(STEP, "occ_pc%d_s%d" % (pc, s), "in.types", v,
+                            kind="release", files=FILES))
     return out
