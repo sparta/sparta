@@ -218,7 +218,11 @@ def _fig(out, table, num, refs):
     ax.set_xlabel("$T_{int}$ (K), all internal modes; $T_{tr}$ = %d K"
                   % TTR)
     ax.set_ylabel("rate / rate at $T_{int} = T_{tr}$")
-    ax.legend(loc="upper left")
+    # room below the curves for the legend, which would cover them anywhere
+    # inside the X they form
+    ax.set_ylim(0.045, 6.5)
+    ax.legend(loc="lower center", ncol=2, fontsize=6, columnspacing=1.0,
+              handlelength=1.6)
     ps.panel(ax, "(a)")
     cats, meas, err, pred = [], [], [], []
     for mode in MODES:
@@ -243,7 +247,8 @@ def _fig(out, table, num, refs):
     bx.set_xticklabels(cats, rotation=60, fontsize=6)
     bx.minorticks_off()
     bx.set_ylabel("reverse rate / rate at $T_{tr}$")
-    bx.legend(loc="upper left")
+    bx.set_ylim(0.0, 1.6)          # the legend sits above the tallest bar
+    bx.legend(loc="upper right", ncol=2, fontsize=6.5)
     ps.panel(bx, "(b)")
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_cellT.pdf"))

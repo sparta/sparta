@@ -263,13 +263,13 @@ def _fig_dissbox(out, series_tv, series_x, tv, xn2, x_eq):
                    label="equilibrium")
         ax.set_xlabel("time (ns)")
         ax.set_ylabel(ylab)
-        ax.text(0.97, 0.06, ("second half: " + fmt + " $\\pm$ " + fmt
-                             + " (2 sd)") % (m, 2 * e),
-                transform=ax.transAxes, ha="right", va="bottom", fontsize=7)
-    axs[0].legend(loc="upper right", fontsize=7)
+        ax.set_title(("second half: " + fmt + " $\\pm$ " + fmt
+                      + " (2 sd)") % (m, 2 * e), fontsize=7, loc="right")
+    h, l = axs[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", ncol=2, fontsize=7, frameon=False)
     ps.panel(axs[0], "(a)")
     ps.panel(axs[1], "(b)")
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(os.path.join(out, "fig_dissbox.pdf"))
     plt.close(fig)
 
@@ -294,7 +294,7 @@ def _fig(out, curves, num):
                 ax.axhline(num[key][2], color=ps.PRED, ls=":", lw=ps.LW_THIN,
                            zorder=0)
         ax.set_xlabel("time (\u03bcs)")
-        ax.text(0.97, 0.5, title, transform=ax.transAxes, ha="right",
+        ax.text(0.97, 0.7, title, transform=ax.transAxes, ha="right",
                 va="center", fontsize=7)
     axs[0].set_ylabel("NO/(NO + N$_2$)")
     axs[0].legend(loc="upper right")

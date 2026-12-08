@@ -388,9 +388,9 @@ def _figrec(out, rec):
     constant (dissociation over recombination tallies) relative to the
     partition-function value, with 2 sd"""
     plt, ps = _setup()
-    names = (("atom", "atomic M"), ("atom6765", "atomic M, 6765 K"),
-             ("keq", "K$_{eq}$ fit"), ("mol", "N$_2$ as M"),
-             ("molsmooth", "N$_2$ as M,\ncontinuous vib."))
+    names = (("atom", "atomic M"), ("atom6765", "atomic M"),
+             ("keq", "$K_{\\mathrm{eq}}$ fit"), ("mol", "N$_2$ as M"),
+             ("molsmooth", "N$_2$ as M,\ncont. vib."))
     rows = [(lab, rec[k]) for k, lab in names if k in rec]
     fig, ax = plt.subplots(figsize=ps.SINGLE)
     x = np.arange(len(rows))
@@ -399,8 +399,9 @@ def _figrec(out, rec):
                 mfc="white", ls="none", elinewidth=ps.LW_THIN)
     ax.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     ax.set_xticks(x)
-    ax.set_xticklabels(["%s\n%.0f K" % (lab, r[4]) if "K" not in lab
-                        else lab for lab, r in rows], fontsize=6.5)
+    ax.set_xticklabels(["%s\n%.0f K" % (lab, r[4]) for lab, r in rows],
+                       fontsize=6.5)
+    ax.set_xlim(-0.6, len(rows) - 0.4)
     ax.minorticks_off()
     ax.set_ylabel("measured / partition-function $K_{\\mathrm{eq}}$")
     fig.tight_layout()
@@ -426,8 +427,8 @@ def _figmech(out, mech):
         ax.set_yscale("log")
         ps.plain_log(ax, "y", subs=(0.2, 0.3, 0.5, 1.0, 2.0, 3.0))
         ax.tick_params(axis="x", which="minor", bottom=False, top=False)
-        ax.text(0.01, 0.95, "%d K" % T, transform=ax.transAxes, va="top",
-                fontsize=8)
+        ax.text(0.99, 0.95, "%d K" % T, transform=ax.transAxes, va="top",
+                ha="right", fontsize=8)
     axs[-1].set_xticks(range(len(labs)))
     axs[-1].set_xticklabels([ps.chem(l) for l in labs],
                             rotation=90, fontsize=6)

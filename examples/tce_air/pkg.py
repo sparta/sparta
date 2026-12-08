@@ -367,6 +367,7 @@ def plot_summary(step, items, path):
     ax.set_ylim(-0.7, n - 0.3)
     ax.minorticks_off()
     ax.grid(axis="y", visible=False)
+    ax.ticklabel_format(axis="x", useOffset=False)
     ax.set_xlabel("measured / reference  (bar: 2 sd; gray: pass window)")
     npass = sum(c["ok"] for c in items)
     ax.set_title("%s: %d of %d checks pass%s" % (

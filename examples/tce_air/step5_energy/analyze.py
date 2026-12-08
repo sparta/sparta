@@ -136,7 +136,7 @@ def _fig(out, curves):
     import matplotlib.pyplot as plt
     import paper_style as ps
     ps.apply()
-    fig, ax = plt.subplots(figsize=(3.4, 2.6))
+    fig, ax = plt.subplots(figsize=(5.4, 2.6))
     cols = {"unclosed_unconserved": ps.VERM, "unclosed_conserved": ps.ORANGE,
             "closed_unconserved": ps.PURPLE, "closed_norecomb": ps.GRAY,
             "closed_conserved": ps.BLUE, "full11": ps.BLUE}
@@ -149,7 +149,9 @@ def _fig(out, curves):
     ax.axvspan(100, 300, color=ps.GRAY, alpha=0.08, lw=0)
     ax.set_xlabel("step ($2\\times10^{-11}$ s)")
     ax.set_ylabel("$E/E_0 - 1$")
-    ax.legend(fontsize=5.5, loc="upper left")
+    ax.legend(fontsize=6.5, loc="center left", bbox_to_anchor=(1.02, 0.5),
+              title="reaction energies / masses", title_fontsize=6.5,
+              frameon=False)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_energy.pdf"))
     plt.close(fig)

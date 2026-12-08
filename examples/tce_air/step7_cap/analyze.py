@@ -284,7 +284,7 @@ def _fig(out, num, refs, tab):
     ax.axhline(1.0, color=ps.GRAY, lw=0.8, ls=":")
     ax.set_xlabel("$T$ (K)")
     ax.set_ylabel("rate / fit  (recombination: / $k_{fit}/K_{eq}$)")
-    ax.legend(loc="lower left", fontsize=6.5)
+    ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.94), fontsize=6.5)
     ps.panel(ax, "(a)")
     if tab:
         x = np.arange(len(tab))

@@ -340,7 +340,7 @@ def _fig(out, rows, refs):
         bx.axhline(1.0, color=ps.GRAY, lw=0.7, ls=":")
         blab = ps.chem(PAIRS[pair][3])
         lo, hi = bx.get_ylim()
-        bx.set_ylim(lo, hi + 0.2 * (hi - lo))      # headroom for the label
+        bx.set_ylim(lo, hi + 0.32 * (hi - lo))     # headroom for the label
         bx.text(0.04, 0.95, "reverse " + blab, transform=bx.transAxes, va="top",
                 fontsize=7)
         bx.set_xlabel("$T$ (kK)")
