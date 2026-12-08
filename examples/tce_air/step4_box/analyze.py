@@ -4,12 +4,15 @@ Produces, in results/step4_box/:
   fig_closedbox.pdf  NO fraction of the NO + N2 pool against time,
                        (a) thermostatted at 15 kK, (b) adiabatic, from both
                        sides, with the equilibrium values
+  fig_dissbox.pdf    the dissociation box (in.dissbox): (a) Tv(N2)/T and
+                       (b) the N2 mole fraction against time, every seed
+                       and their mean, with the values they must keep
   numbers.json, results.txt (with the mode temperatures of each species)
 
-The dissociation box (in.dissbox) has no figure: its check is that the
-vibrational temperature of N2, which changes only through dissociation
-by N2 and its three-body reverse, stays at the gas temperature, and that
-the N2 fraction stays at its equilibrium value.
+The dissociation box checks that the vibrational temperature of N2, which
+changes only through dissociation by N2 and its three-body reverse, stays
+at the gas temperature, and that the N2 fraction stays at its equilibrium
+value.
 
 References (tce_ref.py, from the data files only):
   isothermal: K_eq(T) = n_NO n_N/(n_N2 n_O); with n_N2 = n_O and
@@ -189,6 +192,7 @@ def _dissbox(rep, num, size):
         return
     x_eq = xn2_eq(DISS["T"], DISS["NRHO"])
     rat, xs, trot, es, ex = [], [], [], [], []
+    series_tv, series_x = [], []
     for r in sel:
         head, rows = pkg.stats(r.log)
         a = np.array(rows)
@@ -197,6 +201,8 @@ def _dissbox(rep, num, size):
         tv = a[:, col["c_tvibave"]] / a[:, col["c_temp"]]
         x = a[:, col["c_spc[1]"]] / (a[:, col["c_spc[1]"]] +
                                      a[:, col["c_spc[2]"]])
+        series_tv.append((t * DISS["DT"] * 1e9, tv))
+        series_x.append((t * DISS["DT"] * 1e9, x))
         m, e = tail_mean(t, tv)
         rat.append(m)
         es.append(e)
@@ -228,6 +234,44 @@ def _dissbox(rep, num, size):
               "equilibrium %.4f" % (mx, 2 * e_x, x_eq),
               meas=mx, ref=x_eq, sd=e_x, tol=0.003)
     rep.info("the same box: T_rot(N2)/T = %.4f" % float(np.mean(trot)))
+    _fig_dissbox(os.path.join(pkg.results_dir(), STEP), series_tv, series_x,
+                 (m, e), (mx, e_x), x_eq)
+
+
+def _fig_dissbox(out, series_tv, series_x, tv, xn2, x_eq):
+    """every seed (thin) and the mean over seeds (thick) against time; the
+    value each must keep (dotted); the mean of the second half with 2 sd"""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    sys.path.insert(0, os.path.dirname(HERE))
+    import paper_style as ps
+    ps.apply()
+    fig, axs = plt.subplots(1, 2, figsize=ps.DOUBLE)
+    for ax, ser, ref, (m, e), ylab, fmt in (
+            (axs[0], series_tv, 1.0, tv,
+             "$T_{\\mathrm{vib}}$(N$_2$)/$T$", "%.4f"),
+            (axs[1], series_x, x_eq, xn2, "N$_2$ mole fraction", "%.4f")):
+        for t, y in ser:
+            ax.plot(t, y, color=ps.MICRO, lw=0.5, alpha=0.35)
+        n = min(len(t) for t, _ in ser)
+        tm = ser[0][0][:n]
+        ym = np.mean([y[:n] for _, y in ser], axis=0)
+        ax.plot(tm, ym, color=ps.MICRO, lw=ps.LW,
+                label="SPARTA, mean of %d seeds" % len(ser))
+        ax.axhline(ref, color=ps.PRED, ls=":", lw=ps.LW_THIN, zorder=0,
+                   label="equilibrium")
+        ax.set_xlabel("time (ns)")
+        ax.set_ylabel(ylab)
+        ax.text(0.97, 0.06, ("second half: " + fmt + " $\\pm$ " + fmt
+                             + " (2 sd)") % (m, 2 * e),
+                transform=ax.transAxes, ha="right", va="bottom", fontsize=7)
+    axs[0].legend(loc="upper right", fontsize=7)
+    ps.panel(axs[0], "(a)")
+    ps.panel(axs[1], "(b)")
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "fig_dissbox.pdf"))
+    plt.close(fig)
 
 
 def _fig(out, curves, num):

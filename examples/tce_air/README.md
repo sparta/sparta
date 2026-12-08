@@ -83,12 +83,13 @@ against the pass window (gray).  `checks.json` has the same numbers.
 | | `table_recomb.tex/.txt`, `fig_recomb.pdf` | Table IV (and as a figure) |
 | | `fig_mechanism.pdf`, `mechanism_*K.txt` | Fig. 6 |
 | `step4_box` | `fig_closedbox.pdf` | Fig. 7 |
+| | `fig_dissbox.pdf` | not in the paper: the dissociation box behind the 1.002 +/- 0.003 of Sec. VII C and Appendix A, against time |
 | `step5_energy` | `table_energy.tex/.txt`, `fig_energy.pdf` | the drift quoted in Sec. VI B |
 | `step6_noneq_reverse` | `table_cellT.tex/.txt`, `fig_cellT.pdf` | not in the paper |
 | `step7_cap` | `table_captest.tex/.txt`, `fig_cap.pdf` | supplement, Tables S3 and S4 |
 | `step8_thermo` | `fig_keq_cea.pdf` | Fig. 8 |
 | `step9_types` | `fig_types.pdf`, `table_types.tex/.txt` | Fig. 4 |
-| | `table_percell.txt` | the particles-per-cell numbers of Sec. VII C |
+| | `table_percell.txt`, `fig_percell.pdf` | the particles-per-cell numbers of Sec. VII C (the figure is not in the paper) |
 
 The figures are made from the results already on disk:
 `./tce_air.py analyze all` redraws them without running SPARTA, so a

@@ -9,6 +9,9 @@ Produces, in results/step9_types/:
   table_percell.txt      forward and reverse exchange rates against the
                          number of particles per cell, with the bias of a
                          rate evaluated at the cell's own temperature
+  fig_percell.pdf        the same: the derived reverse (measured) and the
+                         cell-temperature rate (computed) against the
+                         number of particles per cell
   numbers.json, results.txt, checks.json, summary.pdf
 
 References (tce_ref.py, from the data files only):
@@ -242,6 +245,40 @@ def _occupancy(rep, rl, D, num, out):
                   label="forward, %.0f per cell" % N)
     open(os.path.join(out, "table_percell.txt"), "w").write("\n".join(L)
                                                             + "\n")
+    _fig_percell(out, res, D, fwd, blab)
+
+
+def _fig_percell(out, res, D, fwd, blab):
+    """rate over k_f/K_eq against particles per cell: the derived reverse
+    as measured, and k_f/K_eq evaluated at the cell's own temperature"""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import paper_style as ps
+    ps.apply()
+    fig, ax = plt.subplots(figsize=ps.SINGLE)
+    Tm = float(np.mean([r[3] for r in res]))
+    Ng = np.geomspace(4.0, 8000.0, 60)
+    ax.plot(Ng, [R.cell_temperature_bias(D, fwd, Tm, n) for n in Ng],
+            color=ps.VERM, lw=ps.LW,
+            label="$k_f/K_{\\mathrm{eq}}$ at the cell's own temperature")
+    ax.errorbar([r[0] for r in res], [r[2][0] for r in res],
+                yerr=[2 * r[2][1] for r in res], fmt="o", color=ps.BLUE,
+                mfc="white", ls="none", elinewidth=ps.LW_THIN,
+                label="derived reverse, SPARTA (2 sd)")
+    ax.axhline(1.0, color=ps.GRAY, lw=0.7, ls=":")
+    ax.set_xscale("log")
+    ax.set_xlim(3.0, 1.0e4)
+    ax.set_ylim(0.9, 1.5)
+    ax.set_xlabel("particles per cell")
+    ax.set_ylabel("rate / ($k_f/K_{\\mathrm{eq}}$)")
+    ax.text(0.97, 0.52, "%s\n%.0f kK, all modes at $T$"
+            % (ps.chem(blab), Tm / 1e3), transform=ax.transAxes, ha="right",
+            va="center", fontsize=7)
+    ax.legend(loc="upper right", fontsize=7)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "fig_percell.pdf"))
+    plt.close(fig)
 
 
 def _table(out, rows):
