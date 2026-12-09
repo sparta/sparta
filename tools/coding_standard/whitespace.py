@@ -57,7 +57,7 @@ def check_trailing_whitespace(f):
     return errors, last_line
 
 def check_tabs(f):
-    pattern = re.compile(r'[^\n]*\t+[^n]*\n$')
+    pattern = re.compile(r'[^\n]*\t+[^\n]*\n$')
     lineno = 1
     errors = set()
 

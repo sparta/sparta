@@ -186,7 +186,7 @@ void ReadSurf::command(int narg, char **arg)
         if (type_custom[ic] != surf->etype[index]) flag = 1;
         if (size_custom[ic] != surf->esize[index]) flag = 1;
         if (flag) error->all(FLERR,"Read_surf custom attributes do not match "
-         		     "already existing custom data");
+                             "already existing custom data");
         index_custom[ic] = index;
         surf->estatus[index] = 0;
       } else {

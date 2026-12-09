@@ -1183,7 +1183,7 @@ void ReadRestart::read_gp_multi_file_less_procs_memlimit(char *file)
         tmp = fread(&n,sizeof(int),1,fp);
         if (tmp != 1) error->one(FLERR,"Unexpected end of restart file");
         if (n < 0) error->one(FLERR,"Invalid buffer length in restart file");
-	n_big = n;
+        n_big = n;
       }
 
       int grid_nlocal;
