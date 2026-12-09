@@ -423,8 +423,13 @@ void FixFieldForcingGrid::write_restart(FILE *fp)
    buf may not be aligned for doubles, so copy values out with memcpy
 ------------------------------------------------------------------------- */
 
-void FixFieldForcingGrid::restart(char *buf)
+void FixFieldForcingGrid::restart(char *buf, int nbytes)
 {
+  // nbytes = size of the state in the restart file, must match write_restart()
+
+  if (nbytes < (int) (2*sizeof(int)))
+    error->all(FLERR,"Invalid fix field/forcing/grid state in restart file");
+
   int nkvec_restart,flag;
   memcpy(&nkvec_restart,buf,sizeof(int));
   buf += sizeof(int);
@@ -436,6 +441,9 @@ void FixFieldForcingGrid::restart(char *buf)
                "restart file");
 
   int ndouble = 15*nkvec + 1;
+  if (nbytes != (int) (2*sizeof(int) + ndouble*sizeof(double)))
+    error->all(FLERR,"Invalid fix field/forcing/grid state in restart file");
+
   double *dbuf = new double[ndouble];
   memcpy(dbuf,buf,ndouble*sizeof(double));
 
