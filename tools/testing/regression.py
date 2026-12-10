@@ -55,7 +55,10 @@
 #        default = none
 #      -custom <file_prefix>
 #        read options from this file_prefix plus test name in each sub-dir, if it exists
-#        valid options are: launch, descriptors, tolerance, error_norm, relative_error
+#        valid options are: launch, descriptors, tolerance, error_norm, relative_error,
+#          run_only, run_only_tolerance, run_only_columns, run_only_ignore_warnings
+#        use a different prefix per harness pass (e.g. -custom options_kk) so
+#          settings meant for one build, like run_only, do not reach another
 #        the number of launches and descriptors must match
 #        lines in file have syntax like:
 #          descriptors = ["1","4","8"]
@@ -74,6 +77,34 @@
 #      -logread <dir module>
 #        path for where to find the log-file reading Python module
 #        default = . log (log.py in this dir or somewhere Python can find it)
+#      -run-only <test1 test2* ...>
+#        run these tests (names as in in.<name>, wildcards allowed) in
+#        run-only mode: they must finish without errors, keep the gold
+#        standard's stats columns and Step values, produce only finite
+#        numbers and no warning that the gold standard does not have, and
+#        keep the run average of each run_only_columns column within
+#        run_only_tolerance (relative) of the gold standard; warnings that
+#        depend on the trajectory are allowed (run_only_ignore_warnings in
+#        an options file adds more); other values
+#        are not compared.  Meant for stochastic tests whose trajectory
+#        legitimately differs from the gold standard, e.g. a threaded
+#        KOKKOS build.  An options file can also set run_only = True
+#        default = none
+#      -run-only-file <file>
+#        run the tests listed in this file in run-only mode, one per line:
+#        <dir>/<name> (dir relative to test_dirs) or <name>, wildcards
+#        allowed, then optionally a run_only_tolerance for that test, or "-"
+#        for structural checks only; "#" starts a comment.  Pass it only for
+#        the build it is meant for, e.g. the KOKKOS pass
+#        default = none
+#      -run-only-tolerance <float>
+#        default relative tolerance for the run_only_columns check
+#        default = 0.10
+#      -run-only-columns <col1 col2 ...>
+#        default stats columns checked against run_only_tolerance; the
+#        default Np is skipped for a test that does not print it, a column
+#        named here or in an options file must be printed
+#        default = Np
 #
 
 usage = """
@@ -100,7 +131,10 @@ usage = """
         only run a single test with this "in" file
       -custom <file_prefix>
         read options from this file_prefix plus test name in each sub-dir, if it exists
-        valid options are: launch, descriptors, tolerance, error_norm, relative_error
+        valid options are: launch, descriptors, tolerance, error_norm, relative_error,
+          run_only, run_only_tolerance, run_only_columns, run_only_ignore_warnings
+        use a different prefix per harness pass (e.g. -custom options_kk) so
+          settings meant for one build, like run_only, do not reach another
         the number of launches and descriptors must match
         lines in file have syntax like:
           descriptors = ["1","4","8"]
@@ -119,6 +153,30 @@ usage = """
       -logread <dir module>
         path for where to find the log-file reading Python module
         default = . log (log.py in this dir or somewhere Python can find it)
+      -run-only <test1 test2* ...>
+        run these tests (in.<name> names, wildcards allowed) in run-only mode:
+        no errors, same stats columns and Step values as the gold standard,
+        finite values, no new kind of warning (except known stochastic
+        ones, see run_only_ignore_warnings), and the run average of each
+        run_only_columns column within run_only_tolerance (relative) of the
+        gold standard; nothing else is compared.  For stochastic tests whose
+        trajectory legitimately differs, e.g. threaded KOKKOS builds.
+        An options file can also set run_only = True
+        default = none
+      -run-only-file <file>
+        run the tests listed in this file in run-only mode, one per line:
+        <dir>/<name> (dir relative to test_dirs) or <name>, wildcards
+        allowed, then optionally a run_only_tolerance for that test, or "-"
+        for structural checks only; "#" starts a comment
+        default = none
+      -run-only-tolerance <float>
+        default relative tolerance for the run_only_columns check
+        default = 0.10
+      -run-only-columns <col1 col2 ...>
+        default stats columns checked against run_only_tolerance; the
+        default Np is skipped for a test that does not print it, a column
+        named here or in an options file must be printed
+        default = Np
 """
 
 import sys
@@ -128,6 +186,7 @@ import re
 import subprocess
 from operator import itemgetter
 from glob import glob
+from fnmatch import fnmatchcase
 import time
 
 import shutil
@@ -145,6 +204,22 @@ default_error_norm = "max"
 default_relative_error = False
 default_tolerance = 1.e-7
 logread = [".","log"]
+run_only_patterns = []
+run_only_entries = []      # [pattern, tolerance or None or "-"] from -run-only-file
+run_only_used = set()      # entries that matched a test
+default_run_only_tolerance = 0.10
+default_run_only_columns = ["Np"]
+default_run_only_columns_explicit = False
+# warnings a run-only test may print although its gold standard does not:
+#   whether they appear depends on the random trajectory, or they were added
+#   to SPARTA after many gold standard logs were blessed and the row by row
+#   comparison never looks at warnings.  options files can add more through
+#   run_only_ignore_warnings (substrings of the warning text)
+default_run_only_ignore_warnings = [
+  "Created unexpected",
+  "Summed TCE reaction probability exceeded",
+  "TCE reaction(s) have a temperature exponent below",
+]
 
 #====================================================
 ### constants
@@ -231,6 +306,9 @@ def run_test(test,lmps,descriptor):
     if (new_flag):
       os.remove(ref)
     return msg
+  if (run_only):
+    return msg + run_only_check(test,log,ref,cdict,cdata,bdict,bdata)
+
   # compare columns
   not_same_rows.clear()
   cols = list(range(len(bdict)))
@@ -341,6 +419,77 @@ def error_check(file,stdout):
   return msg
 
 #====================================================
+### run-only check of a stochastic test
+#====================================================
+# a test whose trajectory may legitimately differ from the gold standard
+# (e.g. KOKKOS with several threads, where random number streams and the
+# order of atomic updates depend on thread scheduling) is only required to
+# run cleanly and stay physically close to the gold standard
+def warning_kinds(file):
+  kinds = set()
+  for line in open(file, "r", errors="replace"):
+    if "WARNING" not in line: continue
+    line = re.sub(r"\(\S+:\d+\)\s*$", "", line.strip())   # (file.cpp:123)
+    line = re.sub(r"[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?", "#", line)
+    kinds.add(line)
+  return kinds
+
+def run_only_check(test,log,ref,cdict,cdata,bdict,bdata):
+  msg = "run-only test: values are checked loosely, not compared row by row\n"
+  fail = False
+  if (cdict != bdict):
+    msg += "!!! stats columns "+str(cdict)+" do not match "+str(bdict)+" in "+ref+"\n"
+    fail = True
+  else:
+    cols = dict(zip(cdict,cdata))
+    gold = dict(zip(bdict,bdata))
+    if "Step" in cols:
+      cstep = [float(v) for v in cols["Step"]]
+      bstep = [float(v) for v in gold["Step"]]
+      if (cstep != bstep):
+        msg += "!!! Step values ("+str(len(cstep))+" rows) do not match "+ref+ \
+               " ("+str(len(bstep))+" rows)\n"
+        fail = True
+    for name in cdict:
+      if not all(math.isfinite(float(v)) for v in cols[name]):
+        msg += "!!! non-finite value in column "+name+"\n"
+        fail = True
+    if not fail:
+      for name in run_only_columns:
+        if name not in cols:
+          # the default column is checked only where the test prints it;
+          #   a column that was asked for must be there
+          if run_only_columns_explicit:
+            msg += "!!! run-only column "+name+" is not in the stats output\n"
+            fail = True
+          else:
+            msg += "run-only column "+name+" is not in the stats output, not checked\n"
+          continue
+        # average over the run, skipping the initial row, which is the same
+        # setup in both runs and would dilute the comparison
+        c = [float(v) for v in cols[name]]
+        b = [float(v) for v in gold[name]]
+        if len(c) > 1: c,b = c[1:],b[1:]
+        cmean = sum(c)/len(c)
+        bmean = sum(b)/len(b)
+        if bmean == 0.0: rel = abs(cmean)
+        else: rel = abs(cmean-bmean)/abs(bmean)
+        msg += "{0:7s}  run average {1:.6g} vs {2:.6g}, relative difference {3:.4g}" \
+               " (tolerance {4})\n".format(name,cmean,bmean,rel,run_only_tolerance)
+        if rel > run_only_tolerance: fail = True
+  new_kinds = warning_kinds(log) - warning_kinds(ref)
+  new_kinds = [kind for kind in new_kinds
+               if not any(w in kind for w in run_only_ignore_warnings)]
+  for kind in sorted(new_kinds):
+    msg += "!!! warning not in gold standard: "+kind+"\n"
+    fail = True
+  if (fail):
+    msg += "!!! test "+test+" FAILED\n"
+  else:
+    msg += "*** test "+test+" passed (run-only)\n"
+  return msg
+
+#====================================================
 ### compare columns of current run and gold standard
 #====================================================
 def compare(name,colA,colB):
@@ -418,11 +567,29 @@ def execute(test):
   relative_error = default_relative_error
   launch = [default_lmps]
   descriptors = [default_descriptor]
+  global run_only,run_only_tolerance,run_only_columns,run_only_ignore_warnings
+  run_only = any(fnmatchcase(test[1],p) for p in run_only_patterns)
+  run_only_tolerance = default_run_only_tolerance
+  run_only_columns = list(default_run_only_columns)
+  # -run-only-file entries name a test as <dir>/<name>, the directory relative
+  #   to test_dirs, or as a bare <name>; the first matching entry applies
+  rel = os.path.relpath(os.path.join(test[0],test[1]),home).replace(os.sep,"/")
+  for i,(pattern,tol) in enumerate(run_only_entries):
+    if fnmatchcase(rel,pattern) or fnmatchcase(test[1],pattern):
+      run_only = True
+      run_only_used.add(i)
+      if tol == "-": run_only_columns = []
+      elif tol is not None: run_only_tolerance = tol
+      break
+  run_only_ignore_warnings = list(default_run_only_ignore_warnings)
   options = custom_file+"."+test[1]
   custom_flag = False
   if os.path.isfile(os.path.join(test[0],options)):
     custom_flag = True
     exec(open(options).read(),globals())
+  global run_only_columns_explicit
+  run_only_columns_explicit = default_run_only_columns_explicit or \
+    run_only_columns != default_run_only_columns
   for i,lmp_args in enumerate(launch):
     start()
     msg += run_test(test[1],lmp_args,descriptors[i])
@@ -433,6 +600,25 @@ def execute(test):
   return msg
 
 #====================================================
+### read a run-only file
+#====================================================
+# one test per line: <dir>/<name> or <name> (wildcards allowed), then
+#   optionally the relative tolerance for the run_only_columns check, or "-"
+#   to check structure only (clean run, Step values, finite numbers, no new
+#   warning); "#" starts a comment
+def read_run_only_file(path):
+  for n,line in enumerate(open(path),1):
+    words = line.split("#")[0].split()
+    if len(words) == 0: continue
+    if len(words) > 2:
+      raise Exception("Invalid line %d in run-only file %s" % (n,path))
+    tol = None
+    if len(words) == 2:
+      if words[1] == "-": tol = "-"
+      else: tol = float(words[1])
+    run_only_entries.append([words[0],tol])
+
+#====================================================
 ### parse inputs
 #====================================================
 def init() :
@@ -440,6 +626,8 @@ def init() :
   global auto_rebless_flag, min_same_rows, custom_file
   global default_error_norm, default_relative_error, default_tolerance
   global logread
+  global default_run_only_tolerance, default_run_only_columns
+  global default_run_only_columns_explicit
 
   # parse input arguments
   if (len(sys.argv) < 4):
@@ -448,6 +636,7 @@ def init() :
   default_descriptor = sys.argv[1]
   default_lmps = sys.argv[2]
   top_dir = os.path.abspath(sys.argv[3])
+  launch_dir = os.getcwd()
   dirs = [name for name in os.listdir(top_dir) if os.path.isdir(os.path.join(top_dir, name))]
   tests = []
   exclude_dirs = []
@@ -459,7 +648,9 @@ def init() :
   cnt = 4
   keywords = ["-auto-rebless","-min-same-rows","-exclude","-only",
               "-customonly","-customtest","-custom","-error_norm",
-              "-relative_error","-tolerance","-logread"]
+              "-relative_error","-tolerance","-logread",
+              "-run-only","-run-only-file","-run-only-tolerance",
+              "-run-only-columns"]
   while (cnt < len(sys.argv)):
     option = sys.argv[cnt]
     if ("-auto-rebless" == option):
@@ -526,6 +717,24 @@ def init() :
     elif ("-logread" == option):
       logread = [os.path.abspath(sys.argv[cnt+1]),sys.argv[cnt+2]]
       cnt += 3
+    elif ("-run-only" == option):
+      cnt += 1
+      while cnt < len(sys.argv) and sys.argv[cnt] not in keywords:
+        run_only_patterns.append(sys.argv[cnt])
+        cnt += 1
+    elif ("-run-only-file" == option):
+      read_run_only_file(os.path.join(launch_dir,sys.argv[cnt+1]))
+      cnt += 2
+    elif ("-run-only-tolerance" == option):
+      default_run_only_tolerance = float(sys.argv[cnt+1])
+      cnt += 2
+    elif ("-run-only-columns" == option):
+      cnt += 1
+      default_run_only_columns = []
+      default_run_only_columns_explicit = True
+      while cnt < len(sys.argv) and sys.argv[cnt] not in keywords:
+        default_run_only_columns.append(sys.argv[cnt])
+        cnt += 1
     else:
       raise Exception("Invalid optional arguements for regression.py")
 
@@ -584,6 +793,13 @@ def init() :
   print("default norm:",default_error_norm)
   print("default tolerance:",default_tolerance)
   print("default relative error:",default_relative_error)
+  if len(run_only_patterns) > 0 or len(run_only_entries) > 0:
+    if len(run_only_patterns) > 0:
+      print("run-only tests:"," ".join(run_only_patterns))
+    if len(run_only_entries) > 0:
+      print("run-only file entries:",len(run_only_entries))
+    print("default run-only columns:"," ".join(default_run_only_columns))
+    print("default run-only tolerance:",default_run_only_tolerance)
   print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
   print()
   print("subdirs =",dirs)
@@ -606,11 +822,14 @@ if __name__ == '__main__':
   fail_list = []
   nwarnings = 0
   warn_list = []
+  run_only_list = []
 
   # run the tests
 
   for test in tests:
     msg = execute(test)
+    if "passed (run-only)" in msg or "run-only test:" in msg:
+      run_only_list.append(test)
     if (fail_pattern.search(msg)) :
       nfails += 1
       fail_list.append(test)
@@ -631,6 +850,17 @@ if __name__ == '__main__':
     print("!!!",nfails,"of",ntests,"tests failed")
     for test in fail_list:
       print(test)
+  if (len(run_only_list) > 0):
+    print("\nThese tests ran in run-only mode (not compared row by row)")
+    for test in run_only_list:
+      print(test)
+  unused = [e[0] for i,e in enumerate(run_only_entries) if i not in run_only_used]
+  if (len(unused) > 0):
+    # e.g. a test renamed or removed in test_dirs; not a failure, since a
+    #   run selected with -only or -customtest skips most entries
+    print("\nRun-only file entries that matched no test:")
+    for name in unused:
+      print(name)
   if (nwarnings > 0):
     print("\n!!! Warnings were generated in the following tests")
     for test in warn_list:
