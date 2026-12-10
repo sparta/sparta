@@ -1,0 +1,168 @@
+SPARTA (27 Aug 2026)
+Running on 4 MPI task(s)
+################################################################################
+# 3d flow around porous media
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed	    	    12345
+dimension   	    3
+global              gridcut 0.0 comm/sort yes
+
+boundary	    o r r
+
+create_box  	    0 20 0 20 0 20
+Created orthogonal box = (0 0 0) to (20 20 20)
+create_grid 	    20 20 20 block * * *
+Created 8000 child grid cells
+  CPU time = 0.00166299 secs
+  create/ghost percent = 46.7735 53.2265
+
+balance_grid        rcb cell
+Balance grid migrated 4000 cells
+  CPU time = 0.00293122 secs
+  reassign/sort/migrate/ghost percent = 11.4586 0.614966 66.6971 21.2293
+
+global		    nrho 1 fnum 1
+
+species		    air.species O
+mixture		    air O vstream 100.0 0 0 temp 300.0
+
+surf_collide	    1 diffuse 300.0 1.0
+surf_react          2 global 0.5 0.0
+
+compute             10 react/isurf/grid all 2
+#fix                 10 ave/grid all 1 100 100 c_10[*]
+#dump                10 grid all 100 tmp.grid id c_10[1]
+
+global              surfs implicit
+
+fix                 ablate ablate all 1 1.0 c_10[1]
+read_isurf          all 20 20 20 binary.21x21x21 99.5 ablate
+  9261 corner points
+  30768 33232 pushed corner pt values
+  0.390196 19.6098 xlo xhi
+  0.390196 19.6098 ylo yhi
+  0.390196 19.6098 zlo zhi
+  0.551821 min triangle edge length
+  0.131855 min triangle area
+  7810 = cells with surfs
+  21340 = total surfs in all grid cells
+  5 = max surfs in one grid cell
+  0.551821 = min surf-size/cell-size ratio
+  7810 0 = cells overlapping surfs, overlap cells with unmarked corner pts
+  96 94 7810 = cells outside/inside/overlapping surfs
+  5511 2026 233 40 = surf cells with 1,2,etc splits
+  2803.1 2803.1 = cell-wise and global flow volume
+  CPU time = 0.0318635 secs
+  read/create-surfs percent = 3.74138 96.2586
+
+surf_modify         all collide 1 react 2
+
+create_particles    air n 0 twopass
+Created 2803 particles
+  CPU time = 0.007284 secs
+fix		    in emit/face air xlo twopass
+
+fix                 check grid/check 1 warn
+
+timestep 	    1e-3
+
+#dump                2 image all 100 binary.*.ppm type type pdiam 0.0000015 particle yes #                    sline no 0.002 surf proc 0.03 size 1024 1024 #                    axes yes 1 0.01 zoom 1.2
+#dump_modify	    2 pad 4 pcolor * blue backcolor white
+
+stats		    10
+stats_style	    step cpu np nscoll nsreact f_ablate
+run 		    200
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 1.5625 1.5625 1.5625
+  grid      (ave,min,max) = 1.88879 1.88879 1.88879
+  surf      (ave,min,max) = 0.651245 0.640625 0.666016
+  modify    (ave,min,max) = 0.717767 0.690125 0.740898
+  total     (ave,min,max) = 4.82031 4.79889 4.85821
+Step CPU Np Nscoll Nsreact f_ablate 
+       0            0     2803        0        0      1059270 
+      10   0.22552396      709      182       87      1056927 
+      20   0.48024722      436      135       70      1056172 
+      30   0.74944213      372      103       53      1055584 
+      40    1.0202269      342      111       60      1055063 
+      50    1.2929056      354       92       41      1054574 
+      60    1.5637158      365      126       59      1054024 
+      70    1.8263616      358      105       59      1053470 
+      80    2.0166366      374      109       59      1052942 
+      90    2.2029744      366      111       62      1052420 
+     100    2.3839845      370      132       63      1051867 
+     110    2.5635666      327      105       52      1051329 
+     120    2.7424148      355      106       53      1050797 
+     130    2.9224334      366      111       56      1050234 
+     140    3.1009926      355       98       47      1049739 
+     150    3.2786909      367      127       64      1049216 
+     160     3.459415      352       97       57      1048677 
+     170    3.6375347      356      115       64      1048147 
+     180      3.81242      371      133       76      1047620 
+     190    3.9871741      396      107       51      1047084 
+     200    4.1624964      415      122       57      1046560 
+Loop time of 4.16264 on 4 procs for 200 steps with 415 particles
+Performance: 48.046 timesteps/s, 19.939 kparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 0.001672   | 0.0050547  | 0.0085389  |   4.6 |  0.12
+Coll    | 0          | 0          | 0          |   0.0 |  0.00
+Sort    | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.0022227  | 0.0023365  | 0.0025269  |   0.2 |  0.06
+Modify  | 4.144      | 4.1457     | 4.1474     |   0.1 | 99.59
+Output  | 0.00079389 | 0.001239   | 0.0025673  |   2.2 |  0.03
+MPI Sync| 0.0021438  | 0.007917   | 0.013557   |   6.2 |  0.19
+Other   |            | 0.0004353  |            |       |  0.01
+
+Particle moves    = 84052 (84.1K)
+Cells touched     = 167457 (0.167M)
+Particle comms    = 1475 (1.48K)
+Boundary collides = 5940 (5.94K)
+Boundary exits    = 6908 (6.91K)
+SurfColl checks   = 432386 (0.432M)
+SurfColl occurs   = 25491 (25.5K)
+Surf reactions    = 12710 (12.7K)
+Collide attempts  = 0 (0K)
+Collide occurs    = 0 (0K)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 5048
+Particle-moves/step: 420.26
+Cell-touches/particle/step: 1.9923
+Particle comm iterations/step: 2.18
+Particle fraction communicated: 0.0175487
+Particle fraction colliding with boundary: 0.0706705
+Particle fraction exiting boundary: 0.0821872
+Surface-checks/particle/step: 5.14427
+Surface-collisions/particle/step: 0.303277
+Surf-reactions/particle/step: 0.151216
+Collision-attempts/particle/step: 0
+Collisions/particle/step: 0
+Reactions/particle/step: 0
+
+Surface reaction tallies:
+  id 2 style global #-of-reactions 2
+    reaction all: 12710
+    reaction delete: 12710
+
+Particles: 103.75 ave 206 max 5 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+Cells:      3215.5 ave 3338 max 3075 min
+Histogram: 1 0 0 0 1 0 1 0 0 1
+GhostCell: 420 ave 420 max 420 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+EmptyCell: 420 ave 420 max 420 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+Surfs:    5340.5 ave 5456 max 5250 min
+Histogram: 2 0 0 0 0 0 1 0 0 1
+GhostSurf: 0 ave 0 max 0 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
