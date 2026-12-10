@@ -28,9 +28,11 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# Define jobs: mpi, mpi-stubs, mpi-kokkos-exact, and bigbig
+# Define jobs: changes, mpi, vtk, mpi-stubs, mpi-kokkos-exact, bigbig and doc
 # Each jobs runs on ubuntu-24.04 and uses the cmake build system. All jobs
 # enable the FFT package (PKG_FFT). All jobs except for bigbig run ctest.
+# The vtk job builds with the VTK package and runs only the examples/vtk
+# tests, so the other jobs need not install VTK.
 # The mpi-kokkos-exact job runs the regression tests under KOKKOS
 # ("-k on -sf kk") using the Serial backend and SPARTA_KOKKOS_EXACT so results
 # match the non-KOKKOS gold-standard logs. It uses a real MPI build so the
@@ -43,9 +45,56 @@ env:
 #     capped at 1 GB and entries unused for 14 days are evicted.
 #   - The apt packages are cached where the mirror makes them slow: libvtk9
 #     pulls in a full Java JDK.  Each key names its package list, so
-#     changing the list starts a fresh cache.
+#     changing the list starts a fresh cache, and the ISO week, so the
+#     cache follows Ubuntu's package updates: each week's first run restores
+#     the previous week's cache, downloads only what changed, and saves.
 jobs:
+  # Which parts of the tree a pull request changes, so a job with nothing
+  # to check skips; GitHub counts a skipped job as passing, so a required
+  # check is not left waiting.  Pushes and manual runs check everything,
+  # which also keeps the caches saved on master, that every pull request
+  # starts from, up to date.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      doc: ${{ steps.filter.outputs.doc }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+        fetch-depth: 2
+
+    - name: List changed files
+      id: filter
+      env:
+        EVENT: ${{ github.event_name }}
+      run: |
+        if [ "$EVENT" != "pull_request" ]; then
+          echo "code=true" >> "$GITHUB_OUTPUT"
+          echo "doc=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        # a pull_request run checks out the merge of the pull request into
+        # its base, whose first parent is the base
+        files=$(git diff --name-only HEAD^1 HEAD)
+        printf '%s\n' "$files"
+        # anything outside doc/ can change what the build jobs check
+        if printf '%s\n' "$files" | grep -qv '^doc/'; then
+          echo "code=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "code=false" >> "$GITHUB_OUTPUT"
+        fi
+        # the doc job also checks the style listings against src/
+        if printf '%s\n' "$files" | grep -qE '^(doc/|src/|\.github/workflows/main\.yml$)'; then
+          echo "doc=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "doc=false" >> "$GITHUB_OUTPUT"
+        fi
+
   mpi:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -55,17 +104,23 @@ jobs:
         persist-credentials: false
 
     # Make the apt download cache writable so actions/cache can restore .deb
-    # files into it before "apt install" runs. libvtk9-dev pulls in a large
-    # dependency tree, a Java JDK among it; caching the debs avoids
-    # re-downloading them each run.
+    # files into it before "apt install" runs.
     - name: Prepare apt cache
       run: sudo chmod -R a+rwx /var/cache/apt/archives
+
+    # A new cache key each week: a key that is found is never saved again,
+    # so a fixed key kept the first set of .debs forever, and apt downloaded
+    # every package Ubuntu had updated since, on every run
+    - name: Week for the apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
     - name: Cache apt packages
       uses: actions/cache@v6
       with:
         path: /var/cache/apt/archives
-        key: apt-archives-ubuntu-24.04-openmpi-vtk9-python3-ccache
+        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-ccache
 
     - name: Cache ccache
       uses: actions/cache@v6
@@ -82,7 +137,108 @@ jobs:
         # sudo resets the environment, so set DEBIAN_FRONTEND on the command
         sudo DEBIAN_FRONTEND=noninteractive apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+          openmpi-bin libopenmpi-dev python3-dev ccache
+        # drop .debs of versions the mirror no longer has, so the cache
+        # carried from week to week does not keep growing
+        sudo apt-get autoclean
+
+    - name: Configure
+      run: |
+        mkdir build
+        cd build
+        cmake -C ../cmake/presets/mpi.cmake \
+          -DSPARTA_ENABLE_TESTING=ON \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DPKG_FFT=ON \
+          -DPKG_PYTHON=ON \
+          ../cmake
+
+    - name: Build
+      run: |
+        cd build
+        ccache -z -M 1G
+        make -j4
+        ccache -s
+        ccache --evict-older-than 14d
+
+    # ctest starts the slowest tests first when it knows how long each
+    # takes; keep those times from run to run, as with ccache
+    - name: Cache ctest test times
+      uses: actions/cache@v6
+      with:
+        path: build/Testing/Temporary/CTestCostData.txt
+        key: ctest-costs-mpi-${{ github.sha }}
+        restore-keys: ctest-costs-mpi-
+
+    - name: Test
+      run: |
+        cd build
+        find -name 'log.archive*'
+        sudo rm /bin/sh
+        sudo ln -s /bin/bash /bin/sh
+        ctest --output-on-failure -j4
+
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: 'mpi-Artifacts'
+        path: 'build/examples/'
+
+  # The VTK dump styles, tested alone: libvtk9-dev pulls in a Java JDK and
+  # much more (about 300 MB), so the other jobs do not install it and do
+  # not wait for it
+  vtk:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    # Make the apt download cache writable so actions/cache can restore .deb
+    # files into it before "apt install" runs. libvtk9-dev pulls in a large
+    # dependency tree, a Java JDK among it; caching the debs avoids
+    # re-downloading them each run.
+    - name: Prepare apt cache
+      run: sudo chmod -R a+rwx /var/cache/apt/archives
+
+    # A new cache key each week: a key that is found is never saved again,
+    # so a fixed key kept the first set of .debs forever, and apt downloaded
+    # every package Ubuntu had updated since, on every run
+    - name: Week for the apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache apt packages
+      uses: actions/cache@v6
+      with:
+        path: /var/cache/apt/archives
+        key: apt-archives-ubuntu-24.04-openmpi-vtk9-python3-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-vtk9-python3-ccache
+
+    - name: Cache ccache
+      uses: actions/cache@v6
+      with:
+        path: ${{ github.workspace }}/.ccache
+        key: ccache-vtk-${{ github.sha }}
+        restore-keys: ccache-vtk-
+
+    - name: Install Dependencies
+      run: |
+        # Keep downloaded .deb files so actions/cache can save them for reuse.
+        echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' \
+          | sudo tee /etc/apt/apt.conf.d/99keep-debs
+        # sudo resets the environment, so set DEBIAN_FRONTEND on the command
+        sudo DEBIAN_FRONTEND=noninteractive apt-get update
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
           openmpi-bin libopenmpi-dev libvtk9-dev python3-dev ccache
+        # drop .debs of versions the mirror no longer has, so the cache
+        # carried from week to week does not keep growing
+        sudo apt-get autoclean
 
     - name: Configure
       run: |
@@ -106,20 +262,26 @@ jobs:
         ccache -s
         ccache --evict-older-than 14d
 
+    # ctest starts the slowest tests first when it knows how long each
+    # takes; keep those times from run to run, as with ccache
+    - name: Cache ctest test times
+      uses: actions/cache@v6
+      with:
+        path: build/Testing/Temporary/CTestCostData.txt
+        key: ctest-costs-vtk-${{ github.sha }}
+        restore-keys: ctest-costs-vtk-
+
     - name: Test
       run: |
         cd build
         find -name 'log.archive*'
         sudo rm /bin/sh
         sudo ln -s /bin/bash /bin/sh
-        ctest --output-on-failure -j4
+        ctest --output-on-failure -j4 -R '\.in\.vtk'
 
-    - uses: actions/upload-artifact@v7
-      if: always()
-      with:
-        name: 'mpi-Artifacts'
-        path: 'build/examples/'
   mpi-stubs:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -160,6 +322,15 @@ jobs:
         ccache -s
         ccache --evict-older-than 14d
 
+    # ctest starts the slowest tests first when it knows how long each
+    # takes; keep those times from run to run, as with ccache
+    - name: Cache ctest test times
+      uses: actions/cache@v6
+      with:
+        path: build/Testing/Temporary/CTestCostData.txt
+        key: ctest-costs-mpi-stubs-${{ github.sha }}
+        restore-keys: ctest-costs-mpi-stubs-
+
     - name: Test
       run: |
         cd build
@@ -174,6 +345,8 @@ jobs:
     #    name: 'mpi-stubs-Artifacts'
     #    path: 'build/examples/'
   mpi-kokkos-exact:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -187,11 +360,19 @@ jobs:
     - name: Prepare apt cache
       run: sudo chmod -R a+rwx /var/cache/apt/archives
 
+    # A new cache key each week: a key that is found is never saved again,
+    # so a fixed key kept the first set of .debs forever, and apt downloaded
+    # every package Ubuntu had updated since, on every run
+    - name: Week for the apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
     - name: Cache apt packages
       uses: actions/cache@v6
       with:
         path: /var/cache/apt/archives
-        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache
+        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-ccache
 
     - name: Cache ccache
       uses: actions/cache@v6
@@ -208,13 +389,18 @@ jobs:
         sudo DEBIAN_FRONTEND=noninteractive apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
           openmpi-bin libopenmpi-dev python3-dev ccache
+        # drop .debs of versions the mirror no longer has, so the cache
+        # carried from week to week does not keep growing
+        sudo apt-get autoclean
 
     - name: Configure
       # Build the KOKKOS package with the Serial backend and SPARTA_KOKKOS_EXACT
       # so that KOKKOS reproduces the non-KOKKOS results exactly. This allows the
       # KOKKOS build to be regression tested against the existing (non-KOKKOS)
       # gold-standard log files. SPARTA_SPA_ARGS passes the KOKKOS command-line
-      # args ("-k on -sf kk") to the sparta binary for every test. A real MPI
+      # args ("-k on -sf kk") to the sparta binary for every test, with
+      # react/retry so tests whose reactions outgrow the preallocated Kokkos
+      # buffers (in.ambi) grow them and retry instead of stopping. A real MPI
       # build (kokkos_mpi_only preset) is used so the regression tests run with
       # both 1 and 4 MPI ranks.
       run: |
@@ -229,7 +415,7 @@ jobs:
           -DKokkos_ENABLE_OPENMP=OFF \
           -DPKG_FFT=ON \
           -DPKG_PYTHON=ON \
-          -DSPARTA_SPA_ARGS='-k on -sf kk' \
+          -DSPARTA_SPA_ARGS='-k on -sf kk -pk kokkos react/retry yes' \
           ../cmake
 
     - name: Build
@@ -240,6 +426,15 @@ jobs:
         ccache -s
         ccache --evict-older-than 14d
 
+    # ctest starts the slowest tests first when it knows how long each
+    # takes; keep those times from run to run, as with ccache
+    - name: Cache ctest test times
+      uses: actions/cache@v6
+      with:
+        path: build/Testing/Temporary/CTestCostData.txt
+        key: ctest-costs-mpi-kokkos-exact-${{ github.sha }}
+        restore-keys: ctest-costs-mpi-kokkos-exact-
+
     - name: Test
       run: |
         cd build
@@ -248,6 +443,8 @@ jobs:
         sudo ln -s /bin/bash /bin/sh
         ctest --output-on-failure -j4
   bigbig:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -261,11 +458,19 @@ jobs:
     - name: Prepare apt cache
       run: sudo chmod -R a+rwx /var/cache/apt/archives
 
+    # A new cache key each week: a key that is found is never saved again,
+    # so a fixed key kept the first set of .debs forever, and apt downloaded
+    # every package Ubuntu had updated since, on every run
+    - name: Week for the apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
     - name: Cache apt packages
       uses: actions/cache@v6
       with:
         path: /var/cache/apt/archives
-        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache
+        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-ccache
 
     - name: Cache ccache
       uses: actions/cache@v6
@@ -282,6 +487,9 @@ jobs:
         sudo DEBIAN_FRONTEND=noninteractive apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
           openmpi-bin libopenmpi-dev python3-dev ccache
+        # drop .debs of versions the mirror no longer has, so the cache
+        # carried from week to week does not keep growing
+        sudo apt-get autoclean
 
     - name: Configure
       run: |
@@ -309,6 +517,8 @@ jobs:
   # rather than reaching the web site; --keep-going reports all of them
   # instead of stopping at the first.
   doc:
+    needs: changes
+    if: needs.changes.outputs.doc == 'true'
     runs-on: ubuntu-22.04
     # Both ends of the Python range, because they do not resolve to the
     # same Sphinx and the two do not report the same things.  Sphinx 9

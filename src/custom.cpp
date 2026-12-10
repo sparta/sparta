@@ -921,7 +921,54 @@ bigint Custom::set_grid(int groupbit, Region *region,
 
   memory->destroy(choose);
 
+  // the sub cells of a split cell were skipped above: give them its values
+
+  grid_copy_to_sub_cells(cindex);
+
   return count;
+}
+
+/* ----------------------------------------------------------------------
+   copy grid custom attribute cindex (all columns of an array) from each
+     owned split cell to its sub cells
+   a sub cell holds its own copy of its split cell's custom values, made
+     by Grid::add_sub_cell() when the sub cell is created.  custom set,
+     file and coarse actions assign values to split and unsplit cells only,
+     so without this the sub cells keep stale values (0 for a new
+     attribute) until a migration recreates them, and anything that loops
+     over all owned cells (e.g. compute reduce, dump grid) sees results
+     that depend on the decomposition
+---------------------------------------------------------------------- */
+
+void Custom::grid_copy_to_sub_cells(int cindex)
+{
+  Grid::ChildCell *cells = grid->cells;
+  Grid::SplitInfo *sinfo = grid->sinfo;
+  int nglocal = grid->nlocal;
+  int ctype = grid->etype[cindex];
+  int csize = grid->esize[cindex];
+  int iwhich = grid->ewhich[cindex];
+
+  for (int i = 0; i < nglocal; i++) {
+    int nsplit = cells[i].nsplit;
+    if (nsplit <= 1) continue;
+    int *csubs = sinfo[cells[i].isplit].csubs;
+    for (int k = 0; k < nsplit; k++) {
+      int m = csubs[k];
+      if (m < 0 || m >= nglocal || m == i) continue;
+      if (ctype == INT) {
+        if (csize == 0) grid->eivec[iwhich][m] = grid->eivec[iwhich][i];
+        else
+          for (int j = 0; j < csize; j++)
+            grid->eiarray[iwhich][m][j] = grid->eiarray[iwhich][i][j];
+      } else {
+        if (csize == 0) grid->edvec[iwhich][m] = grid->edvec[iwhich][i];
+        else
+          for (int j = 0; j < csize; j++)
+            grid->edarray[iwhich][m][j] = grid->edarray[iwhich][i][j];
+      }
+    }
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -1313,6 +1360,12 @@ bigint Custom::read_file(int mode, int colcount,
   delete [] iarray;
   delete [] darray;
 
+  // values were assigned by cell ID, which reaches split cells but not
+  //   their sub cells: give the sub cells their split cell's values
+
+  if (mode == GRID)
+    for (int j = 0; j < colcount; j++) grid_copy_to_sub_cells(cindex[j]);
+
   return count;
 }
 
@@ -1671,6 +1724,11 @@ bigint Custom::coarse_tree_neighbor_assign(int external, int colcount,
   delete [] dvec;
   delete [] iarray;
   delete [] darray;
+
+  // sub cells were skipped above: give them their split cell's values
+
+  if (mode == GRID)
+    for (int j = 0; j < colcount; j++) grid_copy_to_sub_cells(cindex[j]);
 
   return count;
 }

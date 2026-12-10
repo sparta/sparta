@@ -29,7 +29,7 @@ if(SPARTA_ENABLE_TESTING)
       "spiky"
       "sphere"
       "jagged"
-      # FAILING."implicit"
+      "implicit"
       "free"
       "flowfile"
       "emit"
@@ -58,35 +58,23 @@ if(SPARTA_ENABLE_TESTING)
       "optmove"
       "torque"
       "forcing")
+  # suites whose inputs need an optional package (fft, python, vtk) are
+  # added in common/process/sparta_build_options.cmake when it is enabled
 
+  # Tests that are not run.  Every other input in an enabled suite runs, in
+  # about two minutes or less at one MPI rank.
   set(SPARTA_DISABLED_TESTS
-      "in.ablation.3d.reactions" # Failing
-      "in.axi" # Failing
-      "in.collide" # Failing
-      "in.ambi" # Failing
-      "in.cylinder" # Long runtime
-      "in.jagged.3d" # Long runtime
-      "in.jagged.3d.distributed" # Long runtime
-      "in.custom.cube.read.restart" # Failing
-      "in.custom.cube.set.restart" # Failing
-      "in.custom.step.read.restart" # Failing
-      "in.custom.step.set.restart" # Failing
-      # The two stages of the write_isurf/read_isurf round trip. Stage 1
-      # writes a corner point file into the shared suite run directory under
-      # a fixed name, which would race with itself when ctest runs the mpi_1
-      # and mpi_4 copies of the test concurrently, and stage 2 consumes that
-      # file so it cannot run standalone. They are kept as a documented
-      # example pair; create_isurf itself is covered by the two
-      # in.exp2imp.axi.* tests above.
-      "in.exp2imp.axi.spherecone.readback"
-      "in.exp2imp.axi.spherecone.readback2"
-      # Ablation driven by particle flux over 500 steps. The surface geometry
-      # is deterministic, but the incident flux that drives it is stochastic
-      # and amplifies last-bit floating point differences between platforms,
-      # so a gold standard log for it is not portable (compare in.axi above).
-      # Kept as a runnable example.
-      "in.ablate.axi.spherecone"
+      "in.cylinder" # runs out of memory on a 16 GB machine
+      # need sdata.20x20x10x10x10, a 33 MB surface file made by
+      # tools/jagged3d.py (see jagged/README), and run long
+      "in.jagged.3d"
+      "in.jagged.3d.distributed"
+      # needs binary.101x101x101 (tools/implicit_grid.py, see implicit/README)
+      # and runs about 2.5 minutes at one rank
+      "in.implicit.3d.big"
   )
+  # Tests that read files another test writes run after it; see
+  # sparta_test_chain() in examples/CMakeLists.txt.
 
   # When running the KOKKOS regression tests (SPARTA_KOKKOS_EXACT, run with
   # "-k on -sf kk"), skip the inputs that use features which are not yet

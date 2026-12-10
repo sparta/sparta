@@ -163,8 +163,8 @@ write_surf      tmp.cube.set.data.surf2 type &
 write_grid      tmp.cube.set.data.grid2 &
                 custom ivec custom iarray custom dvec custom darray
 
-#write_restart   tmp.cube.read.restart
-write_restart   tmp.cube.read.restart.% fileper 2
+#write_restart   tmp.cube.set.restart
+write_restart   tmp.cube.set.restart.% fileper 2
 
 # remove all custom surfs
 

@@ -161,8 +161,8 @@ write_surf      tmp.step.set.data.surf2 type &
 write_grid      tmp.step.set.data.grid2 &
                 custom ivec custom iarray custom dvec custom darray
 
-#write_restart   tmp.step.read.restart
-write_restart   tmp.step.read.restart.% fileper 2
+#write_restart   tmp.step.set.restart
+write_restart   tmp.step.set.restart.% fileper 2
 
 # remove all custom attributes
 

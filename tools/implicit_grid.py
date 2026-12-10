@@ -38,13 +38,13 @@ file = args[5]
 if dim < 2 or dim > 3: error()
 if nx < 3 or ny < 3: error()
 if dim == 2 and nz != 1: error()
-if dim == 3 and nz < 3: error
+if dim == 3 and nz < 3: error()
 
 # a = 2d or 3d grid with C-style ordering
 # to match SPARTA, x varies fastest, y middle, z slowest
 
 if dim == 2: a = np.empty([ny,nx],np.uint8)
-else: a = np.empty([nz,ny,ny],np.uint8)
+else: a = np.empty([nz,ny,nx],np.uint8)
 
 # populate grid
 # interior = random ints from 0 to 255 inclusive
@@ -67,9 +67,8 @@ else:
 
 # output as binary file
 # xyz = 2 or 3 ints, bytes = contents of array in C order
-# better to use tobytes() instead of tostring() ??
 
 if dim == 2: xyz = struct.pack("2i",nx,ny)
 else: xyz = struct.pack("3i",nx,ny,nz)
-bytes = a.tostring()
-open(file,'w').write(xyz+bytes)
+bytes = a.tobytes()
+open(file,'wb').write(xyz+bytes)
