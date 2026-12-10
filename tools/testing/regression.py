@@ -117,7 +117,7 @@ usage = """
     test_dirs = list of one or more dirs to recursively search for scripts
       scripts = any in.* file
     options = one or more keyword/value pairs
-      wildcards are expanded by Python, not the shell, so it may be necessary to escape * as \*
+      wildcards are expanded by Python, not the shell, so it may be necessary to escape * as \\*
       -exclude <subdir1 subdir2* ...>
         do not run tests from these sub-dirs or their children
         default = none
