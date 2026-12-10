@@ -387,10 +387,16 @@ def extract_data(file,stdout):
     msg += "Invalid logfile found\n"
     return [False,dictionary,data,msg]
 
-  for name in lg.names:
-    if (name == "CPU"): continue
-    dictionary.append(name)
-    data.append(lg.get(name))
+  # a malformed log (e.g. stats rows of different lengths) must fail this
+  #   test, not stop the whole regression run
+  try:
+    for name in lg.names:
+      if (name == "CPU"): continue
+      dictionary.append(name)
+      data.append(lg.get(name))
+  except Exception:
+    msg += "Invalid logfile found\n"
+    return [False,dictionary,data,msg]
   return [True,dictionary,data,msg]
 
 #====================================================
