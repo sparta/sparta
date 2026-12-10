@@ -43,7 +43,9 @@ env:
 #     capped at 1 GB and entries unused for 14 days are evicted.
 #   - The apt packages are cached where the mirror makes them slow: libvtk9
 #     pulls in a full Java JDK.  Each key names its package list, so
-#     changing the list starts a fresh cache.
+#     changing the list starts a fresh cache, and the ISO week, so the
+#     cache follows Ubuntu's package updates: each week's first run restores
+#     the previous week's cache, downloads only what changed, and saves.
 jobs:
   mpi:
     runs-on: ubuntu-24.04
@@ -61,11 +63,19 @@ jobs:
     - name: Prepare apt cache
       run: sudo chmod -R a+rwx /var/cache/apt/archives
 
+    # A new cache key each week: a key that is found is never saved again,
+    # so a fixed key kept the first set of .debs forever, and apt downloaded
+    # every package Ubuntu had updated since, on every run
+    - name: Week for the apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
     - name: Cache apt packages
       uses: actions/cache@v6
       with:
         path: /var/cache/apt/archives
-        key: apt-archives-ubuntu-24.04-openmpi-vtk9-python3-ccache
+        key: apt-archives-ubuntu-24.04-openmpi-vtk9-python3-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-vtk9-python3-ccache
 
     - name: Cache ccache
       uses: actions/cache@v6
@@ -83,6 +93,9 @@ jobs:
         sudo DEBIAN_FRONTEND=noninteractive apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
           openmpi-bin libopenmpi-dev libvtk9-dev python3-dev ccache
+        # drop .debs of versions the mirror no longer has, so the cache
+        # carried from week to week does not keep growing
+        sudo apt-get autoclean
 
     - name: Configure
       run: |
@@ -187,11 +200,19 @@ jobs:
     - name: Prepare apt cache
       run: sudo chmod -R a+rwx /var/cache/apt/archives
 
+    # A new cache key each week: a key that is found is never saved again,
+    # so a fixed key kept the first set of .debs forever, and apt downloaded
+    # every package Ubuntu had updated since, on every run
+    - name: Week for the apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
     - name: Cache apt packages
       uses: actions/cache@v6
       with:
         path: /var/cache/apt/archives
-        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache
+        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-ccache
 
     - name: Cache ccache
       uses: actions/cache@v6
@@ -208,6 +229,9 @@ jobs:
         sudo DEBIAN_FRONTEND=noninteractive apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
           openmpi-bin libopenmpi-dev python3-dev ccache
+        # drop .debs of versions the mirror no longer has, so the cache
+        # carried from week to week does not keep growing
+        sudo apt-get autoclean
 
     - name: Configure
       # Build the KOKKOS package with the Serial backend and SPARTA_KOKKOS_EXACT
@@ -263,11 +287,19 @@ jobs:
     - name: Prepare apt cache
       run: sudo chmod -R a+rwx /var/cache/apt/archives
 
+    # A new cache key each week: a key that is found is never saved again,
+    # so a fixed key kept the first set of .debs forever, and apt downloaded
+    # every package Ubuntu had updated since, on every run
+    - name: Week for the apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
     - name: Cache apt packages
       uses: actions/cache@v6
       with:
         path: /var/cache/apt/archives
-        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache
+        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-ccache
 
     - name: Cache ccache
       uses: actions/cache@v6
@@ -284,6 +316,9 @@ jobs:
         sudo DEBIAN_FRONTEND=noninteractive apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
           openmpi-bin libopenmpi-dev python3-dev ccache
+        # drop .debs of versions the mirror no longer has, so the cache
+        # carried from week to week does not keep growing
+        sudo apt-get autoclean
 
     - name: Configure
       run: |
