@@ -85,6 +85,19 @@
 #        one hung test cannot stall the whole run (it runs in its own process
 #        group, which is killed)
 #        default = 0 (no limit)
+#      -rebless <"True" or "False">
+#        replace the gold standard of every test that runs cleanly but fails
+#        its comparison with the log of this run; the gold standard keeps its
+#        file name.  Tests that pass, or whose run errors out, are untouched
+#        default = "False"
+#      -rerun-failed <file>
+#        run only the tests listed as failed in this earlier regression.py
+#        output
+#        default = none
+#      -rebless-failed <file>
+#        same as -rerun-failed <file> -rebless True: rerun the tests that
+#        failed in that output and rebless the ones that still fail
+#        default = none
 #      -run-only <test1 test2* ...>
 #        run these tests (names as in in.<name>, wildcards allowed) in
 #        run-only mode: they must finish without errors, keep the gold
@@ -166,6 +179,19 @@ usage = """
         one hung test cannot stall the whole run (it runs in its own process
         group, which is killed)
         default = 0 (no limit)
+      -rebless <"True" or "False">
+        replace the gold standard of every test that runs cleanly but fails
+        its comparison with the log of this run; the gold standard keeps its
+        file name.  Tests that pass, or whose run errors out, are untouched
+        default = "False"
+      -rerun-failed <file>
+        run only the tests listed as failed in this earlier regression.py
+        output
+        default = none
+      -rebless-failed <file>
+        same as -rerun-failed <file> -rebless True: rerun the tests that
+        failed in that output and rebless the ones that still fail
+        default = none
       -run-only <test1 test2* ...>
         run these tests (in.<name> names, wildcards allowed) in run-only mode:
         no errors, same stats columns and Step values as the gold standard,
@@ -198,6 +224,7 @@ import math
 import re
 import subprocess
 import signal
+import ast
 from operator import itemgetter
 from glob import glob
 from fnmatch import fnmatchcase
@@ -219,6 +246,8 @@ default_relative_error = False
 default_tolerance = 1.e-7
 logread = [".","log"]
 test_timeout = 0           # seconds per test run, 0 = no limit
+rebless_flag = False       # -rebless: replace failing gold standards
+rerun_failed = None        # -rerun-failed: [dir,test] pairs from an earlier run
 run_only_patterns = []
 run_only_entries = []      # [pattern, tolerance or None or "-"] from -run-only-file
 run_only_used = set()      # entries that matched a test
@@ -383,6 +412,9 @@ def run_test(test,lmps,descriptor):
   [bpassing,bdict,bdata,bmsg] = extract_data(ref,None);
   if (cmsg != ""): msg += log+": "+cmsg
   if (bmsg != ""): msg += ref+": "+bmsg
+  if (cpassing and not bpassing and rebless_flag):
+    return msg + rebless(test,log,ref,"reblessed") + \
+      "*** test "+test+" passed (reblessed)\n"
   fail = False
   if (not cpassing or not bpassing) : fail = True
   if (fail) :
@@ -390,6 +422,9 @@ def run_test(test,lmps,descriptor):
     return msg
   if (run_only):
     rmsg = run_only_check(test,log,ref,cdict,cdata,bdict,bdata)
+    if (fail_pattern.search(rmsg) and rebless_flag):
+      return msg + rmsg.replace("FAILED","failed the run-only check") + \
+        rebless(test,log,ref,"reblessed") + "*** test "+test+" passed (reblessed)\n"
     if (not fail_pattern.search(rmsg) and auto_rebless_flag):
       rmsg += rebless(test,log,ref,"has been auto-reblessed")
     return msg + rmsg
@@ -399,6 +434,9 @@ def run_test(test,lmps,descriptor):
   cols = list(range(len(bdict)))
   if (len(cdata) != len(bdata)):
     msg += "!!! data size "+str(len(cdata))+" does not match data "+str(len(bdata))+" in "+ref+"\n";
+    if (rebless_flag):
+      return msg + rebless(test,log,ref,"reblessed") + \
+        "*** test "+test+" passed (reblessed)\n"
     msg += "!!! test "+test+" FAILED\n"
     return msg
   i = 0
@@ -421,7 +459,10 @@ def run_test(test,lmps,descriptor):
       shutil.copyfile(ref,"old_"+ref+"_"+dmy+"_"+hms)
       shutil.copyfile(log,ref)
       msg += "WARNING: Gold standard for test "+test+" has been auto-reblessed\n"
-  if (fail) :
+  if (fail and rebless_flag) :
+    msg += rebless(test,log,ref,"reblessed")
+    msg += "*** test "+test+" passed (reblessed)\n"
+  elif (fail) :
     msg += "!!! test "+test+" FAILED\n"
   else :
     msg += "*** test "+test+" passed\n"
@@ -678,7 +719,7 @@ def execute(test):
   # an options file may set any global; the ones that are not reset above
   #   for every test are restored after it, so they apply to this test only
   saved = {k:globals()[k] for k in ("min_same_rows","auto_rebless_flag",
-           "custom_file","test_timeout")}
+           "custom_file","rebless_flag","test_timeout")}
   if os.path.isfile(os.path.join(test[0],options)):
     custom_flag = True
     exec(open(options).read(),globals())
@@ -719,6 +760,27 @@ def read_run_only_file(path):
     run_only_entries.append([words[0],tol])
 
 #====================================================
+### read the failed tests from an earlier run's output
+#====================================================
+# the list regression.py prints after "!!! N of M tests failed", one
+#   ['<dir>', '<test>'] per line; an output with no failures gives []
+def read_failed_tests(path):
+  failed = []
+  reading = False
+  found_end = False
+  for line in open(path, errors="replace"):
+    if re.match(r"^!!! \d+ of \d+ tests failed", line):
+      reading = found_end = True
+      continue
+    if "*** no failures ***" in line: found_end = True
+    if reading:
+      if not line.startswith("['"): break
+      failed.append(ast.literal_eval(line.strip()))
+  if not found_end:
+    raise Exception("No regression.py result found in "+path)
+  return [[os.path.normpath(d),t] for d,t in failed]
+
+#====================================================
 ### parse inputs
 #====================================================
 def init() :
@@ -728,7 +790,7 @@ def init() :
   global logread
   global default_run_only_tolerance, default_run_only_columns
   global default_run_only_columns_explicit
-  global test_timeout, narrowed
+  global test_timeout, rebless_flag, rerun_failed, narrowed
 
   # parse input arguments
   if (len(sys.argv) < 4):
@@ -751,7 +813,8 @@ def init() :
               "-customonly","-customtest","-custom","-error_norm",
               "-relative_error","-tolerance","-logread",
               "-run-only","-run-only-file","-run-only-tolerance",
-              "-run-only-columns","-timeout"]
+              "-run-only-columns","-timeout","-rebless","-rerun-failed",
+              "-rebless-failed"]
   while (cnt < len(sys.argv)):
     option = sys.argv[cnt]
     if ("-auto-rebless" == option):
@@ -826,6 +889,16 @@ def init() :
     elif ("-timeout" == option):
       test_timeout = float(sys.argv[cnt+1])
       cnt += 2
+    elif ("-rebless" == option):
+      flag = sys.argv[cnt+1].lower()
+      if flag not in ("true","false"):
+        raise Exception("Invalid optional arguements for regression.py")
+      rebless_flag = (flag == "true")
+      cnt += 2
+    elif ("-rerun-failed" == option or "-rebless-failed" == option):
+      rerun_failed = read_failed_tests(os.path.join(launch_dir,sys.argv[cnt+1]))
+      if ("-rebless-failed" == option): rebless_flag = True
+      cnt += 2
     elif ("-run-only-file" == option):
       read_run_only_file(os.path.join(launch_dir,sys.argv[cnt+1]))
       cnt += 2
@@ -889,7 +962,11 @@ def init() :
     tests.append([dir,test])
     os.chdir(home)
 
-  narrowed = len(only_dirs) > 0 or len(only_tests) > 0
+  # only rerun the tests an earlier run reported as failed
+  if rerun_failed != None:
+    tests = [t for t in tests if [os.path.normpath(t[0]),t[1]] in rerun_failed]
+    ntests = len(tests)
+  narrowed = len(only_dirs) > 0 or len(only_tests) > 0 or rerun_failed != None
 
   # print header
   print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
@@ -900,6 +977,8 @@ def init() :
   print("default tolerance:",default_tolerance)
   print("default relative error:",default_relative_error)
   if test_timeout > 0: print("timeout per test run:",test_timeout,"s")
+  if rebless_flag: print("rebless: gold standards of failing tests are replaced")
+  if rerun_failed != None: print("rerunning the tests that failed earlier:",len(rerun_failed))
   if len(run_only_patterns) > 0 or len(run_only_entries) > 0:
     if len(run_only_patterns) > 0:
       print("run-only tests:"," ".join(run_only_patterns))
@@ -930,6 +1009,7 @@ if __name__ == '__main__':
   nwarnings = 0
   warn_list = []
   run_only_list = []
+  rebless_list = []
 
   # run the tests
 
@@ -937,6 +1017,8 @@ if __name__ == '__main__':
     msg = execute(test)
     if "passed (run-only)" in msg or "run-only test:" in msg:
       run_only_list.append(test)
+    if "passed (reblessed)" in msg:
+      rebless_list.append(test)
     if (fail_pattern.search(msg)) :
       nfails += 1
       fail_list.append(test)
@@ -960,6 +1042,10 @@ if __name__ == '__main__':
   if (len(run_only_list) > 0):
     print("\nThese tests ran in run-only mode (not compared row by row)")
     for test in run_only_list:
+      print(test)
+  if (len(rebless_list) > 0):
+    print("\nThese tests failed and their gold standards were reblessed")
+    for test in rebless_list:
       print(test)
   unused = [e[0] for i,e in enumerate(run_only_entries) if i not in run_only_used]
   if (len(unused) > 0 and not narrowed):
