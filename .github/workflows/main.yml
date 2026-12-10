@@ -28,7 +28,7 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# Define jobs: mpi, mpi-stubs, mpi-kokkos-exact, and bigbig
+# Define jobs: changes, mpi, mpi-stubs, mpi-kokkos-exact, bigbig and doc
 # Each jobs runs on ubuntu-24.04 and uses the cmake build system. All jobs
 # enable the FFT package (PKG_FFT). All jobs except for bigbig run ctest.
 # The mpi-kokkos-exact job runs the regression tests under KOKKOS
@@ -47,7 +47,52 @@ env:
 #     cache follows Ubuntu's package updates: each week's first run restores
 #     the previous week's cache, downloads only what changed, and saves.
 jobs:
+  # Which parts of the tree a pull request changes, so a job with nothing
+  # to check skips; GitHub counts a skipped job as passing, so a required
+  # check is not left waiting.  Pushes and manual runs check everything,
+  # which also keeps the caches saved on master, that every pull request
+  # starts from, up to date.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      doc: ${{ steps.filter.outputs.doc }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+        fetch-depth: 2
+
+    - name: List changed files
+      id: filter
+      env:
+        EVENT: ${{ github.event_name }}
+      run: |
+        if [ "$EVENT" != "pull_request" ]; then
+          echo "code=true" >> "$GITHUB_OUTPUT"
+          echo "doc=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        # a pull_request run checks out the merge of the pull request into
+        # its base, whose first parent is the base
+        files=$(git diff --name-only HEAD^1 HEAD)
+        printf '%s\n' "$files"
+        # anything outside doc/ can change what the build jobs check
+        if printf '%s\n' "$files" | grep -qv '^doc/'; then
+          echo "code=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "code=false" >> "$GITHUB_OUTPUT"
+        fi
+        # the doc job also checks the style listings against src/
+        if printf '%s\n' "$files" | grep -qE '^(doc/|src/|\.github/workflows/main\.yml$)'; then
+          echo "doc=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "doc=false" >> "$GITHUB_OUTPUT"
+        fi
+
   mpi:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -119,6 +164,15 @@ jobs:
         ccache -s
         ccache --evict-older-than 14d
 
+    # ctest starts the slowest tests first when it knows how long each
+    # takes; keep those times from run to run, as with ccache
+    - name: Cache ctest test times
+      uses: actions/cache@v6
+      with:
+        path: build/Testing/Temporary/CTestCostData.txt
+        key: ctest-costs-mpi-${{ github.sha }}
+        restore-keys: ctest-costs-mpi-
+
     - name: Test
       run: |
         cd build
@@ -133,6 +187,8 @@ jobs:
         name: 'mpi-Artifacts'
         path: 'build/examples/'
   mpi-stubs:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -173,6 +229,15 @@ jobs:
         ccache -s
         ccache --evict-older-than 14d
 
+    # ctest starts the slowest tests first when it knows how long each
+    # takes; keep those times from run to run, as with ccache
+    - name: Cache ctest test times
+      uses: actions/cache@v6
+      with:
+        path: build/Testing/Temporary/CTestCostData.txt
+        key: ctest-costs-mpi-stubs-${{ github.sha }}
+        restore-keys: ctest-costs-mpi-stubs-
+
     - name: Test
       run: |
         cd build
@@ -187,6 +252,8 @@ jobs:
     #    name: 'mpi-stubs-Artifacts'
     #    path: 'build/examples/'
   mpi-kokkos-exact:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -266,6 +333,15 @@ jobs:
         ccache -s
         ccache --evict-older-than 14d
 
+    # ctest starts the slowest tests first when it knows how long each
+    # takes; keep those times from run to run, as with ccache
+    - name: Cache ctest test times
+      uses: actions/cache@v6
+      with:
+        path: build/Testing/Temporary/CTestCostData.txt
+        key: ctest-costs-mpi-kokkos-exact-${{ github.sha }}
+        restore-keys: ctest-costs-mpi-kokkos-exact-
+
     - name: Test
       run: |
         cd build
@@ -274,6 +350,8 @@ jobs:
         sudo ln -s /bin/bash /bin/sh
         ctest --output-on-failure -j4
   bigbig:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -346,6 +424,8 @@ jobs:
   # rather than reaching the web site; --keep-going reports all of them
   # instead of stopping at the first.
   doc:
+    needs: changes
+    if: needs.changes.outputs.doc == 'true'
     runs-on: ubuntu-22.04
     # Both ends of the Python range, because they do not resolve to the
     # same Sphinx and the two do not report the same things.  Sphinx 9
