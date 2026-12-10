@@ -214,7 +214,9 @@ jobs:
       # so that KOKKOS reproduces the non-KOKKOS results exactly. This allows the
       # KOKKOS build to be regression tested against the existing (non-KOKKOS)
       # gold-standard log files. SPARTA_SPA_ARGS passes the KOKKOS command-line
-      # args ("-k on -sf kk") to the sparta binary for every test. A real MPI
+      # args ("-k on -sf kk") to the sparta binary for every test, with
+      # react/retry so tests whose reactions outgrow the preallocated Kokkos
+      # buffers (in.ambi) grow them and retry instead of stopping. A real MPI
       # build (kokkos_mpi_only preset) is used so the regression tests run with
       # both 1 and 4 MPI ranks.
       run: |
@@ -229,7 +231,7 @@ jobs:
           -DKokkos_ENABLE_OPENMP=OFF \
           -DPKG_FFT=ON \
           -DPKG_PYTHON=ON \
-          -DSPARTA_SPA_ARGS='-k on -sf kk' \
+          -DSPARTA_SPA_ARGS='-k on -sf kk -pk kokkos react/retry yes' \
           ../cmake
 
     - name: Build
