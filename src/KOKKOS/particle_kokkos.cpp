@@ -25,6 +25,7 @@
 #include "collide.h"
 #include "random_mars.h"
 #include "random_knuth.h"
+#include "rand_pool_wrap.h"
 #include "memory_kokkos.h"
 #include "error.h"
 #include "kokkos.h"
@@ -117,8 +118,8 @@ static int cellcount_target(int need, int nlocal_in, int ngrid_in,
 ParticleKokkos::ParticleKokkos(SPARTA *sparta) : Particle(sparta)
 {
   // NOTE: the weight_rand_pool seed cannot be set here.  Every other Kokkos
-  //   class seeds its pool in the constructor initializer list with
-  //   12345 + comm->me, but those are all styles the input script creates,
+  //   class seeds its pool from update->ranmaster when it is created or
+  //   initialized, but those are all styles the input script creates,
   //   long after SPARTA::create() has finished.  ParticleKokkos is built by
   //   create() itself, at sparta.cpp:484, three lines BEFORE comm exists
   //   (:487), and comm is not NULL-initialized -- so reading comm->me there
@@ -1187,11 +1188,15 @@ void ParticleKokkos::post_weight_device()
   auto d_cinfo = grid_kk->k_cinfo.view_device();
 
   // seed on first use: comm does not exist yet when this class is constructed
-  //   (see the constructor).  the seed matches every other Kokkos style's
+  //   (see the constructor).  as for every other Kokkos style the seed comes
+  //   from update->ranmaster, which the input script's seed command sets,
+  //   through a host RNG set up like Particle's wrandom
 
   if (!weight_rand_pool_seeded) {
+    RanKnuth wseed(update->ranmaster->uniform());
+    wseed.reset(update->ranmaster->uniform(),comm->me,100);
     weight_rand_pool =
-      Kokkos::Random_XorShift64_Pool<DeviceType>(12345 + comm->me);
+      Kokkos::Random_XorShift64_Pool<DeviceType>(kokkos_rand_pool_seed(&wseed,comm->me));
     weight_rand_pool_seeded = 1;
   }
 
