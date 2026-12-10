@@ -34,7 +34,8 @@
 #    options = one or more keyword/value pairs
 #      wildcards are expanded by Python, not the shell, so it may be necessary to escape * as \*
 #
-#"Gold standard" logfiles are automatically generated if they don't exist:
+#"Gold standard" logfiles (log.gold.<descriptor>.<test>, or exactly one
+#  log.<date>.<descriptor>.<test>) are automatically generated if they don't exist:
 #  the test then runs once, its log becomes the gold standard, and it passes
 #  if that run is clean (a warning notes that nothing was compared)
 
@@ -79,6 +80,11 @@
 #      -logread <dir module>
 #        path for where to find the log-file reading Python module
 #        default = . log (log.py in this dir or somewhere Python can find it)
+#      -timeout <seconds>
+#        stop a test run after this many seconds and count it as failed, so
+#        one hung test cannot stall the whole run (it runs in its own process
+#        group, which is killed)
+#        default = 0 (no limit)
 #      -run-only <test1 test2* ...>
 #        run these tests (names as in in.<name>, wildcards allowed) in
 #        run-only mode: they must finish without errors, keep the gold
@@ -155,6 +161,11 @@ usage = """
       -logread <dir module>
         path for where to find the log-file reading Python module
         default = . log (log.py in this dir or somewhere Python can find it)
+      -timeout <seconds>
+        stop a test run after this many seconds and count it as failed, so
+        one hung test cannot stall the whole run (it runs in its own process
+        group, which is killed)
+        default = 0 (no limit)
       -run-only <test1 test2* ...>
         run these tests (in.<name> names, wildcards allowed) in run-only mode:
         no errors, same stats columns and Step values as the gold standard,
@@ -186,6 +197,7 @@ import os
 import math
 import re
 import subprocess
+import signal
 from operator import itemgetter
 from glob import glob
 from fnmatch import fnmatchcase
@@ -206,6 +218,7 @@ default_error_norm = "max"
 default_relative_error = False
 default_tolerance = 1.e-7
 logread = [".","log"]
+test_timeout = 0           # seconds per test run, 0 = no limit
 run_only_patterns = []
 run_only_entries = []      # [pattern, tolerance or None or "-"] from -run-only-file
 run_only_used = set()      # entries that matched a test
@@ -247,6 +260,61 @@ def stop():
   return dt
 
 #====================================================
+### run SPARTA once, with an optional time limit
+#====================================================
+# returns "" or a message if the run had to be killed.  the command runs in
+#   its own process group so a timeout kills mpiexec and every local rank,
+#   not just the shell
+def run_command(lmps,input,log,stdout):
+  cmd = lmps+" -in "+input+" -log "+log+" >& "+stdout
+  proc = subprocess.Popen([cmd], shell=True, executable="/bin/bash",
+                          start_new_session=True)
+  try:
+    proc.wait(timeout=(test_timeout if test_timeout > 0 else None))
+    return ""
+  except subprocess.TimeoutExpired:
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+      try:
+        os.killpg(proc.pid, sig)
+      except ProcessLookupError:
+        break
+      try:
+        proc.wait(timeout=10)
+        break
+      except subprocess.TimeoutExpired:
+        continue
+    return "!!! timed out after "+str(test_timeout)+" s\n"
+
+#====================================================
+### find the gold standard of a test
+#====================================================
+# returns [ref,msg]: ref = file name or None, msg = why there is none.
+#   log.gold.<descriptor>.<test> is the stable name; otherwise exactly one
+#   log.<anything>.<descriptor>.<test> is accepted, ignoring log.archive.*
+#   copies (used only when nothing else exists, newest first), because
+#   which of several files glob returns first is not defined
+def find_gold(descriptor,test):
+  stable = "log.gold."+descriptor+"."+test
+  if os.path.isfile(stable): return [stable,""]
+  candidates = sorted(glob("log.*."+descriptor+"."+test))
+  dated = [c for c in candidates if not c.startswith("log.archive.")]
+  if len(dated) == 1: return [dated[0],""]
+  if len(dated) > 1:
+    return [None,"!!! more than one gold standard: "+" ".join(dated)+"\n"]
+  archive = [c for c in candidates if c.startswith("log.archive.")]
+  if len(archive) > 0: return [max(archive,key=os.path.getmtime),""]
+  return [None,""]
+
+#====================================================
+### replace a gold standard with the log of this run
+#====================================================
+# the gold standard keeps its file name, so in a repository a rebless is a
+#   change to that file's contents, not a new file
+def rebless(test,log,ref,why):
+  shutil.copyfile(log,ref)
+  return "WARNING: gold standard "+ref+" for test "+test+" "+why+"\n"
+
+#====================================================
 ### run a regression test
 #====================================================
 def run_test(test,lmps,descriptor):
@@ -269,11 +337,11 @@ def run_test(test,lmps,descriptor):
     print("relative error =",relative_error)
     sys.stdout.flush()
 
-  # check if gold standard exists, if not create it
-  system_name = platform.system()
-  gold_standard = glob("log.*"+"."+descriptor+"."+test)
-  if (len(gold_standard) > 0):
-    ref = (gold_standard)[0];
+  # find the gold standard; if there is none, create it
+  [ref,gmsg] = find_gold(descriptor,test)
+  if (gmsg != ""):
+    return msg + gmsg + "!!! test "+test+" FAILED\n"
+  if (ref != None):
     print("gold standard =",ref)
     sys.stdout.flush()
   else:
@@ -282,18 +350,14 @@ def run_test(test,lmps,descriptor):
     #   would double the time and, for a deterministic build, compare a run
     #   with itself, so the test passes if this run is clean
     msg += add_test(test,lmps,descriptor)
-    gold_standard = glob("log.*"+"."+descriptor+"."+test)
-    if (fail_pattern.search(msg) or len(gold_standard) == 0):
-      if not fail_pattern.search(msg):
-        msg += "!!! test "+test+" FAILED\n"
+    if (fail_pattern.search(msg)):
       return msg
-    ref = (gold_standard)[0];
-    [passing,bdict,bdata,emsg] = extract_data(ref,stdout);
+    ref = "log.gold."+descriptor+"."+test
+    [passing,bdict,bdata,emsg] = extract_data(log,stdout)
     msg += emsg
     if (not passing):
-      os.remove(ref)
-      msg += "!!! test "+test+" FAILED\n"
-      return msg
+      return msg + "!!! test "+test+" FAILED\n"
+    shutil.copyfile(log,ref)
     msg += "WARNING: no gold standard for test "+test+": generated "+ref+ \
            " from this run, nothing compared\n"
     msg += "*** test "+test+" passed\n"
@@ -305,23 +369,30 @@ def run_test(test,lmps,descriptor):
   if (os.path.isfile(log)): os.remove(log)
   if (os.path.isfile(stdout)): os.remove(stdout)
   # run the test
-  subprocess.call([lmps+" -in "+input+" -log "+log+" >& "+stdout], shell=True, executable="/bin/bash");
+  tmsg = run_command(lmps,input,log,stdout)
+  if (tmsg != ""):
+    return msg + tmsg + "!!! test "+test+" FAILED\n"
   # check if a log file was generated
   if (not os.path.isfile(log)) :
     msg += "!!! no "+log+"\n";
     msg += "!!! test "+test+" FAILED\n"
     return msg
-  # extract data
-  [passing,cdict,cdata,emsg] = extract_data(log,stdout);
-  [passing,bdict,bdata,emsg] = extract_data(ref,stdout);
-  msg += emsg
+  # extract data; a broken current log and a broken gold standard are both
+  #   reported, the first must not be overwritten by the second
+  [cpassing,cdict,cdata,cmsg] = extract_data(log,stdout);
+  [bpassing,bdict,bdata,bmsg] = extract_data(ref,None);
+  if (cmsg != ""): msg += log+": "+cmsg
+  if (bmsg != ""): msg += ref+": "+bmsg
   fail = False
-  if (not passing) : fail = True
+  if (not cpassing or not bpassing) : fail = True
   if (fail) :
     msg += "!!! test "+test+" FAILED\n"
     return msg
   if (run_only):
-    return msg + run_only_check(test,log,ref,cdict,cdata,bdict,bdata)
+    rmsg = run_only_check(test,log,ref,cdict,cdata,bdict,bdata)
+    if (not fail_pattern.search(rmsg) and auto_rebless_flag):
+      rmsg += rebless(test,log,ref,"has been auto-reblessed")
+    return msg + rmsg
 
   # compare columns
   not_same_rows.clear()
@@ -366,14 +437,13 @@ def add_test(test,lmps,descriptor):
   msg = "==== generating gold standard for test "+test+" ====\n"
   if (os.path.isfile(log)): os.remove(log)
   if (os.path.isfile(stdout)): os.remove(stdout)
-  subprocess.call([lmps+" -in "+input+" -log "+log+" >& "+stdout], shell=True, executable="/bin/bash");
+  tmsg = run_command(lmps,input,log,stdout)
+  if (tmsg != ""):
+    return msg + tmsg + "!!! test "+test+" FAILED\n"
   if (not os.path.isfile(log)) :
     msg += "!!! no "+log+"\n";
     msg += "!!! test "+test+" FAILED\n"
     return msg
-  dmy = time.strftime("%d%b%y")
-  system_name = platform.system()
-  shutil.copyfile(log,"log.archive."+dmy+"."+descriptor+"."+test)
   return msg
 
 #====================================================
@@ -400,6 +470,9 @@ def extract_data(file,stdout):
   if (len(lg.names) <= 0):
     msg += "Invalid logfile found\n"
     return [False,dictionary,data,msg]
+  if (lg.nlen <= 0):
+    msg += "Invalid logfile found: no stats rows\n"
+    return [False,dictionary,data,msg]
 
   # a malformed log (e.g. stats rows of different lengths) must fail this
   #   test, not stop the whole regression run
@@ -418,24 +491,14 @@ def extract_data(file,stdout):
 #====================================================
 def error_check(file,stdout):
   msg = ""
-  text_file = open(file, "r")
-  lines = text_file.readlines()
-  text_file.close()
-  num_lines = int(len(lines))
-  # check for errors
-  for i in range(num_lines):
-    if "ERROR" in lines[i] or "exited on signal" in lines[i]:
-      msg += lines[i]
-
-  text_file = open(stdout, "r")
-  lines = text_file.readlines()
-  text_file.close()
-  num_lines = int(len(lines))
-  # check for errors
-  for i in range(num_lines):
-    if "ERROR" in lines[i] or "exited on signal" in lines[i]:
-      msg += lines[i]
-
+  # errors="replace": a byte that is not valid UTF-8 (from MPI, the batch
+  #   system or a crashing binary) must not stop the regression run
+  for name in [file,stdout]:
+    if name == None: continue
+    with open(name, "r", errors="replace") as text_file:
+      for line in text_file:
+        if "ERROR" in line or "exited on signal" in line:
+          msg += line
   return msg
 
 #====================================================
@@ -528,6 +591,9 @@ def compare(name,colA,colB):
   if (len(colA) != len(colB)):
     msg = "Cannot compare columns\n"
     return [False,msg];
+  if (n == 0):
+    msg = "{0:7s}  no rows to compare\n".format(name)
+    return [False,msg];
   for i in range(n):
     vA = float(colA[i])
     vB = float(colB[i])
@@ -592,18 +658,27 @@ def execute(test):
   run_only_tolerance = default_run_only_tolerance
   run_only_columns = list(default_run_only_columns)
   # -run-only-file entries name a test as <dir>/<name>, the directory relative
-  #   to test_dirs, or as a bare <name>; the first matching entry applies
+  #   to test_dirs or just the directory's own name (as under ctest, where
+  #   test_dirs is the test's directory), or as a bare <name>.  the last
+  #   matching entry applies, so specific entries can follow a wildcard
   rel = os.path.relpath(os.path.join(test[0],test[1]),home).replace(os.sep,"/")
+  short = os.path.basename(os.path.normpath(test[0]))+"/"+test[1]
   for i,(pattern,tol) in enumerate(run_only_entries):
-    if fnmatchcase(rel,pattern) or fnmatchcase(test[1],pattern):
+    if fnmatchcase(rel,pattern) or fnmatchcase(short,pattern) or \
+       fnmatchcase(test[1],pattern):
       run_only = True
       run_only_used.add(i)
+      run_only_tolerance = default_run_only_tolerance
+      run_only_columns = list(default_run_only_columns)
       if tol == "-": run_only_columns = []
       elif tol is not None: run_only_tolerance = tol
-      break
   run_only_ignore_warnings = list(default_run_only_ignore_warnings)
   options = custom_file+"."+test[1]
   custom_flag = False
+  # an options file may set any global; the ones that are not reset above
+  #   for every test are restored after it, so they apply to this test only
+  saved = {k:globals()[k] for k in ("min_same_rows","auto_rebless_flag",
+           "custom_file","test_timeout")}
   if os.path.isfile(os.path.join(test[0],options)):
     custom_flag = True
     exec(open(options).read(),globals())
@@ -616,6 +691,7 @@ def execute(test):
     elapsed_time = stop()
     msg += "elapsed time = "+str(elapsed_time)+" s for test "+test[1]+"\n"
     msg += "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n"
+  globals().update(saved)
   os.chdir(home)
   return msg
 
@@ -633,9 +709,13 @@ def read_run_only_file(path):
     if len(words) > 2:
       raise Exception("Invalid line %d in run-only file %s" % (n,path))
     tol = None
-    if len(words) == 2:
-      if words[1] == "-": tol = "-"
-      else: tol = float(words[1])
+    if len(words) == 2 and words[1] == "-": tol = "-"
+    elif len(words) == 2:
+      try: tol = float(words[1])
+      except ValueError: tol = -1.0
+      if not (math.isfinite(tol) and tol > 0.0):
+        raise Exception("Invalid tolerance %s on line %d in run-only file %s"
+                        % (words[1],n,path))
     run_only_entries.append([words[0],tol])
 
 #====================================================
@@ -648,6 +728,7 @@ def init() :
   global logread
   global default_run_only_tolerance, default_run_only_columns
   global default_run_only_columns_explicit
+  global test_timeout, narrowed
 
   # parse input arguments
   if (len(sys.argv) < 4):
@@ -670,7 +751,7 @@ def init() :
               "-customonly","-customtest","-custom","-error_norm",
               "-relative_error","-tolerance","-logread",
               "-run-only","-run-only-file","-run-only-tolerance",
-              "-run-only-columns"]
+              "-run-only-columns","-timeout"]
   while (cnt < len(sys.argv)):
     option = sys.argv[cnt]
     if ("-auto-rebless" == option):
@@ -742,6 +823,9 @@ def init() :
       while cnt < len(sys.argv) and sys.argv[cnt] not in keywords:
         run_only_patterns.append(sys.argv[cnt])
         cnt += 1
+    elif ("-timeout" == option):
+      test_timeout = float(sys.argv[cnt+1])
+      cnt += 2
     elif ("-run-only-file" == option):
       read_run_only_file(os.path.join(launch_dir,sys.argv[cnt+1]))
       cnt += 2
@@ -805,6 +889,8 @@ def init() :
     tests.append([dir,test])
     os.chdir(home)
 
+  narrowed = len(only_dirs) > 0 or len(only_tests) > 0
+
   # print header
   print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
   print("start: ",date())
@@ -813,6 +899,7 @@ def init() :
   print("default norm:",default_error_norm)
   print("default tolerance:",default_tolerance)
   print("default relative error:",default_relative_error)
+  if test_timeout > 0: print("timeout per test run:",test_timeout,"s")
   if len(run_only_patterns) > 0 or len(run_only_entries) > 0:
     if len(run_only_patterns) > 0:
       print("run-only tests:"," ".join(run_only_patterns))
@@ -875,7 +962,7 @@ if __name__ == '__main__':
     for test in run_only_list:
       print(test)
   unused = [e[0] for i,e in enumerate(run_only_entries) if i not in run_only_used]
-  if (len(unused) > 0):
+  if (len(unused) > 0 and not narrowed):
     # e.g. a test renamed or removed in test_dirs; not a failure, since a
     #   run selected with -only or -customtest skips most entries
     print("\nRun-only file entries that matched no test:")
