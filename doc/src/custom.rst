@@ -154,6 +154,10 @@ of a grid cell or surface element is used for the region check.  If
 *region-ID* is specified as NULL, then the region criterion is not
 applied.
 
+For grid cells cut by surfaces into split cells and their sub cells,
+the *set*, *file*, and *coarse* actions assign a value to the split
+cell, and each of its sub cells is given the same value.
+
 
 ----------
 
