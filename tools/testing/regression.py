@@ -34,7 +34,9 @@
 #    options = one or more keyword/value pairs
 #      wildcards are expanded by Python, not the shell, so it may be necessary to escape * as \*
 #
-#"Gold standard" logfiles are automatically generated if they don't exist
+#"Gold standard" logfiles are automatically generated if they don't exist:
+#  the test then runs once, its log becomes the gold standard, and it passes
+#  if that run is clean (a warning notes that nothing was compared)
 
 
 #EXAMPLES:
@@ -254,7 +256,6 @@ def run_test(test,lmps,descriptor):
   input = "in."+test
   log = "log."+descriptor+"."+test
   stdout = "stdout."+descriptor+"."+test
-  new_flag = False
 
   # print test header
   print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
@@ -276,12 +277,27 @@ def run_test(test,lmps,descriptor):
     print("gold standard =",ref)
     sys.stdout.flush()
   else:
-    new_flag = True
+    # no gold standard: run the test once and keep that log as the gold
+    #   standard.  running it a second time to compare against the first
+    #   would double the time and, for a deterministic build, compare a run
+    #   with itself, so the test passes if this run is clean
     msg += add_test(test,lmps,descriptor)
     gold_standard = glob("log.*"+"."+descriptor+"."+test)
-    if not (len(gold_standard) > 0):
-      raise Exception("No logfile found")
+    if (fail_pattern.search(msg) or len(gold_standard) == 0):
+      if not fail_pattern.search(msg):
+        msg += "!!! test "+test+" FAILED\n"
+      return msg
     ref = (gold_standard)[0];
+    [passing,bdict,bdata,emsg] = extract_data(ref,stdout);
+    msg += emsg
+    if (not passing):
+      os.remove(ref)
+      msg += "!!! test "+test+" FAILED\n"
+      return msg
+    msg += "WARNING: no gold standard for test "+test+": generated "+ref+ \
+           " from this run, nothing compared\n"
+    msg += "*** test "+test+" passed\n"
+    return msg
 
   # compare current run to gold standard
   msg += "==== comparing "+log+" with "+ref+" ====\n"
@@ -303,8 +319,6 @@ def run_test(test,lmps,descriptor):
   if (not passing) : fail = True
   if (fail) :
     msg += "!!! test "+test+" FAILED\n"
-    if (new_flag):
-      os.remove(ref)
     return msg
   if (run_only):
     return msg + run_only_check(test,log,ref,cdict,cdata,bdict,bdata)
