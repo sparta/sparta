@@ -60,6 +60,8 @@ class FixEmitFaceFile : public FixEmit {
 
  protected:
   int imix,iface,subsonic,subsonic_style,subsonic_warning;
+  int zero_temp_flag;           // 1 if any mesh point has temp = 0.0
+  int mesh_vstream_flag[3];     // 1 if mesh lists vx,vy,vz
   int npertask,nthresh,twopass;
   double frac_user;
   double tprefactor,soundspeed_mixture,mass_mixture;

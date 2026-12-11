@@ -177,6 +177,15 @@ void FixEmitFaceFile::init()
   temp_vib_mix = particle->mixture[imix]->temp_vib;
   vstream_mix = particle->mixture[imix]->vstream;
   vscale_mix = particle->mixture[imix]->vscale;
+
+  // mesh points with temp = 0.0 take any velocity component not listed in
+  //   the file from the mixture, which must then be zero (see check_mesh_values())
+
+  if (zero_temp_flag)
+    for (int d = 0; d < 3; d++)
+      if (!mesh_vstream_flag[d] && vstream_mix[d] != 0.0)
+        error->all(FLERR,"Fix inflow/file mesh point with temp = 0.0 "
+                   "must have zero streaming velocity");
   fraction_mix = particle->mixture[imix]->fraction;
   fraction_flag_mix = particle->mixture[imix]->fraction_flag;
   fraction_user_mix = particle->mixture[imix]->fraction_user;
@@ -1021,12 +1030,27 @@ void FixEmitFaceFile::bcast_mesh()
    check that values on mesh points are valid
    all but VX,VY,VZ must be >= 0.0
    species fractions must be <= 1.0
+   temp = 0.0 is allowed and means no inflow at that mesh point, but only
+     with zero streaming velocity there: a zero-temperature stream cannot be
+     emitted (FixEmit::mol_inflow() returns 0.0 for vscale = 0.0).  velocity
+     components listed in the file are checked here; components taken from
+     the mixture are checked in init(), since the mixture can change
 ------------------------------------------------------------------------- */
 
 void FixEmitFaceFile::check_mesh_values()
 {
   int n = mesh.ni;
   if (domain->dimension == 3) n *= mesh.nj;
+
+  int itemp = -1;
+  int ivel[3] = {-1,-1,-1};
+  for (int m = 0; m < mesh.nvalues; m++) {
+    if (mesh.which[m] == TEMP_THERMAL) itemp = m;
+    else if (mesh.which[m] == VX) ivel[0] = m;
+    else if (mesh.which[m] == VY) ivel[1] = m;
+    else if (mesh.which[m] == VZ) ivel[2] = m;
+  }
+  for (int d = 0; d < 3; d++) mesh_vstream_flag[d] = (ivel[d] >= 0);
 
   int flag = 0;
   for (int m = 0; m < mesh.nvalues; m++) {
@@ -1035,10 +1059,6 @@ void FixEmitFaceFile::check_mesh_values()
     for (int i = 0; i < n; i++) {
       if (mesh.values[i][m] < 0.0) flag = 1;
     }
-    if (mesh.which[m] == TEMP_THERMAL) {
-      for (int i = 0; i < n; i++)
-        if (mesh.values[i][m] <= 0.0) flag = 1;
-    }
     if (mesh.which[m] < 0) {
       for (int i = 0; i < n; i++)
         if (mesh.values[i][m] > 1.0) flag = 1;
@@ -1046,6 +1066,21 @@ void FixEmitFaceFile::check_mesh_values()
   }
 
   if (flag) error->all(FLERR,"Fix inflow/file mesh has invalid value");
+
+  zero_temp_flag = 0;
+  int vflag = 0;
+  if (itemp >= 0) {
+    for (int i = 0; i < n; i++) {
+      if (mesh.values[i][itemp] != 0.0) continue;
+      zero_temp_flag = 1;
+      for (int d = 0; d < 3; d++)
+        if (ivel[d] >= 0 && mesh.values[i][ivel[d]] != 0.0) vflag = 1;
+    }
+  }
+
+  if (vflag)
+    error->all(FLERR,"Fix inflow/file mesh point with temp = 0.0 "
+               "must have zero streaming velocity");
 }
 
 /* ----------------------------------------------------------------------

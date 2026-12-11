@@ -172,10 +172,16 @@ void FixEmit::create_tasks()
      could take too many iterations of double do while loop,
      e.g. in FixEmitFace::perform_task(),
      to generate an inward velocity for the particle
+   vscale = 0.0 (zero thermal temperature) has no thermal flux; return 0.0
+     rather than evaluating indot/vscale = 0/0 = NaN.  The zero-temperature
+     limit is only zero flux when indot <= 0.0; callers that allow a zero
+     temperature must ensure the stream velocity there is zero, e.g.
+     FixEmitFaceFile::check_mesh_values()
 ------------------------------------------------------------------------- */
 
 double FixEmit::mol_inflow(double indot, double vscale, double fraction)
 {
+  if (vscale <= 0.0) return 0.0;
   double scosine = indot / vscale;
   if (scosine < -3.0) return 0.0;
   double inward_number_flux = vscale*fraction *
