@@ -94,7 +94,9 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
     }
     const double e_excess = ecc2 - r->d_coeff[1];
 
-    if (e_excess > 0.0) {
+    // post-collision energy would be <= 0 if Ea < -coeff[4] in the input file
+
+    if (e_excess > 0.0 && pre_etotal + r->d_coeff[4] > 0.0) {
       if (r->style == ARRHENIUS) {                 // attempt_tce
         switch (r->type) {
         case DISSOCIATION:
@@ -159,7 +161,7 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
                     double evib = static_cast<double> (iv / inverse_kT);
                     if (evib < eccq) prob = pow(1.0-evib/eccq,1.5-omega);
                     else prob = 0.0;
-                  } while (rand_gen.drand() < prob);
+                  } while (prob < rand_gen.drand());
                   ilevel = static_cast<int> (fabs(r->d_coeff[4]) * inverse_kT);
                   if (iv >= ilevel) react_prob = 1.0;
                 }
@@ -167,16 +169,19 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
                 eccq = pre_etrans + mp->evib;
                 int mspec = r->d_products[0];
                 if (d_species[mspec].rotdof < 2.0) mspec = r->d_products[1];
+                // levels of the product molecule
                 eccq += r->d_coeff[4];
-                maxlev = static_cast<int> (eccq * inverse_kT);
+                const double inverse_kT_post =
+                  1.0 / (boltz*d_species[mspec].vibtemp[0]);
+                maxlev = static_cast<int> (eccq * inverse_kT_post);
                 double prob = 0.0;
                 do {
                   iv = rand_gen.drand()*(maxlev+0.99999999);
-                  double evib = static_cast<double> (iv * boltz*d_species[mspec].vibtemp[0]);
+                  double evib = static_cast<double> (iv / inverse_kT_post);
                   if (evib < eccq) prob = pow(1.0-evib/eccq,1.5 - r->d_coeff[6]);
                   else prob = 0.0;
-                } while (rand_gen.drand() < prob);
-                ilevel = static_cast<int> (fabs(r->d_coeff[4]/boltz/d_species[mspec].vibtemp[0]));
+                } while (prob < rand_gen.drand());
+                ilevel = static_cast<int> (r->d_coeff[4] * inverse_kT_post);
                 if (iv >= ilevel) react_prob = 1.0;
               }
               break;

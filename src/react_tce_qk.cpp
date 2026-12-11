@@ -74,7 +74,7 @@ int ReactTCEQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
   double pre_etotal;
   double e_excess;
   double ecc;
-  int reaction;
+  int reaction = 0;
 
   int isp = ip->ispecies;
   int jsp = jp->ispecies;
@@ -151,6 +151,10 @@ int ReactTCEQK::attempt_tce(Particle::OnePart *ip, Particle::OnePart *jp,
   double e_excess = ecc - r->coeff[1];
   if (e_excess <= 0.0) return 0;
 
+  // post-collision energy would be <= 0 if Ea < -coeff[4] in the input file
+
+  if (pre_etotal + r->coeff[4] <= 0.0) return 0;
+
   // compute probability of reaction
   // same TCE expression as ReactTCE::attempt() with z = coeff[0],
   //   consistent with coeff normalization in ReactBird::init()
@@ -196,7 +200,7 @@ int ReactTCEQK::attempt_qk(Particle::OnePart *ip, Particle::OnePart *jp,
                            double pre_etrans, double pre_erot, double pre_evib,
                            double &post_etotal, int &kspecies)
 {
-  double prob,evib,inverse_kT;
+  double prob,evib,inverse_kT,inverse_kT_post;
   int iv,ilevel,maxlev,limlev;
   int mspec,aspec;
 
@@ -220,6 +224,10 @@ int ReactTCEQK::attempt_qk(Particle::OnePart *ip, Particle::OnePart *jp,
 
   double e_excess = ecc - r->coeff[1];
   if (e_excess <= 0.0) return 0;
+
+  // post-collision energy would be <= 0 if Ea < -coeff[4] in the input file
+
+  if (pre_etotal + r->coeff[4] <= 0.0) return 0;
 
   // compute probability of reaction
   // QK model uses vibrational state of the molecule
@@ -259,13 +267,16 @@ int ReactTCEQK::attempt_qk(Particle::OnePart *ip, Particle::OnePart *jp,
 
           // PROB is the probability ratio of eqn (5.61)
 
+          // sample a vibrational level with Larsen-Borgnakke,
+          //   accept it with probability prob, as in CollideVSS
+
           prob = 0.0;
           do {
             iv =  static_cast<int> (random->uniform()*(maxlev+0.99999999));
             evib = static_cast<double> (iv / inverse_kT);
             if (evib < ecc) prob = pow(1.0-evib/ecc,1.5-omega);
             else prob = 0.0;
-          } while (random->uniform() < prob);
+          } while (prob < random->uniform());
 
           ilevel = static_cast<int> (fabs(r->coeff[4]) * inverse_kT);
           if (iv >= ilevel) react_prob = 1.0;
@@ -287,19 +298,20 @@ int ReactTCEQK::attempt_qk(Particle::OnePart *ip, Particle::OnePart *jp,
         }
 
         // potential post-collision energy
+        // sample a vibrational level of the product molecule
+        //   with Larsen-Borgnakke, as in CollideVSS
 
         ecc += r->coeff[4];
-        maxlev = static_cast<int> (ecc * inverse_kT);
+        inverse_kT_post = 1.0 / (update->boltz*species[mspec].vibtemp[0]);
+        maxlev = static_cast<int> (ecc * inverse_kT_post);
         do {
           iv = random->uniform()*(maxlev+0.99999999);
-          evib = static_cast<double>
-            (iv * update->boltz*species[mspec].vibtemp[0]);
+          evib = static_cast<double> (iv / inverse_kT_post);
           if (evib < ecc) prob = pow(1.0-evib/ecc,1.5 - r->coeff[6]);
           else prob = 0.0;
-        } while (random->uniform() < prob);
+        } while (prob < random->uniform());
 
-        ilevel = static_cast<int>
-          (fabs(r->coeff[4]/update->boltz/species[mspec].vibtemp[0]));
+        ilevel = static_cast<int> (r->coeff[4] * inverse_kT_post);
         if (iv >= ilevel) react_prob = 1.0;
       }
 
