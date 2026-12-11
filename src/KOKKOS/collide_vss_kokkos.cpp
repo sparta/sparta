@@ -148,6 +148,7 @@ CollideVSSKokkos::CollideVSSKokkos(SPARTA *sparta, int narg, char **arg) :
   d_maxelectron  = Kokkos::subview(d_scalars,7);
   d_tally_overflow = Kokkos::subview(d_scalars,8);
   d_prob_warn    = Kokkos::subview(d_scalars,9);
+  d_prob_big     = Kokkos::subview(d_scalars,10);
 
   d_nattempt_one = Kokkos::subview(d_scalars_big,0);
   d_ncollide_one = Kokkos::subview(d_scalars_big,1);
@@ -163,6 +164,7 @@ CollideVSSKokkos::CollideVSSKokkos(SPARTA *sparta, int narg, char **arg) :
   h_maxelectron  = Kokkos::subview(h_scalars,7);
   h_tally_overflow = Kokkos::subview(h_scalars,8);
   h_prob_warn    = Kokkos::subview(h_scalars,9);
+  h_prob_big     = Kokkos::subview(h_scalars,10);
 
   h_nattempt_one = Kokkos::subview(h_scalars_big,0);
   h_ncollide_one = Kokkos::subview(h_scalars_big,1);
@@ -372,7 +374,9 @@ void CollideVSSKokkos::init()
     //   d_scalars, read back with the other scalars after each pass
 
     ((ReactBirdKokkos*) react)->d_prob_warn = d_prob_warn;
+    ((ReactBirdKokkos*) react)->d_prob_big = d_prob_big;
     h_prob_warn() = 0;
+    h_prob_big() = 0;
 
     recombflag = react->recombflag;
     recomb_boost_inverse = react->recomb_boost_inverse;
@@ -625,8 +629,9 @@ void CollideVSSKokkos::collisions()
   //   pushed to the device again at the start of the next pass, so clear it
 
   if (react) {
-    ((ReactBirdKokkos*) react)->check_prob_warn(h_prob_warn());
+    ((ReactBirdKokkos*) react)->check_prob_warn(h_prob_warn(),h_prob_big());
     h_prob_warn() = 0;
+    h_prob_big() = 0;
   }
 
   // remove any particles deleted in chemistry reactions
@@ -1080,8 +1085,10 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOne< NEARCP, GASTALLY, ATO
   for (int m = 0; m < nattempt; m++) {
     const int i = np * rand_gen.drand();
     int j;
-    if (NEARCP) j = find_nn(rand_gen,i,np,icell);
-    else {
+    if (NEARCP) {
+      j = find_nn(rand_gen,i,np,icell);
+      if (j < 0) continue;
+    } else {
       j = np * rand_gen.drand();
       while (i == j) j = np * rand_gen.drand();
     }
@@ -1534,6 +1541,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneSubcell< DIM, GASTALLY,
   for (int m = 0; m < nattempt; m++) {
     const int i = np * rand_gen.drand();
     const int j = find_nn_subcell<DIM>(rand_gen,i,np,icell,nsub,nsubsq);
+    if (j < 0) continue;
 
     Particle::OnePart* ipart = &d_particles[d_plist(icell,i)];
     Particle::OnePart* jpart = &d_particles[d_plist(icell,j)];
@@ -1783,6 +1791,16 @@ void CollideVSSKokkos::unbin_one_subcell(int icell, int j, int np) const
 }
 
 /* ----------------------------------------------------------------------
+   return 1 if two particles are at the same point, e.g. a clone and its original
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+static int zero_distance_kk(const double *x, const double *y)
+{
+  return x[0] == y[0] && x[1] == y[1] && x[2] == y[2];
+}
+
+/* ----------------------------------------------------------------------
    for particle I, find collision partner J via the transient subcell method
    partner is random from same subcell, else expanding shells of subcells
    excludes an I,J pair that most recently collided with each other
@@ -1799,26 +1817,42 @@ int CollideVSSKokkos::find_nn_subcell(rand_type &rand_gen, int i, int np, int ic
   int j = -1;
   int jcand;
 
+  // clones of I (particles at zero distance from cell weighting) cannot
+  //   collide with I and are always in its subcell
+  // reject the attempt (return -1) with probability nclone/(np-1), else
+  //   select a partner that is not a clone of I,
+  //   as in Collide::collisions_one_subcell()
   // if another particle is in same subcell, select partner randomly from it
   // if that partner most recently collided with I, pick a different one,
   //   else fall thru to shell search for next-nearest partner
 
+  const double *xi = d_particles[d_plist(icell,i)].x;
+
   int scount = d_subcell_count(icell,isc);
-  if (scount >= 2) {
+  int nclone = 0;
+  if (scount >= 2)
+    for (int k = d_subcell_first(icell,isc); k >= 0; k = d_subcell_next(icell,k))
+      if (k != i && zero_distance_kk(xi,d_particles[d_plist(icell,k)].x))
+        nclone++;
+  if (nclone && rand_gen.drand()*(np-1) < nclone) return -1;
+
+  if (scount-nclone >= 2) {
     do {
       jcand = static_cast<int> (scount*rand_gen.drand());
       j = d_subcell_first(icell,isc);
       while (jcand--) j = d_subcell_next(icell,j);
-    } while (j == i);
+    } while (j == i ||
+             (nclone && zero_distance_kk(xi,d_particles[d_plist(icell,j)].x)));
 
     if (d_nn_last_partner(icell,i) == j+1 && d_nn_last_partner(icell,j) == i+1) {
       jexcl = j;
-      if (scount > 2) {
+      if (scount-nclone > 2) {
         do {
           jcand = static_cast<int> (scount*rand_gen.drand());
           j = d_subcell_first(icell,isc);
           while (jcand--) j = d_subcell_next(icell,j);
-        } while (j == i || j == jexcl);
+        } while (j == i || j == jexcl ||
+                 (nclone && zero_distance_kk(xi,d_particles[d_plist(icell,j)].x)));
       } else j = -1;
     }
   }
@@ -1931,6 +1965,8 @@ int CollideVSSKokkos::find_nn_subcell(rand_type &rand_gen, int i, int np, int ic
     }
 
     // only remaining partner is the one just collided with: accept it
+    // if there is none, all other particles in the cell are clones of I,
+    //   return -1 and caller skips the attempt
 
     if (j < 0) j = jexcl;
   }
@@ -2281,8 +2317,10 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
 
         int i = ni * rand_gen.drand();
         int j;
-        if (NEARCP) j = find_nn_group(rand_gen,icell,i,ig,jg,ni,nj);
-        else {
+        if (NEARCP) {
+          j = find_nn_group(rand_gen,icell,i,ig,jg,ni,nj);
+          if (j < 0) continue;
+        } else {
           j = nj * rand_gen.drand();
           if (ig == jg)
             while (i == j) j = nj * rand_gen.drand();
@@ -4720,6 +4758,12 @@ int CollideVSSKokkos::find_nn_group(rand_type &rand_gen, int icell, int i,
     while (i == j) j = nj * rand_gen.drand();
   jneigh = j;
 
+  // if the random starting J is a clone of I, return -1 so the caller
+  //   skips this attempt, as in Collide::find_nn()
+
+  if (zero_distance_kk(xi,d_particles[d_plist(icell,d_glist(icell,jg,j))].x))
+    return -1;
+
   while (count < nlimit) {
     count++;
 
@@ -4807,6 +4851,11 @@ int CollideVSSKokkos::find_nn(rand_type &rand_gen, int i, int np, int icell) con
   int j = np * rand_gen.drand();
   while (i == j) j = np * rand_gen.drand();
   jneigh = j;
+
+  // if the random starting J is a clone of I, return -1 so the caller
+  //   skips this attempt, as in Collide::find_nn()
+
+  if (zero_distance_kk(xi,d_particles[d_plist(icell,j)].x)) return -1;
 
   while (count < nlimit) {
     count++;

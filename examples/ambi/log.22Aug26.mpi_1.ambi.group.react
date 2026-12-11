@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 1 MPI task(s)
 ################################################################################
 # thermal plasma in a 2d box, reacting multigroup ambipolar collisions
@@ -23,12 +23,12 @@ create_box          -2.0 2.0 -2.0 2.0 -0.5 0.5
 Created orthogonal box = (-2 -2 -0.5) to (2 2 0.5)
 create_grid         20 20 1
 Created 400 child grid cells
-  CPU time = 0.00117751 secs
-  create/ghost percent = 88.9972 11.0028
+  CPU time = 0.000744053 secs
+  create/ghost percent = 89.4869 10.5131
 balance_grid        rcb cell
 Balance grid migrated 0 cells
-  CPU time = 0.00018752 secs
-  reassign/sort/migrate/ghost percent = 58.9857 0.617001 7.64505 32.7522
+  CPU time = 0.000134846 secs
+  reassign/sort/migrate/ghost percent = 69.1359 0.469424 9.15192 21.2428
 
 global              fnum 2.6404E16
 global              nrho 2.6404e23
@@ -51,7 +51,7 @@ react               tce air.tce
 
 create_particles    gas n 10000 twopass
 Created 10000 particles
-  CPU time = 0.0035726 secs
+  CPU time = 0.00252153 secs
 
 compute             temp temp
 stats               25
@@ -59,6 +59,9 @@ stats_style         step np nattempt ncoll nreact c_temp
 
 timestep            1.0e-7
 run                 300
+WARNING: 2 TCE reaction(s) have a temperature exponent below the bound -(z+3/2) for which the TCE model can reproduce their Arrhenius rate. Their gamma function is non-positive and clamped, so their reaction rates are incorrect:
+  O + e --> O+ + e + e: temperature exponent -3.78 <= -1.5
+  N + e --> N+ + e + e: temperature exponent -3.82 <= -1.5 (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/react_bird.cpp:493)
 Memory usage per proc in Mbytes:
   particles (ave,min,max) = 2 2 2
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
@@ -67,70 +70,70 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 3.51379 3.51379 3.51379
 Step Np Natt Ncoll Nreact c_temp 
        0    10000        0        0        0    100229.43 
-      25    10002     3058      849        1    100241.89 
-WARNING: TCE reaction probability exceeded 1.0, chemistry may be under-resolved, consider reducing timestep or fnum (further warnings suppressed) (/home/user/sparta/src/react_tce.cpp:204)
-      50    10005     3062      841        0    100186.17 
-      75    10013     3116      884        0    100032.28 
-     100    10017     3150      841        2    99957.635 
-     125    10021     3157      830        0    99935.586 
-     150    10028     3157      853        0    99922.724 
-     175    10034     3181      890        0    99857.183 
-     200    10043     3206      839        0    99804.323 
-     225    10050     3244      896        1     99696.68 
-     250    10053     3233      891        3    99485.859 
-     275    10062     3250      894        1    99459.755 
-     300    10064     3230      836        1    99262.266 
-Loop time of 0.196401 on 1 procs for 300 steps with 10064 particles
-Performance: 1527.487 timesteps/s, 15.373 Mparticle-step/s
+      25    10006     3056      852        0    100239.47 
+      50    10012     3086      835        1    100164.29 
+      75    10017     3123      825        0    100139.31 
+     100    10022     3147      853        0    100163.55 
+     125    10029     3158      819        0    100162.38 
+     150    10036     3179      849        0    100039.28 
+     175    10040     3197      838        1    100042.95 
+     200    10047     3198      910        0    100045.83 
+     225    10055     3208      908        0    99951.051 
+     250    10058     3250      915        0    99972.891 
+     275    10062     3251      891        0    99986.188 
+     300    10071     3278      894        0    99692.504 
+Loop time of 0.154102 on 1 procs for 300 steps with 10071 particles
+Performance: 1946.764 timesteps/s, 19.606 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.02198    | 0.02198    | 0.02198    |   0.0 | 11.19
-Coll    | 0.16691    | 0.16691    | 0.16691    |   0.0 | 84.99
-Sort    | 0.0060744  | 0.0060744  | 0.0060744  |   0.0 |  3.09
-Comm    | 0.00020011 | 0.00020011 | 0.00020011 |   0.0 |  0.10
+Move    | 0.018154   | 0.018154   | 0.018154   |   0.0 | 11.78
+Coll    | 0.12724    | 0.12724    | 0.12724    |   0.0 | 82.57
+Sort    | 0.0073875  | 0.0073875  | 0.0073875  |   0.0 |  4.79
+Comm    | 0.00014666 | 0.00014666 | 0.00014666 |   0.0 |  0.10
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.00098718 | 0.00098718 | 0.00098718 |   0.0 |  0.50
-MPI Sync| 0.00019926 | 0.00019926 | 0.00019926 |   0.0 |  0.10
-Other   |            | 4.504e-05  |            |       |  0.02
+Output  | 0.00097287 | 0.00097287 | 0.00097287 |   0.0 |  0.63
+MPI Sync| 0.00015323 | 0.00015323 | 0.00015323 |   0.0 |  0.10
+Other   |            | 4.633e-05  |            |       |  0.03
 
-Particle moves    = 3008980 (3.01M)
-Cells touched     = 3021456 (3.02M)
+Particle moves    = 3010452 (3.01M)
+Cells touched     = 3022989 (3.02M)
 Particle comms    = 0 (0K)
-Boundary collides = 615 (0.615K)
+Boundary collides = 620 (0.62K)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 949017 (0.949M)
-Collide occurs    = 257717 (0.258M)
-Reactions         = 169 (0.169K)
+Collide attempts  = 949858 (0.95M)
+Collide occurs    = 257244 (0.257M)
+Reactions         = 195 (0.195K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 1.53206e+07
-Particle-moves/step: 10029.9
-Cell-touches/particle/step: 1.00415
+Particle-moves/CPUsec/proc: 1.95355e+07
+Particle-moves/step: 10034.8
+Cell-touches/particle/step: 1.00416
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
-Particle fraction colliding with boundary: 0.000204388
+Particle fraction colliding with boundary: 0.000205949
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 0.315395
-Collisions/particle/step: 0.0856493
-Reactions/particle/step: 5.61652e-05
+Collision-attempts/particle/step: 0.31552
+Collisions/particle/step: 0.0854503
+Reactions/particle/step: 6.47743e-05
 
 Gas reaction tallies:
   style tce #-of-reactions 45
-  reaction N2 + N2 --> N + N + N2: 64
-  reaction N2 + N+ --> N + N2+: 2
-  reaction N2+ + N --> N2 + N+: 2
-  reaction N + e --> N+ + e + e: 101
+  reaction N2 + N2 --> N + N + N2: 70
+  reaction N2 + N --> N + N + N: 1
+  reaction N2 + N+ --> N + N2+: 5
+  reaction N2+ + N --> N2 + N+: 1
+  reaction N + e --> N+ + e + e: 118
 
-Particles: 10064 ave 10064 max 10064 min
+Particles: 10071 ave 10071 max 10071 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Cells:      400 ave 400 max 400 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -138,3 +141,4 @@ GhostCell: 0 ave 0 max 0 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 EmptyCell: 0 ave 0 max 0 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
+WARNING: TCE reaction probability exceeded 1.0 during this run, e.g. at reaction N + e --> N+ + e + e: the Arrhenius rates exceed the collision rate at some collision energies, where the reactions of those reactants are under-sampled in proportion to their probabilities; this is independent of timestep and fnum (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/react_tce.cpp:105)

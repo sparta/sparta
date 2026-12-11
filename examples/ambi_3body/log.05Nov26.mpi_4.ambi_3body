@@ -22,14 +22,14 @@ boundary            p p p
 create_box          0.0 0.001 0.0 0.001 0.0 0.001
 Created orthogonal box = (0 0 0) to (0.001 0.001 0.001)
 create_grid         10 10 10
-WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/tmp/claude-0/-home-user-sparta/6123e18b-95dc-57b3-8d79-a474c7818aa8/scratchpad/v7/r3/F-mpi/src/grid.cpp:489)
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/grid.cpp:497)
 Created 1000 child grid cells
-  CPU time = 0.0016332 secs
-  create/ghost percent = 93.2287 6.77129
+  CPU time = 0.00112197 secs
+  create/ghost percent = 90.7908 9.20922
 balance_grid        rcb cell
 Balance grid migrated 740 cells
-  CPU time = 0.00152661 secs
-  reassign/sort/migrate/ghost percent = 38.8409 0.496132 13.7816 46.8813
+  CPU time = 0.000712265 secs
+  reassign/sort/migrate/ghost percent = 38.092 0.30747 17.6971 43.9035
 
 global              nrho 1.0e22 fnum 1.0e8
 
@@ -53,7 +53,7 @@ react               tce ambi_3body.tce
 
 create_particles    gas n 0 twopass
 Created 99999 particles
-  CPU time = 0.0157006 secs
+  CPU time = 0.00642715 secs
 
 timestep            1.0e-9
 
@@ -62,7 +62,7 @@ stats_style         step cpu np nattempt ncoll nreact                     c_c[1]
 stats               50
 
 run                 500
-WARNING: Single-group ambipolar collisions are inefficient; grouping electrons separately (e.g. collide ... species) is recommended (/tmp/claude-0/-home-user-sparta/6123e18b-95dc-57b3-8d79-a474c7818aa8/scratchpad/v7/r3/F-mpi/src/collide.cpp:386)
+WARNING: Single-group ambipolar collisions are inefficient; grouping electrons separately (e.g. collide ... species) is recommended (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/collide.cpp:393)
 Memory usage per proc in Mbytes:
   particles (ave,min,max) = 4 4 4
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
@@ -71,70 +71,70 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 5.51379 5.51379 5.51379
 Step CPU Np Natt Ncoll Nreact c_c[1] c_c[2] c_c[3] c_c[4] 
        0            0    99999        0        0        0        50013        30006        19980            0 
-      50    1.6806895   100455   221254    15196        5        49557        30918        19980            0 
-     100    3.4749583   100939   222965    15262        5        49073        31886        19980            0 
-     150    5.4100255   101422   224969    15304       13        48590        32852        19980            0 
-     200    7.1433895   101888   226519    15340       14        48124        33784        19980            0 
-     250    8.7403994   102340   228354    15238        6        47672        34688        19980            0 
-     300    10.611456   102825   229866    15429       11        47187        35658        19980            0 
-     350    12.377548   103293   231737    15235       13        46719        36594        19980            0 
-     400    14.103144   103717   233385    15170        8        46295        37442        19980            0 
-     450    16.022958   104163   234931    15214        8        45849        38334        19980            0 
-     500     17.71206   104594   236716    15371        7        45418        39196        19980            0 
-Loop time of 17.715 on 4 procs for 500 steps with 104594 particles
-Performance: 28.225 timesteps/s, 2.952 Mparticle-step/s
+      50   0.24498063   100462   221409    15462       11        49550        30932        19980            0 
+     100   0.50880958   100953   223131    15278       12        49059        31914        19980            0 
+     150   0.75036751   101388   224771    15172        9        48624        32784        19980            0 
+     200    1.0259325   101825   226448    15302        9        48187        33658        19980            0 
+     250    1.2671436   102242   227573    15075       13        47770        34492        19980            0 
+     300    1.4993166   102634   229479    15336        9        47378        35276        19980            0 
+     350    1.7418992   103112   230964    15170       10        46900        36232        19980            0 
+     400    2.0097152   103509   232619    15261        8        46503        37026        19980            0 
+     450    2.2856243   103927   234251    15250        9        46085        37862        19980            0 
+     500    2.5699239   104358   235749    15105        7        45654        38724        19980            0 
+Loop time of 2.57003 on 4 procs for 500 steps with 104358 particles
+Performance: 194.550 timesteps/s, 20.303 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.66609    | 0.8133     | 0.90641    |  10.1 |  4.59
-Coll    | 8.8353     | 9.0293     | 9.2027     |   5.8 | 50.97
-Sort    | 0.14692    | 0.14928    | 0.15309    |   0.6 |  0.84
-Comm    | 3.3059     | 3.5178     | 3.626      |   6.8 | 19.86
+Move    | 0.12476    | 0.12713    | 0.13002    |   0.6 |  4.95
+Coll    | 2.0464     | 2.0865     | 2.14       |   2.5 | 81.19
+Sort    | 0.040535   | 0.042338   | 0.044652   |   0.7 |  1.65
+Comm    | 0.051577   | 0.053139   | 0.054613   |   0.5 |  2.07
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.12628    | 0.14999    | 0.1644     |   3.7 |  0.85
-MPI Sync| 3.9337     | 4.0549     | 4.1776     |   4.8 | 22.89
-Other   |            | 0.000311   |            |       |  0.00
+Output  | 0.0026617  | 0.0047942  | 0.0062757  |   2.0 |  0.19
+MPI Sync| 0.19505    | 0.25596    | 0.295      |   7.7 |  9.96
+Other   |            | 0.0001535  |            |       |  0.01
 
-Particle moves    = 51164018 (51.2M)
-Cells touched     = 56151716 (56.2M)
-Particle comms    = 663245 (0.663M)
+Particle moves    = 51109222 (51.1M)
+Cells touched     = 56095694 (56.1M)
+Particle comms    = 664087 (0.664M)
 Boundary collides = 0 (0K)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 114118053 (114M)
-Collide occurs    = 7634138 (7.63M)
-Reactions         = 4599 (4.6K)
+Collide attempts  = 113904419 (114M)
+Collide occurs    = 7632109 (7.63M)
+Reactions         = 4365 (4.37K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 722044
-Particle-moves/step: 102328
-Cell-touches/particle/step: 1.09748
-Particle comm iterations/step: 2.696
-Particle fraction communicated: 0.0129631
+Particle-moves/CPUsec/proc: 4.97165e+06
+Particle-moves/step: 102218
+Cell-touches/particle/step: 1.09757
+Particle comm iterations/step: 2.704
+Particle fraction communicated: 0.0129935
 Particle fraction colliding with boundary: 0
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 2.23044
-Collisions/particle/step: 0.149209
-Reactions/particle/step: 8.98874e-05
+Collision-attempts/particle/step: 2.22865
+Collisions/particle/step: 0.149329
+Reactions/particle/step: 8.54053e-05
 
 Gas reaction tallies:
   style tce #-of-reactions 2
-  reaction O2 + O2+ --> O + O2+ + O: 4597
-  reaction O + O --> O2 + O2+: 2
+  reaction O2 + O2+ --> O + O2+ + O: 4362
+  reaction O + O --> O2 + O2+: 3
 
-Particles: 26148.5 ave 26488 max 26006 min
-Histogram: 2 1 0 0 0 0 0 0 0 1
+Particles: 26089.5 ave 26347 max 25969 min
+Histogram: 2 0 1 0 0 0 0 0 0 1
 Cells:      250 ave 250 max 250 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
 GhostCell: 240 ave 240 max 240 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
 EmptyCell: 130 ave 130 max 130 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
-WARNING: Summed TCE reaction probability exceeded 1.0 during this run, e.g. at reaction O + O --> O2 + O2+: the Arrhenius rates exceed the collision rate at some collision energies, so this reaction and any listed after it for the same reactants are under-sampled; this is independent of timestep and fnum (/tmp/claude-0/-home-user-sparta/6123e18b-95dc-57b3-8d79-a474c7818aa8/scratchpad/v7/r3/F-mpi/src/react_tce.cpp:87)
+WARNING: TCE reaction probability exceeded 1.0 during this run, e.g. at reaction O + O --> O2 + O2+: the Arrhenius rates exceed the collision rate at some collision energies, where the reactions of those reactants are under-sampled in proportion to their probabilities; this is independent of timestep and fnum (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/react_tce.cpp:105)

@@ -42,6 +42,13 @@ enum{PKEEP,PINSERT,PDONE,PDISCARD,PENTRY,PEXIT,PSURF};   // several files
 
 #define BIG 1.0e20
 
+// return 1 if two particles are at the same point, e.g. a clone and its original
+
+static inline int zero_distance(const double *x, const double *y)
+{
+  return x[0] == y[0] && x[1] == y[1] && x[2] == y[2];
+}
+
 /* ---------------------------------------------------------------------- */
 
 Collide::Collide(SPARTA *sparta, int, char **arg) : Pointers(sparta)
@@ -557,8 +564,10 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_one()
 
     for (int iattempt = 0; iattempt < nattempt; iattempt++) {
       i = np * random->uniform();
-      if (NEARCP) j = find_nn(i,np);
-      else {
+      if (NEARCP) {
+        j = find_nn(i,np);
+        if (j < 0) continue;
+      } else {
         j = np * random->uniform();
         while (i == j) j = np * random->uniform();
       }
@@ -666,7 +675,8 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
   Particle::OnePart iorig,jorig;
   Particle::OnePart *ipart,*jpart,*kpart;
 
-  int nsub,nsubsq,isc,jsc,scount,jexcl;
+  int nsub,nsubsq,isc,jsc,scount,jexcl,nclone,jc;
+  double *xi = NULL;
   int ibox,jbox,kbox,radius,nring,ncand,jcand;
   int ilo,ihi,jlo,jhi,klo,khi,i2,j2,k2;
   double lo[3],ood[3];
@@ -756,28 +766,48 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
       jexcl = -1;
       j = -1;
 
+      // clones of particle I, i.e. particles at zero distance created by
+      //   cell weighting, have the same velocity as I so cannot collide
+      //   with it, and are always in the same subcell as I
+      // nclone = # of clones of I, usually 0
+      // the attempt count includes clone pairs, so as with random partner
+      //   selection a clone pair must use up an attempt: reject the attempt
+      //   with probability nclone/(np-1), the chance that a uniformly
+      //   random partner is a clone of I, else select a partner that is
+      //   not a clone of I
+      // no random number is drawn when I has no clones
+
+      scount = subcell_count[isc];
+      nclone = 0;
+      if (scount >= 2) {
+        xi = particles[plist[i]].x;
+        for (jc = subcell_first[isc]; jc >= 0; jc = subcell_next[jc])
+          if (jc != i && zero_distance(xi,particles[plist[jc]].x)) nclone++;
+      }
+      if (nclone && random->uniform()*(np-1) < nclone) continue;
+
       // if another particle is in same subcell, select partner randomly
-      //   from the others in the same subcell
+      //   from the others in the same subcell, excluding clones of I
       // if partner was just collided with by particle I and
       //   others are in same subcell, select a different partner,
       //   else fall thru to shell search for next-nearest partner
 
-      scount = subcell_count[isc];
-      if (scount >= 2) {
+      if (scount-nclone >= 2) {
         do {
           jcand = static_cast<int> (scount*random->uniform());
           j = subcell_first[isc];
           while (jcand--) j = subcell_next[j];
-        } while (j == i);
+        } while (j == i || (nclone && zero_distance(xi,particles[plist[j]].x)));
 
         if (nn_last_partner[i] == j+1 && nn_last_partner[j] == i+1) {
           jexcl = j;
-          if (scount > 2) {
+          if (scount-nclone > 2) {
             do {
               jcand = static_cast<int> (scount*random->uniform());
               j = subcell_first[isc];
               while (jcand--) j = subcell_next[j];
-            } while (j == i || j == jexcl);
+            } while (j == i || j == jexcl ||
+                     (nclone && zero_distance(xi,particles[plist[j]].x)));
           } else j = -1;
         }
       }
@@ -899,8 +929,10 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
         }
 
         // only remaining partner is the one just collided with: accept it
+        // if there is none, all other particles in the cell are clones of I
 
         if (j < 0) j = jexcl;
+        if (j < 0) continue;
       }
 
       ipart = &particles[plist[i]];
@@ -1291,8 +1323,10 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
 
       for (int iattempt = 0; iattempt < nattempt; iattempt++) {
         i = *ni * random->uniform();
-        if (NEARCP) j = find_nn_group(i,ilist,*nj,jlist,plist,nn_igroup,nn_jgroup);
-        else {
+        if (NEARCP) {
+          j = find_nn_group(i,ilist,*nj,jlist,plist,nn_igroup,nn_jgroup);
+          if (j < 0) continue;
+        } else {
           j = *nj * random->uniform();
           if (igroup == jgroup)
             while (i == j) j = *nj * random->uniform();
@@ -2582,7 +2616,8 @@ void Collide::grow_percell(int n)
 
 /* ----------------------------------------------------------------------
    for particle I, find collision partner J via near neighbor algorithm
-   always returns a J neighbor, even if not that near
+   returns a J neighbor, even if not that near, or -1 to skip the
+     attempt if the random starting J is a clone of I
    near neighbor algorithm:
      check up to nearlimit particles, starting with random particle
      as soon as find one within distance moved by particle I, return it
@@ -2626,6 +2661,16 @@ int Collide::find_nn(int i, int np)
   int j = np * random->uniform();
   while (i == j) j = np * random->uniform();
   jneigh = j;
+
+  // if the random starting J is a clone of I (zero distance, created by
+  //   cell weighting), return -1 so the caller skips this attempt
+  // a clone has the same velocity as I so cannot collide with it, and the
+  //   attempt count includes clone pairs, so as with random partner
+  //   selection a clone pair must use up the attempt, which happens with
+  //   probability (# of clones of I)/(np-1); clones are skipped below
+
+  xj = particles[plist[j]].x;
+  if (xi[0] == xj[0] && xi[1] == xj[1] && xi[2] == xj[2]) return -1;
 
   while (count < nlimit) {
     count++;
@@ -2671,7 +2716,8 @@ int Collide::find_nn(int i, int np)
 
 /* ----------------------------------------------------------------------
    for particle I, find collision partner J via near neighbor algorithm
-   always returns a J neighbor, even if not that near
+   returns a J neighbor, even if not that near, or -1 to skip the
+     attempt if the random starting J is a clone of I
    same near neighbor algorithm as in find_nn()
      looking for J particles in jlist of length Np = ngroup[jgroup]
      ilist = jlist when igroup = jgroup
@@ -2716,6 +2762,12 @@ int Collide::find_nn_group(int i, int *ilist, int np, int *jlist, int *plist,
   if (ilist == jlist)
     while (i == j) j = np * random->uniform();
   jneigh = j;
+
+  // if the random starting J is a clone of I, return -1 so the caller
+  //   skips this attempt, see find_nn()
+
+  xj = particles[plist[jlist[j]]].x;
+  if (xi[0] == xj[0] && xi[1] == xj[1] && xi[2] == xj[2]) return -1;
 
   while (count < nlimit) {
     count++;

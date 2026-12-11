@@ -60,6 +60,7 @@ ReactBird::ReactBird(SPARTA *sparta, int narg, char **arg) :
   tally_reactions_all = new bigint[nlist];
   tally_flag = 0;
   tce_bounds_checked = 0;
+  rotshare_checked = 0;
 
   reactions = NULL;
   list_ij = NULL;
@@ -77,6 +78,7 @@ ReactBird::ReactBird(SPARTA *sparta) : React(sparta)
   tally_reactions = NULL;
   tally_reactions_all = NULL;
   tce_bounds_checked = 0;
+  rotshare_checked = 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -858,6 +860,78 @@ int ReactBird::readone(char *line1, char *line2, int &n1, int &n2)
   }
 
   return 1;
+}
+
+/* ----------------------------------------------------------------------
+   fraction of a colliding pair's rotational energy that counts toward the
+     TCE collision energy with react_modify partial_energy yes
+   z = coeff[0] = internal DOF of the reaction (in units of 2 DOF)
+   ave_rotdof = average rotational DOF of the two species, the pair's
+     rotational energy is Gamma(ave_rotdof,kT) distributed in equilibrium
+   the TCE probability is normalized for an internal energy share that is
+     Gamma(z,kT) distributed; a fixed fraction z/ave_rotdof has the right
+     mean but, for z < ave_rotdof, a tail that decays as
+     exp(-E*ave_rotdof/(z*kT)), which under-weights energetic collisions
+     and makes e.g. N2 + O2 dissociation slower than its Arrhenius rate
+   a random fraction f ~ Beta(z,ave_rotdof-z) makes f*Erot ~ Gamma(z,kT)
+     with the same mean; this uses the closed forms for z = 1 or
+     ave_rotdof - z = 1 from one uniform random number u
+   u < 0 on input: draw it and return it in u, so all reactions of one
+     collision use the same u and a second evaluation gives the same value
+   for other z, or z >= ave_rotdof, return the fixed fraction z/ave_rotdof
+------------------------------------------------------------------------- */
+
+double ReactBird::rotational_share(double z, double ave_rotdof, double &u)
+{
+  if (z <= 0.0) return 0.0;
+  if (z >= ave_rotdof) return z/ave_rotdof;
+  double b = ave_rotdof - z;
+  if (z == 1.0) {
+    if (u < 0.0) u = random->uniform();
+    return 1.0 - pow(u,1.0/b);
+  }
+  if (b == 1.0) {
+    if (u < 0.0) u = random->uniform();
+    return pow(u,1.0/z);
+  }
+  return z/ave_rotdof;
+}
+
+/* ----------------------------------------------------------------------
+   warn if a reaction uses partial energy with a z for which
+     rotational_share() falls back to the fixed fraction z/ave_rotdof,
+     so its rate is not exact for some colliding pairs
+   called from ReactTCE::init(), ReactTCEQK::init() and Kokkos versions
+------------------------------------------------------------------------- */
+
+void ReactBird::check_rotational_share()
+{
+  if (rotshare_checked) return;
+  rotshare_checked = 1;
+
+  Particle::Species *species = particle->species;
+  int nbad = 0;
+  std::string mesg;
+
+  for (int m = 0; m < nlist; m++) {
+    OneReaction *r = &rlist[m];
+    if (!r->active || r->style != ARRHENIUS) continue;
+    double z = r->coeff[0];
+    if (z <= 0.0 || z == 1.0) continue;
+    double ave = 0.5*(species[r->reactants[0]].rotdof +
+                      species[r->reactants[1]].rotdof);
+    if (z >= ave || ave - z == 1.0) continue;
+    mesg += "\n  " + std::string(r->id);
+    nbad++;
+  }
+
+  if (nbad && comm->me == 0) {
+    std::string head = std::to_string(nbad) + " TCE reaction(s) with "
+      "partial_energy yes have an internal DOF coefficient z other than 0 "
+      "or 1, so they use a fixed fraction of the rotational energy and "
+      "their rates are not exact:";
+    error->warning(FLERR,(head + mesg).c_str());
+  }
 }
 
 /* ----------------------------------------------------------------------

@@ -116,6 +116,7 @@ FixEmitSurfKokkos::FixEmitSurfKokkos(SPARTA *sparta, int narg, char **arg) :
   datamask_modify = EMPTY_MASK;
 
   region_flag = 0;
+  cellweightflag = 0;
   nregion_token = 0;
 
 }
@@ -540,6 +541,16 @@ void FixEmitSurfKokkos::perform_task()
   particleKK->sync(SPARTA_NS::Device, PARTICLE_MASK);
   d_particles = particleKK->k_particles.view_device();
 
+  // with grid-based weighting, each new particle needs its cell weight set
+  //   before surf_tally(), which uses particle weight for flux tallies
+
+  cellweightflag = grid->cellweightflag;
+  if (cellweightflag) {
+    GridKokkos* grid_kk = (GridKokkos*) grid;
+    grid_kk->sync(Device,CINFO_MASK);
+    d_cinfo = grid_kk->k_cinfo.view_device();
+  }
+
   /* ATOMIC_REDUCTION: 1 = use atomics
                        0 = don't need atomics
   */
@@ -913,6 +924,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_insert_particles<ATOMIC_REDUCT
 
   p->flag = PSURF + 1 + isurf;
   p->dtremain = dtremain;
+  if (cellweightflag) p->weight = d_cinfo[pcell].weight;
 
   if (nsurf_tally)
     for (int k = 0; k < nsurf_tally; k++)
