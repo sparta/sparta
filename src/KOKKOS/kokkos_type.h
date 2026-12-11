@@ -225,10 +225,13 @@ template<class RNG>
 KOKKOS_INLINE_FUNCTION
 double drand_open(RNG &rng)
 {
-  const double u = rng.drand();
-  if (u <= 0.0) return 0x1.0p-64;
-  if (u >= 1.0) return 1.0 - 0x1.0p-53;
-  return u;
+  // clamp to [2^-64, 1-2^-53] without branches: the two early returns this
+  //   replaced made nvcc duplicate surface-reaction code inlined into the
+  //   move kernels.  The result is unchanged: drand() never returns a value
+  //   strictly between 0.0 and 2^-64 (its smallest nonzero value is
+  //   1/(2^64-1)), and 1-2^-53 is the largest double below 1.0
+
+  return Kokkos::fmin(Kokkos::fmax(rng.drand(), 0x1.0p-64), 1.0 - 0x1.0p-53);
 }
 
 // random integer in [0,n-1], never n, even if n*drand() rounds up to n
