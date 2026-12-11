@@ -41,6 +41,10 @@ void ReactTCEQK::init()
 
   ReactBird::init();
 
+  // warn if partial energy cannot give the exact share for some reaction
+
+  check_rotational_share();
+
   // do not allow recombination reactions for now
 
   for (int i = 0; i < nlist; i++)
@@ -137,8 +141,12 @@ int ReactTCEQK::attempt_tce(Particle::OnePart *ip, Particle::OnePart *jp,
 
   double pre_etotal = pre_etrans + pre_erot + pre_evib;
 
+  // share of the pair's rotational energy, see ReactBird::rotational_share()
+
+  double ushare = -1.0;
   double ecc = pre_etrans;
-  if (pre_ave_rotdof > 0.1) ecc += pre_erot*r->coeff[0]/pre_ave_rotdof;
+  if (pre_ave_rotdof > 0.1)
+    ecc += pre_erot*rotational_share(r->coeff[0],pre_ave_rotdof,ushare);
 
   double e_excess = ecc - r->coeff[1];
   if (e_excess <= 0.0) return 0;

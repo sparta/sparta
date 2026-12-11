@@ -68,6 +68,10 @@ void ReactTCE::init()
   //   for the TCE reaction probability
 
   check_tce_bounds();
+
+  // warn if partial energy cannot give the exact share for some reaction
+
+  if (partialEnergy) check_rotational_share();
 }
 
 /* ----------------------------------------------------------------------
@@ -134,6 +138,7 @@ int ReactTCE::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
   double random_prob = random->uniform();
   double total_prob = 0.0;
   int isel = -1;
+  double ushare = -1.0;      // random number of rotational_share(), drawn once
   double zi = 0.0;
   double zj = 0.0;
   int avei = 0;
@@ -166,7 +171,8 @@ int ReactTCE::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
     if (partialEnergy) {
        ecc = pre_etrans;
        z = r->coeff[0];
-       if (pre_ave_rotdof > 0.1) ecc += pre_erot*z/pre_ave_rotdof;
+       if (pre_ave_rotdof > 0.1)
+         ecc += pre_erot*rotational_share(z,pre_ave_rotdof,ushare);
     } else {
        ecc = pre_etotal;
        z = pre_ave_rotdof;

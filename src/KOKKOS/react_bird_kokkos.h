@@ -126,6 +126,26 @@ class ReactBirdKokkos : public ReactBird {
   RandPoolWrap rand_pool;
   typedef RandWrap rand_type;
 #endif
+
+  // device version of ReactBird::rotational_share()
+
+  KOKKOS_INLINE_FUNCTION
+  double rotational_share_kk(double z, double ave_rotdof, double &u,
+                             rand_type &rand_gen) const
+  {
+    if (z <= 0.0) return 0.0;
+    if (z >= ave_rotdof) return z/ave_rotdof;
+    const double b = ave_rotdof - z;
+    if (z == 1.0) {
+      if (u < 0.0) u = rand_gen.drand();
+      return 1.0 - pow(u,1.0/b);
+    }
+    if (b == 1.0) {
+      if (u < 0.0) u = rand_gen.drand();
+      return pow(u,1.0/z);
+    }
+    return z/ave_rotdof;
+  }
 };
 
 }

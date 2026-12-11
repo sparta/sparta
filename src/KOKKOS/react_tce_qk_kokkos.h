@@ -82,7 +82,16 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
 
     double react_prob = 0.0;
     double ecc2 = pre_etrans;
-    if (pre_ave_rotdof > 0.1) ecc2 += pre_erot*r->d_coeff[0]/pre_ave_rotdof;
+    // TCE reactions: share of the pair's rotational energy as in
+    //   ReactTCEQK::attempt_tce(), QK reactions keep the fixed fraction
+
+    if (pre_ave_rotdof > 0.1) {
+      if (r->style == ARRHENIUS) {
+        double ushare = -1.0;
+        ecc2 += pre_erot*rotational_share_kk(r->d_coeff[0],pre_ave_rotdof,
+                                             ushare,rand_gen);
+      } else ecc2 += pre_erot*r->d_coeff[0]/pre_ave_rotdof;
+    }
     const double e_excess = ecc2 - r->d_coeff[1];
 
     if (e_excess > 0.0) {

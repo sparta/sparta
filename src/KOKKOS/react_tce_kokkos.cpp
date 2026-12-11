@@ -47,6 +47,10 @@ void ReactTCEKokkos::init()
 
   check_tce_bounds();
 
+  // warn if partial energy cannot give the exact share for some reaction
+
+  if (partialEnergy) check_rotational_share();
+
   vibstyle = collide->vibstyle;
   boltz = update->boltz;
 }

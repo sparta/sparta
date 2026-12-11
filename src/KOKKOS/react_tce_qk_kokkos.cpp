@@ -36,6 +36,10 @@ void ReactTCEQKKokkos::init()
 
   ReactBirdKokkos::init();
 
+  // warn if partial energy cannot give the exact share for some reaction
+
+  check_rotational_share();
+
   // these two restrictions mirror the host (react_tce_qk.cpp:44-52) exactly --
   //   same condition, same message.  They are NOT Kokkos limitations:
   //   react tce/qk does not support recombination or compute_chem_rates on

@@ -132,8 +132,9 @@ enum{DISSOCIATION,EXCHANGE,IONIZATION,RECOMBINATION};   // other files
    TCE probability of reaction d_list[i] for this collision, uncapped
    0.0 for a reaction that is skipped (energetically impossible, or a
      recombination without the matching 3rd particle)
-   draws no random numbers, so attempt_kk() can call it again in its
-     second pass and get the same value
+   draws at most the one random number ushare of rotational_share_kk(),
+     shared by all reactions of the collision, so attempt_kk() can call it
+     again in its second pass and get the same value
 ------------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
@@ -141,7 +142,8 @@ double channel_prob_kk(int i, Particle::OnePart *ip, Particle::OnePart *jp,
                        double pre_etrans, double pre_erot, double pre_evib,
                        double pre_ave_rotdof, int recomb_species,
                        double recomb_density,
-                       const t_species_1d_const &d_species) const
+                       const t_species_1d_const &d_species,
+                       rand_type &rand_gen, double &ushare) const
 {
   const int isp = ip->ispecies;
   const int jsp = jp->ispecies;
@@ -174,7 +176,7 @@ double channel_prob_kk(int i, Particle::OnePart *ip, Particle::OnePart *jp,
     ecc = pre_etrans;
     z = r->d_coeff[0];
     if (pre_ave_rotdof > 0.1)
-      ecc += pre_erot*z/pre_ave_rotdof;
+      ecc += pre_erot*rotational_share_kk(z,pre_ave_rotdof,ushare,rand_gen);
   } else {
     ecc = pre_etotal;
     z = pre_ave_rotdof;
@@ -290,9 +292,11 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
 
   // random number to compare to the cumulative reaction probabilities
 
+  // the state is kept until return for rotational_share_kk()
+
   rand_type rand_gen = rand_pool.get_state();
   const double random_prob = rand_gen.drand();
-  rand_pool.free_state(rand_gen);
+  double ushare = -1.0;
 
   const double pre_etotal = pre_etrans + pre_erot + pre_evib;
 
@@ -310,7 +314,8 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
   for (int i = 0; i < n; i++) {
     double react_prob = channel_prob_kk(i,ip,jp,pre_etrans,pre_erot,pre_evib,
                                         pre_ave_rotdof,recomb_species,
-                                        recomb_density,d_species);
+                                        recomb_density,d_species,
+                                        rand_gen,ushare);
     if (react_prob < 0.0) Kokkos::atomic_or(&d_prob_warn(),1);
     int capped = 0;
     if (react_prob > 1.0) {
@@ -337,13 +342,16 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
     for (int i = 0; i < n; i++) {
       double react_prob = channel_prob_kk(i,ip,jp,pre_etrans,pre_erot,pre_evib,
                                           pre_ave_rotdof,recomb_species,
-                                          recomb_density,d_species);
+                                          recomb_density,d_species,
+                                          rand_gen,ushare);
       if (react_prob > 1.0) react_prob = 1.0;
       cum += react_prob;
       if (react_prob > 0.0) isel = i;     // round-off fallback: last live one
       if (cum > target) break;
     }
   }
+
+  rand_pool.free_state(rand_gen);
 
   if (isel < 0) return 0;
 
