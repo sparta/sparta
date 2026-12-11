@@ -22,6 +22,7 @@
 #include "update.h"
 #include "random_knuth.h"
 #include "comm.h"
+#include "memory.h"
 #include "error.h"
 
 using namespace SPARTA_NS;
@@ -36,6 +37,14 @@ ReactTCE::ReactTCE(SPARTA *sparta, int narg, char **arg) :
 {
   prob_neg_flag = 0;
   prob_big_index = -1;
+  cumprob = NULL;
+}
+
+/* ---------------------------------------------------------------------- */
+
+ReactTCE::~ReactTCE()
+{
+  memory->destroy(cumprob);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -49,6 +58,11 @@ void ReactTCE::init()
   prob_big_index = -1;
 
   ReactBird::init();
+
+  // per-pair list of reactions is at most nlist long
+
+  memory->destroy(cumprob);
+  memory->create(cumprob,MAX(nlist,1),"react/tce:cumprob");
 
   // warn if temperature exponent of any reaction is out of bounds
   //   for the TCE reaction probability
@@ -78,12 +92,12 @@ void ReactTCE::end_of_run()
       error->warning(FLERR,"Negative TCE reaction probability occurred "
                      "during this run, check reaction file coefficients");
     if (bigindex < nlist) {
-      std::string mesg = "Summed TCE reaction probability exceeded 1.0 "
+      std::string mesg = "TCE reaction probability exceeded 1.0 "
         "during this run, e.g. at reaction " +
         std::string(rlist[bigindex].id) + ": the Arrhenius rates "
-        "exceed the collision rate at some collision energies, so this "
-        "reaction and any listed after it for the same reactants are "
-        "under-sampled; this is independent of timestep and fnum";
+        "exceed the collision rate at some collision energies, where the "
+        "reactions of those reactants are under-sampled in proportion "
+        "to their probabilities; this is independent of timestep and fnum";
       error->warning(FLERR,mesg.c_str());
     }
   }
@@ -114,10 +128,12 @@ int ReactTCE::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
   if (n == 0) return 0;
   int *list = reactions[isp][jsp].list;
 
-  // probablity to compare to reaction probability
+  // random number to compare to the cumulative reaction probabilities
 
-  double react_prob = 0.0;
+  double react_prob;
   double random_prob = random->uniform();
+  double total_prob = 0.0;
+  int isel = -1;
   double zi = 0.0;
   double zj = 0.0;
   int avei = 0;
@@ -127,12 +143,19 @@ int ReactTCE::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
 
   // loop over possible reactions for these 2 species
 
+  // pass 1: compute each reaction's probability, capped at 1, and the
+  //   cumulative sum cumprob[i] of the pair's capped probabilities
+  // select the first reaction whose cumulative probability exceeds
+  //   random_prob, unless the sum exceeds 1, see below
+  // a skipped reaction contributes 0
+
+  pre_etotal = pre_etrans + pre_erot + pre_evib;
+
   for (int i = 0; i < n; i++) {
     r = &rlist[list[i]];
+    cumprob[i] = total_prob;
 
     // ignore energetically impossible reactions
-
-    pre_etotal = pre_etrans + pre_erot + pre_evib;
 
     // two options for total energy in TCE model
     // 0: partialEnergy = true: rDOF model
@@ -210,7 +233,7 @@ int ReactTCE::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
     case IONIZATION:
     case EXCHANGE:
       {
-        react_prob += r->coeff[2] * tgamma(z+2.5-r->coeff[5]) / MAX(1.0e-6,tgamma(z+r->coeff[3]+1.5)) *
+        react_prob = r->coeff[2] * tgamma(z+2.5-r->coeff[5]) / MAX(1.0e-6,tgamma(z+r->coeff[3]+1.5)) *
           pow(ecc-r->coeff[1],r->coeff[3]-1+r->coeff[5]) *
           pow(1.0-r->coeff[1]/ecc,z+1.5-r->coeff[5]);
         break;
@@ -230,7 +253,7 @@ int ReactTCE::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
         int *sp2recomb = reactions[isp][jsp].sp2recomb;
         if (sp2recomb[recomb_species] != list[i]) continue;
 
-        react_prob += recomb_boost * recomb_density * r->coeff[2] *
+        react_prob = recomb_boost * recomb_density * r->coeff[2] *
           tgamma(z+2.5-r->coeff[5]) / MAX(1.0e-6,tgamma(z+r->coeff[3]+1.5)) *
           pow(ecc-r->coeff[1],r->coeff[3]-1+r->coeff[5]) *  // extended to general recombination case with non-zero activation energy
           pow(1.0-r->coeff[1]/ecc,z+1.5-r->coeff[5]);
@@ -242,72 +265,101 @@ int ReactTCE::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
       break;
     }
 
-    // sum of reaction probabilities should be < 1 for a valid TCE scheme,
-    //   else reaction rates are biased by clipping
+    // a reaction probability above 1 is outside the TCE model, it can
+    //   occur where the Arrhenius rate exceeds the collision rate,
+    //   cap it at 1
+    // if the summed probability of the pair's reactions exceeds 1,
+    //   the collision always reacts, see pass 2
     // the probability is per collision, so it does not depend on
     //   timestep or fnum, only on the reaction coefficients and ecc
     // only record it here, end_of_run() warns once over all procs
 
     if (react_prob < 0.0) prob_neg_flag = 1;
-    else if (react_prob > 1.0 && prob_big_index < 0) prob_big_index = list[i];
+    int capped = 0;
+    if (react_prob > 1.0) {
+      react_prob = 1.0;
+      capped = 1;
+    }
+    double before = total_prob;
+    total_prob += react_prob;
+    cumprob[i] = total_prob;
+    if ((capped || (before <= 1.0 && total_prob > 1.0)) &&
+        (prob_big_index < 0 || list[i] < prob_big_index))
+      prob_big_index = list[i];
 
-    // test against random number to see if this reaction occurs
-    // if it does, reset species of I,J and optional K to product species
-    // J particle is destroyed in recombination reaction, set species = -1
-    // K particle can be created in a dissociation or ionization reaction,
-    //   set its kspecies, parent will create it
-    // important NOTE:
-    //   does not matter what order I,J reactants are in compared
-    //     to order the reactants are listed in the reaction file
-    //   for two reasons:
-    //   a) list of N possible reactions above includes all reactions
-    //      that I,J species are in, regardless of order
-    //   b) properties of pre-reaction state are stored in precoln:
-    //      computed by setup_collision()
-    //      used by perform_collision() after reaction has taken place
-    //      precoln only stores combined properties of I,J
-    //      nothing that is I-specific or J-specific
+    if (isel < 0 && total_prob > random_prob) isel = i;
+  }
 
-    if (react_prob > random_prob) {
-      tally_reactions[list[i]]++;
+  // pass 2: if the summed probability exceeds 1, the collision reacts with
+  //   probability 1 and each reaction is selected in proportion to its
+  //   probability, so the outcome does not depend on the order in which
+  //   reactions are listed in the reaction file
+  // else pass 1 already selected with the same random number
 
-      if (!computeChemRates) {
-        ip->ispecies = r->products[0];
+  if (total_prob > 1.0) {
+    double target = random_prob*total_prob;
+    isel = -1;
+    double prev = 0.0;
+    for (int i = 0; i < n; i++) {
+      if (cumprob[i] > prev) isel = i;   // round-off fallback: last live one
+      if (cumprob[i] > target) break;
+      prev = cumprob[i];
+    }
+  }
 
-        switch (r->type) {
-        case DISSOCIATION:
-        case IONIZATION:
-        case EXCHANGE:
-          {
-            jp->ispecies = r->products[1];
-            break;
-          }
-        case RECOMBINATION:
-          {
-            // always destroy 2nd reactant species
+  if (isel < 0) return 0;
 
-            jp->ispecies = -1;
-            break;
-          }
-        }
+  // selected reaction occurs
+  // reset species of I,J and optional K to product species
+  // J particle is destroyed in recombination reaction, set species = -1
+  // K particle can be created in a dissociation or ionization reaction,
+  //   set its kspecies, parent will create it
+  // important NOTE:
+  //   does not matter what order I,J reactants are in compared
+  //     to order the reactants are listed in the reaction file
+  //   for two reasons:
+  //   a) list of N possible reactions above includes all reactions
+  //      that I,J species are in, regardless of order
+  //   b) properties of pre-reaction state are stored in precoln:
+  //      computed by setup_collision()
+  //      used by perform_collision() after reaction has taken place
+  //      precoln only stores combined properties of I,J
+  //      nothing that is I-specific or J-specific
 
-        if (r->nproduct > 2) kspecies = r->products[2];
-        else kspecies = -1;
+  r = &rlist[list[isel]];
+  tally_reactions[list[isel]]++;
 
-        post_etotal = pre_etotal + r->coeff[4];
+  // with compute_chem_rates the reaction is tallied but not performed
 
-        // return reaction from 1 to N
+  if (computeChemRates) return 0;
 
-        return list[i] + 1;
-      }
+  ip->ispecies = r->products[0];
 
+  switch (r->type) {
+  case DISSOCIATION:
+  case IONIZATION:
+  case EXCHANGE:
+    {
+      jp->ispecies = r->products[1];
+      break;
+    }
+  case RECOMBINATION:
+    {
+      // always destroy 2nd reactant species
+
+      jp->ispecies = -1;
       break;
     }
   }
 
-  // no reaction performed
+  if (r->nproduct > 2) kspecies = r->products[2];
+  else kspecies = -1;
 
-  return 0;
+  post_etotal = pre_etotal + r->coeff[4];
+
+  // return reaction from 1 to N
+
+  return list[isel] + 1;
 }
 
 /* ---------------------------------------------------------------------- */

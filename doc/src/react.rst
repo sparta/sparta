@@ -121,10 +121,14 @@ Above the bound, the TCE reaction probability reproduces the Arrhenius
 rate on average, but it is a per-collision probability and can exceed
 1 for some collision energies, e.g. when the Arrhenius rate approaches
 the collision rate, or near the activation energy when b < -(z+1/2).
-Probabilities above 1 are clipped, which reduces the rate of that
-reaction and of any reaction listed after it for the same reactants.
-SPARTA warns once per run when this happens.  Reducing the timestep or
-fnum does not change the probability.
+A probability above 1 is capped at 1, which reduces the rate of that
+reaction.  If the summed probability of all the reactions of the two
+colliding species exceeds 1, the collision reacts and one of the
+reactions is selected in proportion to its probability, so their rates
+are reduced in the same proportion and do not depend on the order in
+which the reactions are listed in the reaction file.  SPARTA warns
+once per run when this happens, naming a reaction for which it did.
+Reducing the timestep or fnum does not change the probability.
 
 ----------
 

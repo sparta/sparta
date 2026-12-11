@@ -148,6 +148,7 @@ CollideVSSKokkos::CollideVSSKokkos(SPARTA *sparta, int narg, char **arg) :
   d_maxelectron  = Kokkos::subview(d_scalars,7);
   d_tally_overflow = Kokkos::subview(d_scalars,8);
   d_prob_warn    = Kokkos::subview(d_scalars,9);
+  d_prob_big     = Kokkos::subview(d_scalars,10);
 
   d_nattempt_one = Kokkos::subview(d_scalars_big,0);
   d_ncollide_one = Kokkos::subview(d_scalars_big,1);
@@ -163,6 +164,7 @@ CollideVSSKokkos::CollideVSSKokkos(SPARTA *sparta, int narg, char **arg) :
   h_maxelectron  = Kokkos::subview(h_scalars,7);
   h_tally_overflow = Kokkos::subview(h_scalars,8);
   h_prob_warn    = Kokkos::subview(h_scalars,9);
+  h_prob_big     = Kokkos::subview(h_scalars,10);
 
   h_nattempt_one = Kokkos::subview(h_scalars_big,0);
   h_ncollide_one = Kokkos::subview(h_scalars_big,1);
@@ -372,7 +374,9 @@ void CollideVSSKokkos::init()
     //   d_scalars, read back with the other scalars after each pass
 
     ((ReactBirdKokkos*) react)->d_prob_warn = d_prob_warn;
+    ((ReactBirdKokkos*) react)->d_prob_big = d_prob_big;
     h_prob_warn() = 0;
+    h_prob_big() = 0;
 
     recombflag = react->recombflag;
     recomb_boost_inverse = react->recomb_boost_inverse;
@@ -625,8 +629,9 @@ void CollideVSSKokkos::collisions()
   //   pushed to the device again at the start of the next pass, so clear it
 
   if (react) {
-    ((ReactBirdKokkos*) react)->check_prob_warn(h_prob_warn());
+    ((ReactBirdKokkos*) react)->check_prob_warn(h_prob_warn(),h_prob_big());
     h_prob_warn() = 0;
+    h_prob_big() = 0;
   }
 
   // remove any particles deleted in chemistry reactions

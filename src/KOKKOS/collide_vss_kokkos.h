@@ -229,6 +229,8 @@ class CollideVSSKokkos : public CollideVSS {
 
   DAT::t_int_scalar d_prob_warn;
   HAT::t_int_scalar h_prob_warn;
+  DAT::t_int_scalar d_prob_big;
+  HAT::t_int_scalar h_prob_big;
   void grow_gas_tally_computes();
   void rewind_gas_tally_computes(int);
   void setup_gas_tally();
@@ -324,7 +326,7 @@ class CollideVSSKokkos : public CollideVSS {
   // bigint scalars = per-step statistics counters, can exceed 2^31
   //   in one step at large per-proc particle counts
 
-  typedef Kokkos::DualView<int[10], DeviceType::array_layout, DeviceType> tdual_int_8;
+  typedef Kokkos::DualView<int[11], DeviceType::array_layout, DeviceType> tdual_int_8;
   typedef tdual_int_8::t_dev t_int_8;
   typedef tdual_int_8::t_host t_host_int_8;
   t_int_8 d_scalars;
