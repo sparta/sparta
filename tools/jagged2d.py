@@ -76,6 +76,16 @@ pts.append((1.0+delta,1.0))
 pts.append((1.0+delta,0.0))
 lines.append((len(pts)-2,len(pts)-1))
 
+# format floats as Python 2 str() did (12 significant digits): coordinates of
+# a point shared by neighboring lines/tris are computed along different
+# arithmetic paths and differ in the last bits; full-precision Python 3
+# output leaves those edges unmatched (read_surf watertight check fails)
+
+def fstr(x):
+  s = "%.12g" % x
+  if s.lstrip("-").isdigit(): s += ".0"
+  return s
+
 # write out surf file
 
 print("Writing %s with %d points, %d lines" % (datafile,len(pts),len(lines)))
@@ -89,7 +99,7 @@ print(len(lines),"lines", file=fp)
 print(file=fp)
 print("Points\n", file=fp)
 for i,pt in enumerate(pts):
-  print(i+1,pt[0],pt[1], file=fp)
+  print(i+1,fstr(pt[0]),fstr(pt[1]), file=fp)
 print(file=fp)
 print("Lines\n", file=fp)
 for i,line in enumerate(lines):
