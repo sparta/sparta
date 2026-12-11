@@ -417,6 +417,16 @@ void FixEmitFaceKokkos::perform_task()
     ld_particles(ilocal).dtremain = dtremain;
   });
   particleKK->nlocal = nlocal_before + nnew;
+
+  // the inserted particles are not in the per-cell lists of a prior sort,
+  //   so invalidate them, as Particle::add_particle() does on the host;
+  //   otherwise a later subsonic emit fix in the same step reuses a d_plist
+  //   that is missing them
+
+  if (nnew) {
+    particleKK->sorted = 0;
+    particleKK->sorted_kk = 0;
+  }
   particleKK->modify(SPARTA_NS::Device, PARTICLE_MASK);
   particleKK->zero_custom_kokkos(nlocal_before,particleKK->nlocal);
 
