@@ -767,8 +767,14 @@ bool axi_line_intersect(double tdelta, double *x, double *v,
     double c = x21sq*x[1]*x[1] - y21sq*x[0]*x[0] -
       2.0*y21*x[0]*dconst - dconst*dconst;
 
+    // a = 0.0: equation is linear with a single root
+    // if selfflag, particle starts on the line and that root is the
+    //   self-crossing at time = 0.0, which the nc == 2 test below cannot
+    //   discard, so there is no collision
+
     if (a == 0.0) {
       if (b == 0.0) return false;
+      if (selfflag) return false;
       nc = 1;
       t1 = t2 = -0.5 * c / b;
     } else {
