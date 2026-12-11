@@ -16,14 +16,14 @@ global              gridcut 0.01 comm/sort yes
 create_box  	    -2.0 2.0 -2.0 2.0 -0.5 0.5
 Created orthogonal box = (-2 -2 -0.5) to (2 2 0.5)
 create_grid         50 50 1
-WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/user/sparta/src/grid.cpp:497)
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/grid.cpp:497)
 Created 2500 child grid cells
-  CPU time = 0.000861311 secs
-  create/ghost percent = 87.6386 12.3614
+  CPU time = 0.000734585 secs
+  create/ghost percent = 89.4539 10.5461
 balance_grid        rcb cell
 Balance grid migrated 1874 cells
-  CPU time = 0.000653518 secs
-  reassign/sort/migrate/ghost percent = 45.5036 0.855677 25.2368 28.404
+  CPU time = 0.000688733 secs
+  reassign/sort/migrate/ghost percent = 44.2202 0.406834 30.6332 24.7398
 
 global		    fnum 2.6404E16
 
@@ -46,10 +46,10 @@ read_surf           data.circle invert
   1960 440 100 = cells outside/inside/overlapping surfs
   100 = surf cells with 1,2,etc splits
   12.8584 12.8584 = cell-wise and global flow volume
-  CPU time = 0.00181624 secs
-  read/check/sort/surf2grid/ghost/inout/particle percent = 34.4904 19.4703 1.04804 33.8865 11.1047 3.43743 0.0585274
-  surf2grid time = 0.000615461 secs
-  map/comm1/comm2/comm3/comm4/split percent = 23.6814 18.4338 9.02088 9.40027 27.192 8.63272
+  CPU time = 0.0015326 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 30.9832 22.5172 0.803406 35.861 9.83525 3.764 0.128801
+  surf2grid time = 0.000549605 secs
+  map/comm1/comm2/comm3/comm4/split percent = 27.2805 21.9849 9.25592 3.60859 23.7909 8.99937
 surf_collide	    1 diffuse 615.0 1.0
 surf_react          1 prob air.surf
 surf_modify         all collide 1 react 1
@@ -62,9 +62,9 @@ collide_modify      ambipolar yes
 react               tce air.tce
 
 create_particles    noelectron n 0 twopass
-WARNING: Created unexpected # of particles: 128583 versus 128584 (/home/user/sparta/src/create_particles.cpp:445)
+WARNING: Created unexpected # of particles: 128583 versus 128584 (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/create_particles.cpp:445)
 Created 128583 particles
-  CPU time = 0.00856917 secs
+  CPU time = 0.00728594 secs
 
 fix                 in emit/face noelectron xlo yhi twopass
 fix                 load balance 100 1.1 rcb part
@@ -85,7 +85,7 @@ stats               100
 run                 1000
 WARNING: 2 TCE reaction(s) have a temperature exponent below the bound -(z+3/2) for which the TCE model can reproduce their Arrhenius rate. Their gamma function is non-positive and clamped, so their reaction rates are incorrect:
   O + e --> O+ + e + e: temperature exponent -3.78 <= -1.5
-  N + e --> N+ + e + e: temperature exponent -3.82 <= -1.5 (/home/user/sparta/src/react_bird.cpp:491)
+  N + e --> N+ + e + e: temperature exponent -3.82 <= -1.5 (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/react_bird.cpp:493)
 Memory usage per proc in Mbytes:
   particles (ave,min,max) = 4 4 4
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
@@ -94,117 +94,116 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 5.61689 5.61689 5.61689
 Step CPU Np Natt Ncoll Nsreact c_temp c_10[6] c_10[7] c_10[8] c_10[9] c_10[10] c_10[11] 
        0            0   128583        0        0        0    180612.81            0            0            0            0            0            0 
-     100   0.13038173   128855      985      687        0    176127.12            0            0            0            0            0            0 
-     200   0.24354212   129814     1623     1015        0    171451.29            2            0            0            0            1            0 
-     300   0.36379763   131135     2769     1646        0    166401.35            3            0            1            1            4            0 
-     400   0.49471296   132847     5035     2768        0    161312.55           10            5            6           14           10            0 
-     500   0.64792537   134667     8376     4329        0    156131.25           27            5           14           46           17            0 
-     600   0.83929559   136724    13782     6828        0    150866.19           33            4           53           97            9            0 
-     700    1.1017645   138815    21252     9932        0    145712.95           49            4          103          165           24            0 
-     800    1.4634615   140874    30434    13941        1    140689.41           83            4          158          262           25            0 
-     900     1.753944   143701    42183    18644        0    136157.49           96            7          249          390           16            0 
-    1000    2.1093608   147290    10466     7425        0    131884.66          126           10          361          515           13            0 
-Loop time of 2.10948 on 4 procs for 1000 steps with 147290 particles
-Performance: 474.052 timesteps/s, 69.823 Mparticle-step/s
+     100   0.13098458   128835      987      711        0    176202.86            0            0            0            0            0            0 
+     200    0.2805527   129808     1618     1015        0    171484.44            0            0            0            0            1            0 
+     300   0.45989606   131112     2843     1646        0    166449.88            2            0            1            3            5            0 
+     400   0.64562119   132937     5237     2868        0    161143.49            9            2           11           17            7            0 
+     500   0.87460184   134824     8655     4538        0    155922.57           19            3           26           50           13            0 
+     600    1.1424957   136779    14286     6933        2    150758.38           44            2           51          102           12            0 
+     700    1.4476651   138946    21260     9908        1    145536.79           65            4           88          170           12            0 
+     800    1.8306746   140995    31725    14477        1    140617.05           89            6          159          269           18            0 
+     900    2.3009445   143896    44137    19631        0    135958.15           84            6          276          391           19            0 
+    1000    2.8152395   147438    10624     7431        0    131677.06          130            3          354          515           30            0 
+Loop time of 2.81539 on 4 procs for 1000 steps with 147438 particles
+Performance: 355.191 timesteps/s, 52.369 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.29524    | 0.4791     | 0.66383    |  25.8 | 22.71
-Coll    | 0.4861     | 0.8444     | 1.1703     |  35.4 | 40.03
-Sort    | 0.082247   | 0.090904   | 0.099903   |   2.3 |  4.31
-Comm    | 0.016608   | 0.025047   | 0.029768   |   3.2 |  1.19
-Modify  | 0.01728    | 0.019774   | 0.021998   |   1.2 |  0.94
-Output  | 0.0049464  | 0.0051631  | 0.0057947  |   0.5 |  0.24
-MPI Sync| 0.13195    | 0.64493    | 1.2069     |  63.3 | 30.57
-Other   |            | 0.0001628  |            |       |  0.01
+Move    | 0.38097    | 0.60158    | 0.83087    |  27.1 | 21.37
+Coll    | 0.66978    | 1.1542     | 1.6597     |  42.1 | 40.99
+Sort    | 0.11352    | 0.12236    | 0.12732    |   1.5 |  4.35
+Comm    | 0.026908   | 0.037654   | 0.046004   |   3.7 |  1.34
+Modify  | 0.023818   | 0.026468   | 0.030174   |   1.6 |  0.94
+Output  | 0.0036212  | 0.0039299  | 0.0048497  |   0.8 |  0.14
+MPI Sync| 0.12171    | 0.86898    | 1.587      |  72.5 | 30.87
+Other   |            | 0.0002531  |            |       |  0.01
 
-Particle moves    = 135542969 (136M)
-Cells touched     = 137457166 (137M)
-Particle comms    = 36865 (36.9K)
+Particle moves    = 135615708 (136M)
+Cells touched     = 137529621 (138M)
+Particle comms    = 36001 (36K)
 Boundary collides = 0 (0K)
-Boundary exits    = 48432 (48.4K)
-SurfColl checks   = 208276845 (208M)
-SurfColl occurs   = 108510 (0.109M)
-Surf reactions    = 219 (0.219K)
-Collide attempts  = 15374083 (15.4M)
-Collide occurs    = 7197929 (7.2M)
-Reactions         = 24798 (24.8K)
+Boundary exits    = 48464 (48.5K)
+SurfColl checks   = 209654583 (210M)
+SurfColl occurs   = 109339 (0.109M)
+Surf reactions    = 238 (0.238K)
+Collide attempts  = 15942828 (15.9M)
+Collide occurs    = 7436625 (7.44M)
+Reactions         = 24929 (24.9K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 1.60636e+07
-Particle-moves/step: 135543
-Cell-touches/particle/step: 1.01412
+Particle-moves/CPUsec/proc: 1.20424e+07
+Particle-moves/step: 135616
+Cell-touches/particle/step: 1.01411
 Particle comm iterations/step: 1
-Particle fraction communicated: 0.00027198
+Particle fraction communicated: 0.000265463
 Particle fraction colliding with boundary: 0
-Particle fraction exiting boundary: 0.000357318
-Surface-checks/particle/step: 1.53661
-Surface-collisions/particle/step: 0.000800558
-Surf-reactions/particle/step: 1.61572e-06
-Collision-attempts/particle/step: 0.113426
-Collisions/particle/step: 0.0531044
-Reactions/particle/step: 0.000182953
+Particle fraction exiting boundary: 0.000357363
+Surface-checks/particle/step: 1.54595
+Surface-collisions/particle/step: 0.000806241
+Surf-reactions/particle/step: 1.75496e-06
+Collision-attempts/particle/step: 0.117559
+Collisions/particle/step: 0.054836
+Reactions/particle/step: 0.000183821
 
 Gas reaction tallies:
   style tce #-of-reactions 45
-  reaction O2 + N --> O + O + N: 2450
-  reaction O2 + NO --> O + O + NO: 12
-  reaction O2 + N2 --> O + O + N2: 1317
-  reaction O2 + O2 --> O + O + O2: 149
-  reaction O2 + O --> O + O + O: 1570
-  reaction N2 + O --> N + N + O: 3128
-  reaction N2 + O2 --> N + N + O2: 219
-  reaction N2 + NO --> N + N + NO: 31
-  reaction N2 + N2 --> N + N + N2: 1973
-  reaction N2 + N --> N + N + N: 5356
-  reaction NO + N2 --> N + O + N2: 609
-  reaction NO + O2 --> N + O + O2: 19
-  reaction NO + NO --> N + O + NO: 6
-  reaction NO + O --> N + O + O: 445
-  reaction NO + N --> N + O + N: 867
-  reaction NO + O --> O2 + N: 56
-  reaction N2 + O --> NO + N: 2367
-  reaction O2 + N --> NO + O: 373
-  reaction NO + N --> N2 + O: 265
-  reaction O + N --> NO+ + e: 608
-  reaction N + N --> N2+ + e: 496
-  reaction O + O --> O2+ + e: 47
-  reaction NO+ + N --> O + N2+: 16
-  reaction N2+ + O --> N + NO+: 78
-  reaction N2 + N+ --> N + N2+: 632
-  reaction N2+ + N --> N2 + N+: 914
-  reaction NO+ + N --> N2 + O+: 589
-  reaction NO+ + O --> O2 + N+: 65
-  reaction NO+ + O --> N + O2+: 5
-  reaction O2+ + N --> O + NO+: 18
-  reaction O2+ + N --> O2 + N+: 19
-  reaction O2+ + N2 --> O2 + N2+: 2
-  reaction O+ + N2 --> O + N2+: 3
+  reaction O2 + N --> O + O + N: 2497
+  reaction O2 + NO --> O + O + NO: 5
+  reaction O2 + N2 --> O + O + N2: 1300
+  reaction O2 + O2 --> O + O + O2: 137
+  reaction O2 + O --> O + O + O: 1542
+  reaction N2 + O --> N + N + O: 3123
+  reaction N2 + O2 --> N + N + O2: 255
+  reaction N2 + NO --> N + N + NO: 17
+  reaction N2 + N2 --> N + N + N2: 2080
+  reaction N2 + N --> N + N + N: 5499
+  reaction NO + N2 --> N + O + N2: 624
+  reaction NO + O2 --> N + O + O2: 16
+  reaction NO + NO --> N + O + NO: 2
+  reaction NO + O --> N + O + O: 409
+  reaction NO + N --> N + O + N: 855
+  reaction NO + O --> O2 + N: 60
+  reaction N2 + O --> NO + N: 2257
+  reaction O2 + N --> NO + O: 365
+  reaction NO + N --> N2 + O: 262
+  reaction O + N --> NO+ + e: 643
+  reaction N + N --> N2+ + e: 502
+  reaction O + O --> O2+ + e: 36
+  reaction NO+ + N --> O + N2+: 13
+  reaction N2+ + O --> N + NO+: 67
+  reaction N2 + N+ --> N + N2+: 646
+  reaction N2+ + N --> N2 + N+: 939
+  reaction NO+ + N --> N2 + O+: 615
+  reaction NO+ + O --> O2 + N+: 37
+  reaction NO+ + O --> N + O2+: 3
+  reaction O2+ + N --> O + NO+: 15
+  reaction O2+ + N --> O2 + N+: 17
+  reaction O+ + N2 --> O + N2+: 1
   reaction O+ + NO --> O2 + N+ : 1
-  reaction O + e --> O+ + e + e: 32
-  reaction N + e --> N+ + e + e: 61
+  reaction O + e --> O+ + e + e: 25
+  reaction N + e --> N+ + e + e: 64
 
 Surface reaction tallies:
   id 1 style prob #-of-reactions 5
-    reaction all: 219
-    reaction O+ --> O: 102
-    reaction N+ --> N: 67
-    reaction N2+ --> N2: 31
-    reaction O2+ --> O2: 3
-    reaction NO+ --> NO: 16
+    reaction all: 238
+    reaction O+ --> O: 123
+    reaction N+ --> N: 58
+    reaction N2+ --> N2: 26
+    reaction O2+ --> O2: 4
+    reaction NO+ --> NO: 27
 
-Particles: 36822.5 ave 40357 max 33274 min
+Particles: 36859.5 ave 40336 max 33315 min
 Histogram: 2 0 0 0 0 0 0 0 0 2
-Cells:      625 ave 833 max 427 min
+Cells:      625 ave 828 max 427 min
 Histogram: 2 0 0 0 0 0 0 0 0 2
-GhostCell: 70.5 ave 85 max 59 min
-Histogram: 1 0 1 0 0 1 0 0 0 1
+GhostCell: 70.5 ave 90 max 59 min
+Histogram: 1 0 2 0 0 0 0 0 0 1
 EmptyCell: 0 ave 0 max 0 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
 Surfs:    1001 ave 1001 max 1001 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
 GhostSurf: 0 ave 0 max 0 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
-WARNING: Summed TCE reaction probability exceeded 1.0 during this run, e.g. at reaction O2 + N --> O + O + N: the Arrhenius rates exceed the collision rate at some collision energies, so this reaction and any listed after it for the same reactants are under-sampled; this is independent of timestep and fnum (/home/user/sparta/src/react_tce.cpp:87)
+WARNING: TCE reaction probability exceeded 1.0 during this run, e.g. at reaction O2 + N --> O + O + N: the Arrhenius rates exceed the collision rate at some collision energies, where the reactions of those reactants are under-sampled in proportion to their probabilities; this is independent of timestep and fnum (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/react_tce.cpp:105)

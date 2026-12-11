@@ -126,12 +126,12 @@ create_grid 	    ${xncells} ${yncells} 1 block * * *
 create_grid 	    315 ${yncells} 1 block * * *
 create_grid 	    315 148 1 block * * *
 Created 46620 child grid cells
-  CPU time = 0.0078778 secs
-  create/ghost percent = 33.7812 66.2188
+  CPU time = 0.00481954 secs
+  create/ghost percent = 40.8277 59.1723
 balance_grid        rcb cell
 Balance grid migrated 222 cells
-  CPU time = 0.0115923 secs
-  reassign/sort/migrate/ghost percent = 30.8278 0.988229 5.09924 63.0847
+  CPU time = 0.00444926 secs
+  reassign/sort/migrate/ghost percent = 36.3051 1.79908 14.7361 47.1597
 
 #####################################
 # Gas/Collision Model Specification #
@@ -161,10 +161,10 @@ read_surf	    circle.surf group 1
   41504 4890 226 = cells outside/inside/overlapping surfs
   226 = surf cells with 1,2,etc splits
   0.303541 0.303541 = cell-wise and global flow volume
-  CPU time = 0.0101649 secs
-  read/check/sort/surf2grid/ghost/inout/particle percent = 1.35288 1.61042 3.57976 67.1534 26.3035 19.0626 0.16615
-  surf2grid time = 0.0068261 secs
-  map/comm1/comm2/comm3/comm4/split percent = 53.0839 0.646226 21.5328 2.80495 2.73632 4.74375
+  CPU time = 0.00806749 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 0.632192 2.08967 3.14638 72.948 21.1838 15.9938 0.0229439
+  surf2grid time = 0.00588507 secs
+  map/comm1/comm2/comm3/comm4/split percent = 45.5034 0.683051 14.4011 1.78814 7.79452 4.46105
 #write_surf          circle-clipped.out
 
 surf_collide        1 diffuse ${surftemp} 1.0
@@ -182,11 +182,11 @@ fix                 in emit/face all xlo twopass
 ###################################
 create_particles    all n 0 twopass
 Created 41620 particles
-  CPU time = 0.0038516 secs
+  CPU time = 0.00256721 secs
 balance_grid        rcb part
 Balance grid migrated 13631 cells
-  CPU time = 0.0123151 secs
-  reassign/sort/migrate/ghost percent = 23.1524 1.57358 52.4532 22.8208
+  CPU time = 0.00995967 secs
+  reassign/sort/migrate/ghost percent = 26.012 0.975323 46.3634 26.6493
 
 ###################################
 # Unsteady Output
@@ -219,69 +219,69 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 7.54272 7.22939 8.29318
 Step CPU Np Ncoll Nreact Nscoll Nsreact Ngrid c_echem Maxlevel 
        0            0    41620        0        0        0        0    46620            0        1 
-    1000    1.0324482    41387        0        0        4        0    47418            0        2 
-    2000    1.9700259    41307        1        0        3        0    50490    674.60842        3 
-    3000    3.1382746    41135        1        0        5        0    55248    4722.2091        4 
-Loop time of 3.13841 on 4 procs for 3000 steps with 41135 particles
-Performance: 955.899 timesteps/s, 39.321 Mparticle-step/s
+    1000   0.87565455    41386        0        0        6        0    47418            0        2 
+    2000    1.8541194    41312        1        0        6        0    50499    674.60026        3 
+    3000    2.8658484    41152        0        0        9        0    55425    2698.4115        4 
+Loop time of 2.86597 on 4 procs for 3000 steps with 41152 particles
+Performance: 1046.766 timesteps/s, 43.077 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.46745    | 0.52437    | 0.61415    |   7.7 | 16.71
-Coll    | 0.24574    | 0.29567    | 0.35607    |   8.3 |  9.42
-Sort    | 0.19845    | 0.22243    | 0.23803    |   3.1 |  7.09
-Comm    | 0.030709   | 0.034638   | 0.037449   |   1.5 |  1.10
-Modify  | 1.303      | 1.3927     | 1.5331     |   7.3 | 44.38
-Output  | 7.3446e-05 | 0.00014516 | 0.00035264 |   0.0 |  0.00
-MPI Sync| 0.37082    | 0.66565    | 0.83658    |  22.4 | 21.21
-Other   |            | 0.002832   |            |       |  0.09
+Move    | 0.47805    | 0.54169    | 0.62745    |   7.4 | 18.90
+Coll    | 0.20918    | 0.24539    | 0.29315    |   7.2 |  8.56
+Sort    | 0.20703    | 0.21413    | 0.21994    |   1.2 |  7.47
+Comm    | 0.04449    | 0.054547   | 0.064872   |   3.1 |  1.90
+Modify  | 1.1964     | 1.2631     | 1.3259     |   4.1 | 44.07
+Output  | 0.0001176  | 0.00021499 | 0.00050268 |   0.0 |  0.01
+MPI Sync| 0.34013    | 0.54327    | 0.68632    |  17.9 | 18.96
+Other   |            | 0.003594   |            |       |  0.13
 
-Particle moves    = 124005321 (124M)
-Cells touched     = 128225683 (128M)
-Particle comms    = 28486 (28.5K)
-Boundary collides = 727 (0.727K)
-Boundary exits    = 15251 (15.3K)
-SurfColl checks   = 1708016 (1.71M)
-SurfColl occurs   = 12727 (12.7K)
-Surf reactions    = 13 (0.013K)
-Collide attempts  = 393008 (0.393M)
-Collide occurs    = 264447 (0.264M)
-Reactions         = 49 (0.049K)
+Particle moves    = 124001443 (124M)
+Cells touched     = 128221852 (128M)
+Particle comms    = 28733 (28.7K)
+Boundary collides = 780 (0.78K)
+Boundary exits    = 15233 (15.2K)
+SurfColl checks   = 1683816 (1.68M)
+SurfColl occurs   = 12531 (12.5K)
+Surf reactions    = 9 (0.009K)
+Collide attempts  = 384889 (0.385M)
+Collide occurs    = 260107 (0.26M)
+Reactions         = 47 (0.047K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 9.87804e+06
-Particle-moves/step: 41335.1
-Cell-touches/particle/step: 1.03403
+Particle-moves/CPUsec/proc: 1.08167e+07
+Particle-moves/step: 41333.8
+Cell-touches/particle/step: 1.03404
 Particle comm iterations/step: 1
-Particle fraction communicated: 0.000229716
-Particle fraction colliding with boundary: 5.86265e-06
-Particle fraction exiting boundary: 0.000122987
-Surface-checks/particle/step: 0.0137737
-Surface-collisions/particle/step: 0.000102633
-Surf-reactions/particle/step: 1.04834e-07
-Collision-attempts/particle/step: 0.00316928
-Collisions/particle/step: 0.00213255
-Reactions/particle/step: 3.95144e-07
+Particle fraction communicated: 0.000231715
+Particle fraction colliding with boundary: 6.29025e-06
+Particle fraction exiting boundary: 0.000122845
+Surface-checks/particle/step: 0.013579
+Surface-collisions/particle/step: 0.000101055
+Surf-reactions/particle/step: 7.25798e-08
+Collision-attempts/particle/step: 0.00310391
+Collisions/particle/step: 0.00209761
+Reactions/particle/step: 3.79028e-07
 
 Gas reaction tallies:
   style tce #-of-reactions 45
-  reaction N2 + N2 --> N + N + N2: 48
-  reaction N2 + N --> N + N + N: 1
+  reaction N2 + N2 --> N + N + N2: 42
+  reaction N2 + N --> N + N + N: 5
 
 Surface reaction tallies:
   id 1 style prob #-of-reactions 9
-    reaction all: 13
-    reaction N --> N2: 8
-    reaction N --> NULL: 5
+    reaction all: 9
+    reaction N --> N2: 5
+    reaction N --> NULL: 4
 
-Particles: 10283.8 ave 10608 max 10030 min
+Particles: 10288 ave 10605 max 10048 min
 Histogram: 1 0 1 0 1 0 0 0 0 1
-Cells:      13812 ave 16108 max 10705 min
-Histogram: 1 0 0 0 0 0 2 0 0 1
-GhostCell: 1023.75 ave 1384 max 761 min
-Histogram: 1 1 0 0 0 1 0 0 0 1
+Cells:      13856.2 ave 15955 max 10933 min
+Histogram: 1 0 0 0 0 0 1 1 0 1
+GhostCell: 1014 ave 1444 max 606 min
+Histogram: 1 0 0 1 0 1 0 0 0 1
 EmptyCell: 0 ave 0 max 0 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
 Surfs:    50 ave 50 max 50 min
