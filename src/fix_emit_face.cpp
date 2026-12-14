@@ -85,6 +85,7 @@ FixEmitFace::FixEmitFace(SPARTA *sparta, int narg, char **arg) :
   subsonic_style = NOSUBSONIC;
   subsonic_warning = 0;
   twopass = 0;
+  vscale_sub = NULL;
 
   options(narg-iarg,&arg[iarg]);
 
@@ -119,6 +120,7 @@ FixEmitFace::~FixEmitFace()
   if (copymode) return;
 
   delete [] modvar;
+  delete [] vscale_sub;
 
   if (tasks) {
     for (int i = 0; i < ntaskmax; i++) {
@@ -149,6 +151,20 @@ void FixEmitFace::init()
   fraction = particle->mixture[imix]->fraction;
   cummulative = particle->mixture[imix]->cummulative;
 
+  // PTBOTH subsonic: inserted particle velocities are sampled at Tsub
+  //   not at the mixture temperature
+
+  delete [] vscale_sub;
+  vscale_sub = NULL;
+  if (subsonic_style == PTBOTH) {
+    vscale_sub = new double[nspecies];
+    for (int m = 0; m < nspecies; m++) {
+      int ispecies = particle->mixture[imix]->species[m];
+      vscale_sub[m] = sqrt(2.0 * update->boltz * tsubsonic /
+                           particle->species[ispecies].mass);
+    }
+  }
+
   // set current index for modvar variable
 
   if (modvar) {
@@ -173,6 +189,7 @@ void FixEmitFace::init()
                                (3.0 + particle->species[ispecies].rotdof));
   }
 
+  mass_mixture = avemass;
   soundspeed_mixture = sqrt(avegamma * update->boltz *
                             particle->mixture[imix]->temp_thermal / avemass);
 
@@ -563,6 +580,7 @@ void FixEmitFace::perform_task_onepass()
     vstream = tasks[i].vstream;
 
     if (subsonic_style == PONLY) vscale = tasks[i].vscale;
+    else if (subsonic_style == PTBOTH) vscale = vscale_sub;
     else vscale = particle->mixture[imix]->vscale;
 
     indot = vstream[0]*normal[0] + vstream[1]*normal[1] + vstream[2]*normal[2];
@@ -789,6 +807,7 @@ void FixEmitFace::perform_task_twopass()
     vstream = tasks[i].vstream;
 
     if (subsonic_style == PONLY) vscale = tasks[i].vscale;
+    else if (subsonic_style == PTBOTH) vscale = vscale_sub;
     else vscale = particle->mixture[imix]->vscale;
 
     indot = vstream[0]*normal[0] + vstream[1]*normal[1] + vstream[2]*normal[2];
@@ -1123,14 +1142,17 @@ void FixEmitFace::subsonic_grid()
       } else temp_thermal_cell = particle->mixture[imix]->temp_thermal;
 
       press_cell = nrho_cell * boltz * temp_thermal_cell;
+      mass_cell = np ? masstot / np : mass_mixture;
       if (np && temp_thermal_cell > 0.0) {
-        mass_cell = masstot / np;
         gamma_cell = gamma / np;
         soundspeed_cell = sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
       } else soundspeed_cell = soundspeed_mixture;
 
+      // characteristic relation drho = dp/c^2 is a mass density,
+      //   divide by mass to get a number density
+
       tasks[i].nrho = nrho_cell +
-        (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell);
+        (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell*mass_cell);
       temp_thermal_cell = psubsonic / (boltz * tasks[i].nrho);
       if (temp_thermal_cell > TEMPLIMIT) {
         temp_exceed_flag = 1;

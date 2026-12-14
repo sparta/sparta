@@ -73,12 +73,12 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
     double ecc = pre_etrans;
     if (pre_ave_rotdof > 0.1) ecc += pre_erot*r->d_coeff[0]/pre_ave_rotdof;
 
-    double e_excess = ecc - r->d_coeff[1];
+    // cover cases where coeff[1] != -coeff[4], same as ReactQK::attempt()
+
+    double e_excess;
+    if (r->d_coeff[1] > -r->d_coeff[4]) e_excess = ecc - r->d_coeff[1];
+    else e_excess = ecc + r->d_coeff[4];
     if (e_excess <= 0.0) continue;
-
-    // post-collision energy would be <= 0 if Ea < -coeff[4] in the input file
-
-    if (pre_etotal + r->d_coeff[4] <= 0.0) continue;
 
     // QK model uses vibrational state of the molecule
     // use R1 (dissociating species) if it vibrates, else the other reactant
@@ -127,7 +127,7 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
               double evib = static_cast<double> (iv / inverse_kT);
               if (evib < ecc) prob = pow(1.0-evib/ecc,1.5-omega);
               else prob = 0.0;
-            } while (prob < rand_gen.drand());
+            } while (rand_gen.drand() > prob);
 
             ilevel = static_cast<int> (fabs(r->d_coeff[4]) * inverse_kT);
             if (iv >= ilevel) react_prob = 1.0;
@@ -142,20 +142,21 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
           int mspec = r->d_products[0];
           if (d_species[mspec].rotdof < 2.0) mspec = r->d_products[1];
 
-          // levels of the product molecule, Larsen-Borgnakke as in CollideVSS
+          // trial levels are on the vibrational ladder of the product molecule
+
+          if (d_species[mspec].vibtemp[0] <= 0.0) continue;
 
           ecc += r->d_coeff[4];
-          const double inverse_kT_post = 1.0 / (boltz*d_species[mspec].vibtemp[0]);
-          maxlev = static_cast<int> (ecc * inverse_kT_post);
+          maxlev = static_cast<int> (ecc / (boltz * d_species[mspec].vibtemp[0]));
           double prob = 0.0;
           do {
             iv = rand_gen.drand()*(maxlev+0.99999999);
-            double evib = static_cast<double> (iv / inverse_kT_post);
+            double evib = static_cast<double> (iv * boltz*d_species[mspec].vibtemp[0]);
             if (evib < ecc) prob = pow(1.0-evib/ecc,1.5 - r->d_coeff[6]);
             else prob = 0.0;
-          } while (prob < rand_gen.drand());
+          } while (rand_gen.drand() > prob);
 
-          ilevel = static_cast<int> (r->d_coeff[4] * inverse_kT_post);
+          ilevel = static_cast<int> (fabs(r->d_coeff[4]/boltz/d_species[mspec].vibtemp[0]));
           if (iv >= ilevel) react_prob = 1.0;
         }
 

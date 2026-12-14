@@ -272,6 +272,13 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
     } else if (strcmp(arg[iarg],"react/extra") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
       react_extra = atof(arg[iarg+1]);
+
+      // the factor scales the extra particle/delete buffer sizes
+      //   (count * factor), so it must be finite and non-negative:
+      //   a negative or NaN value becomes a huge size_t allocation request
+
+      if (!(react_extra >= 0.0) || react_extra > 1.0e6)
+        error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else if ((strcmp(arg[iarg],"gpu/aware") == 0)
                || (strcmp(arg[iarg],"gpu/direct") == 0)) { // gpu/direct is deprecated

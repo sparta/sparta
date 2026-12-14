@@ -46,7 +46,7 @@ s.surf3d(ID,plist,tlist)           create a custom 3d surf
   each triangle in tlist is (i,j,k) for C-style indices into plist
 
 s.center(ID,x,y,z)                 set center point of surf
-s.trans(ID,dx,dy,dz)     	   translate surf and its center point
+s.trans(ID,dx,dy,dz)               translate surf and its center point
 s.rotate(ID,theta,Rx,Ry,Rz)        rotate surf by theta around R vector
 s.scale(ID,sx,sy,sz)               scale a surf around center point
 s.invert(ID)                       invert normal direction of surf

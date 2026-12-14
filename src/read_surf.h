@@ -88,6 +88,8 @@ class ReadSurf : protected Pointers {
   void base(char *);
   void header();
 
+  int read_chunk(int);
+  int count_line_words(char *, char *);
   void read_points();
   void read_lines();
   void read_tris();

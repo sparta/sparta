@@ -171,6 +171,8 @@ void FixAveGridKokkos::init()
     } else value2index[m] = -1;
   }
 
+  check_values(1);
+
   // reallocate per-grid data if necessary
 
   nglocal = grid->nlocal;

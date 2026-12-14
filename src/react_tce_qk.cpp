@@ -41,10 +41,6 @@ void ReactTCEQK::init()
 
   ReactBird::init();
 
-  // warn if partial energy cannot give the exact share for some reaction
-
-  check_rotational_share();
-
   // do not allow recombination reactions for now
 
   for (int i = 0; i < nlist; i++)
@@ -63,6 +59,23 @@ void ReactTCEQK::init()
   if (computeChemRates)
     error->all(FLERR,
                "React tce/qk does not currently support the 'react_modify compute_chem_rates' option");
+
+  // the TCE reactions always use the partial energy (rDOF) model,
+  //   so tell the user if react_modify partial_energy no is ignored
+
+  if (!partialEnergy) {
+    error->warning(FLERR,"React tce/qk always uses the partial energy TCE "
+                   "model, react_modify partial_energy no is ignored");
+    partialEnergy = 1;
+  }
+
+  // warn if temperature exponent of any TCE reaction is out of bounds
+
+  check_tce_bounds();
+
+  // warn if partial energy cannot give the exact share for some reaction
+
+  check_rotational_share();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -83,6 +96,13 @@ int ReactTCEQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
   if (n == 0) return 0;
   int *list = reactions[isp][jsp].list;
 
+  // single random number and cumulative probability of the TCE reactions
+  //   for these 2 species, so that each is sampled with its own probability,
+  //   independent of the order the reactions are listed, as in ReactTCE
+
+  double react_prob = 0.0;
+  double random_prob = random->uniform();
+
   // loop over possible reactions for these 2 species
 
   for (int i = 0; i < n; i++) {
@@ -94,15 +114,18 @@ int ReactTCEQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
 
     ecc = pre_etotal;
 
-    e_excess = ecc - r->coeff[1];
+    // cover cases where coeff[1] != -coeff[4], same as ReactTCE::attempt()
+
+    if (r->coeff[1] > -r->coeff[4]) e_excess = ecc - r->coeff[1];
+    else e_excess = ecc + r->coeff[4];
     if (e_excess <= 0.0) continue;
 
     // compute probability of reaction
 
     if (r->style == ARRHENIUS)
       reaction = attempt_tce(ip,jp,r,
-                             pre_etrans,pre_erot,
-                             pre_evib,post_etotal,kspecies);
+                             pre_etrans,pre_erot,pre_evib,
+                             react_prob,random_prob,post_etotal,kspecies);
     else if (r->style == QUANTUM)
       reaction = attempt_qk(ip,jp,r,
                             pre_etrans,pre_erot,
@@ -126,6 +149,7 @@ int ReactTCEQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
 int ReactTCEQK::attempt_tce(Particle::OnePart *ip, Particle::OnePart *jp,
                             OneReaction *r,
                             double pre_etrans, double pre_erot, double pre_evib,
+                            double &react_prob, double random_prob,
                             double &post_etotal, int &kspecies)
 {
   Particle::Species *species = particle->species;
@@ -134,10 +158,7 @@ int ReactTCEQK::attempt_tce(Particle::OnePart *ip, Particle::OnePart *jp,
 
   double pre_ave_rotdof = (species[isp].rotdof + species[jsp].rotdof)/2.;
 
-  // probablity to compare to reaction probability
-
-  double react_prob = 0.0;
-  double random_prob = random->uniform();
+  // react_prob and random_prob are shared by all reactions of this species pair
 
   double pre_etotal = pre_etrans + pre_erot + pre_evib;
 
@@ -148,12 +169,10 @@ int ReactTCEQK::attempt_tce(Particle::OnePart *ip, Particle::OnePart *jp,
   if (pre_ave_rotdof > 0.1)
     ecc += pre_erot*rotational_share(r->coeff[0],pre_ave_rotdof,ushare);
 
-  double e_excess = ecc - r->coeff[1];
+  double e_excess;
+  if (r->coeff[1] > -r->coeff[4]) e_excess = ecc - r->coeff[1];
+  else e_excess = ecc + r->coeff[4];
   if (e_excess <= 0.0) return 0;
-
-  // post-collision energy would be <= 0 if Ea < -coeff[4] in the input file
-
-  if (pre_etotal + r->coeff[4] <= 0.0) return 0;
 
   // compute probability of reaction
   // same TCE expression as ReactTCE::attempt() with z = coeff[0],
@@ -200,7 +219,7 @@ int ReactTCEQK::attempt_qk(Particle::OnePart *ip, Particle::OnePart *jp,
                            double pre_etrans, double pre_erot, double pre_evib,
                            double &post_etotal, int &kspecies)
 {
-  double prob,evib,inverse_kT,inverse_kT_post;
+  double prob,evib,inverse_kT;
   int iv,ilevel,maxlev,limlev;
   int mspec,aspec;
 
@@ -222,12 +241,10 @@ int ReactTCEQK::attempt_qk(Particle::OnePart *ip, Particle::OnePart *jp,
   double ecc = pre_etrans;
   if (pre_ave_rotdof > 0.1) ecc += pre_erot*r->coeff[0]/pre_ave_rotdof;
 
-  double e_excess = ecc - r->coeff[1];
+  double e_excess;
+  if (r->coeff[1] > -r->coeff[4]) e_excess = ecc - r->coeff[1];
+  else e_excess = ecc + r->coeff[4];
   if (e_excess <= 0.0) return 0;
-
-  // post-collision energy would be <= 0 if Ea < -coeff[4] in the input file
-
-  if (pre_etotal + r->coeff[4] <= 0.0) return 0;
 
   // compute probability of reaction
   // QK model uses vibrational state of the molecule
@@ -267,16 +284,13 @@ int ReactTCEQK::attempt_qk(Particle::OnePart *ip, Particle::OnePart *jp,
 
           // PROB is the probability ratio of eqn (5.61)
 
-          // sample a vibrational level with Larsen-Borgnakke,
-          //   accept it with probability prob, as in CollideVSS
-
           prob = 0.0;
           do {
             iv =  static_cast<int> (random->uniform()*(maxlev+0.99999999));
             evib = static_cast<double> (iv / inverse_kT);
             if (evib < ecc) prob = pow(1.0-evib/ecc,1.5-omega);
             else prob = 0.0;
-          } while (prob < random->uniform());
+          } while (random->uniform() > prob);
 
           ilevel = static_cast<int> (fabs(r->coeff[4]) * inverse_kT);
           if (iv >= ilevel) react_prob = 1.0;
@@ -298,20 +312,23 @@ int ReactTCEQK::attempt_qk(Particle::OnePart *ip, Particle::OnePart *jp,
         }
 
         // potential post-collision energy
-        // sample a vibrational level of the product molecule
-        //   with Larsen-Borgnakke, as in CollideVSS
+        // trial levels are on the vibrational ladder of the product molecule
+
+        if (species[mspec].vibtemp[0] <= 0.0) return 0;
 
         ecc += r->coeff[4];
-        inverse_kT_post = 1.0 / (update->boltz*species[mspec].vibtemp[0]);
-        maxlev = static_cast<int> (ecc * inverse_kT_post);
+        maxlev = static_cast<int>
+          (ecc / (update->boltz * species[mspec].vibtemp[0]));
         do {
           iv = random->uniform()*(maxlev+0.99999999);
-          evib = static_cast<double> (iv / inverse_kT_post);
+          evib = static_cast<double>
+            (iv * update->boltz*species[mspec].vibtemp[0]);
           if (evib < ecc) prob = pow(1.0-evib/ecc,1.5 - r->coeff[6]);
           else prob = 0.0;
-        } while (prob < random->uniform());
+        } while (random->uniform() > prob);
 
-        ilevel = static_cast<int> (r->coeff[4] * inverse_kT_post);
+        ilevel = static_cast<int>
+          (fabs(r->coeff[4]/update->boltz/species[mspec].vibtemp[0]));
         if (iv >= ilevel) react_prob = 1.0;
       }
 

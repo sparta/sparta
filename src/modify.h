@@ -102,11 +102,12 @@ class Modify : protected Pointers {
   char **id_restart_global;
   char **style_restart_global;
   char **state_restart_global;
+  int *size_restart_global;         // # of bytes in each state chunk
   int *used_restart_global;
 
   void restart_deallocate(int);
   int read_restart_int(FILE *);
-  char *read_restart_chunk(FILE *);
+  char *read_restart_chunk(FILE *, int &);
 
   void list_init(int, int &, int *&);
   void list_init_end_of_step(int, int &, int *&);

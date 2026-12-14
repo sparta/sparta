@@ -61,6 +61,7 @@ ComputeLambdaGrid::ComputeLambdaGrid(SPARTA *sparta, int narg, char **arg) :
       if (id_temp[strlen(id_temp)-1] != ']')
         error->all(FLERR,"Invalid temp in compute lambda/grid command");
       tempindex = atoi(ptr+1);
+      if (tempindex <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid index in compute lambda/grid command");
       *ptr = '\0';
     } else tempindex = 0;
 
@@ -199,6 +200,7 @@ ComputeLambdaGrid::ComputeLambdaGrid(SPARTA *sparta, int narg, char **arg) :
         error->all(FLERR,"Invalid nrho in compute lambda/grid command");
       }
       nrhoindex[i] = atoi(ptr+1);
+      if (nrhoindex[i] <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid index in compute lambda/grid command");
       *ptr = '\0';
     } else nrhoindex[i] = 0;
 

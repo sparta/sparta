@@ -284,6 +284,7 @@ void AdaptGrid::process_args(int narg, char **arg)
         if (suffix[strlen(suffix)-1] != ']')
           error->all(FLERR,"Illegal adapt command");
         valindex = atoi(ptr+1);
+        if (valindex <= 0 && ptr[1] != '*') error->all(FLERR,"Illegal adapt command");
         *ptr = '\0';
       } else valindex = 0;
       n = strlen(suffix) + 1;
@@ -467,6 +468,9 @@ void AdaptGrid::check_args(int nevery)
       if (((FixAveGrid *) modify->fix[i])->ave == RUNNING)
         error->all(FLERR,"Adapt command does not yet allow use of "
                    "fix ave/grid ave running");
+      if (nevery > 0 && nevery % modify->fix[i]->per_grid_freq)
+        error->all(FLERR,"Fix adapt Nevery must be a multiple of "
+                   "fix ave/grid Nfreq");
     }
   }
 
@@ -1415,6 +1419,7 @@ void AdaptGrid::particle_surf_comm()
     sadapt[i].proc = me;
     sadapt[i].icell = icell;
     sadapt[i].type = cinfo[icell].type;
+    sadapt[i].mask = cinfo[icell].mask;
     sadapt[i].ichild = outbuf[i].ichild;
     sadapt[i].nsurf = cells[icell].nsurf;
 
@@ -1473,6 +1478,7 @@ void AdaptGrid::particle_surf_comm()
       alist[m].parentID = s->parentID;
       alist[m].plevel = s->plevel;
       alist[m].anyinside = 0;
+      alist[m].mask = ~0;
       nchild = plevels[s->plevel].nxyz;
       alist[m].nchild = nchild;
       alist[m].index = new int[nchild];
@@ -1483,6 +1489,7 @@ void AdaptGrid::particle_surf_comm()
     } else m = (*alhash)[parentID];
 
     if (s->type == INSIDE) alist[m].anyinside = 1;
+    alist[m].mask &= s->mask;
 
     ichild = s->ichild;
     if (s->proc == me) alist[m].index[ichild] = s->icell;
@@ -1568,11 +1575,11 @@ int AdaptGrid::perform_coarsen()
     if (cells[newcell].nsurf == 0 && alist[i].anyinside)
       cinfo[newcell].type = INSIDE;
 
-    // set group mask of new child and its sub-cells to groupbit + all
-    // NOTE: could set mask to intersection of all old children
-    //       to attempt to preserve other group settings
+    // set group mask of new child and its sub-cells to the intersection
+    //   of the masks of all old children, so that group settings common
+    //   to all children are preserved, plus groupbit + all
 
-    mask = groupbit | 1;
+    mask = alist[i].mask | groupbit | 1;
     cinfo[newcell].mask = mask;
 
     if (cells[newcell].nsplit > 1) {

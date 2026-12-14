@@ -258,14 +258,14 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
 
     // CLL model normal velocity
 
-    double r_1 = sqrt(-acc_n*log(rand_gen.drand()));
+    double r_1 = sqrt(-acc_n*log(drand_open(rand_gen)));
     double theta_1 = MathConst::MY_2PI * rand_gen.drand();
     double dot_norm = dot/vrm * sqrt(1-acc_n);
     vperp = vrm * sqrt(r_1*r_1 + dot_norm*dot_norm + 2*r_1*dot_norm*cos(theta_1));
 
     // CLL model tangential velocities
 
-    double r_2 = sqrt(-acc_t*log(rand_gen.drand()));
+    double r_2 = sqrt(-acc_t*log(drand_open(rand_gen)));
     double theta_2 = MathConst::MY_2PI * rand_gen.drand();
     double vtangent = tan1/vrm * sqrt(1-acc_t);
     vtan1 = vrm * (vtangent + r_2*cos(theta_2));
@@ -355,7 +355,7 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
 
       double r_rot,cos_theta_rot,A_rot,X_rot;
       if (d_species[ispecies].rotdof == 2) {
-        r_rot = sqrt(-acc_rot*log(rand_gen.drand()));
+        r_rot = sqrt(-acc_rot*log(drand_open(rand_gen)));
         cos_theta_rot = cos(MathConst::MY_2PI*rand_gen.drand());
       }
       else if (d_species[ispecies].rotdof > 2) {
@@ -381,12 +381,16 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
       p->evib = 0.0;
 
     else if (vibstyle == DISCRETE && vibdof == 2) {
+      // evib_star = random energy within the incident vibrational level,
+      //   Boltzmann distributed at twall over [0,k*vibtemp)
+
       double evib_star =
         -log(1 - rand_gen.drand() *
-             (1 - exp(-boltz*d_species[ispecies].vibtemp[0])));
+             (1 - exp(-d_species[ispecies].vibtemp[0]/twall))) *
+        boltz * twall;
       evib_val = p->evib + evib_star;
       evib_mag = sqrt(evib_val*(1-acc_vib)/(boltz*twall));
-      r_vib = sqrt(-acc_vib*log(rand_gen.drand()));
+      r_vib = sqrt(-acc_vib*log(drand_open(rand_gen)));
       cos_theta_vib = cos(MathConst::MY_2PI*rand_gen.drand());
       evib_val = boltz * twall *
         (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
@@ -397,7 +401,7 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
     else if (vibstyle == SMOOTH || vibdof >= 2) {
       evib_mag = sqrt(p->evib*(1-acc_vib)/(boltz*twall));
       if (vibdof == 2) {
-        r_vib = sqrt(-acc_vib*log(rand_gen.drand()));
+        r_vib = sqrt(-acc_vib*log(drand_open(rand_gen)));
         cos_theta_vib = cos(MathConst::MY_2PI*rand_gen.drand());
       } else if (vibdof > 2) {
         A_vib = 0;

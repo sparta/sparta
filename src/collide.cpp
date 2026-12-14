@@ -1557,6 +1557,7 @@ template < int GASTALLY > void Collide::collisions_one_ambipolar()
         memcpy(ep,p,nbytes);
         memcpy(ep->v,velambi[plist[i]],3*sizeof(double));
         ep->ispecies = ambispecies;
+        ep->erot = ep->evib = 0.0;
         nelectron++;
       }
     }
@@ -1888,6 +1889,7 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
         memcpy(ep,p,nbytes);
         memcpy(ep->v,velambi[ip],3*sizeof(double));
         ep->ispecies = ambispecies;
+        ep->erot = ep->evib = 0.0;
         nelectron++;
 
         if (ngroup[egroup] == maxgroup[egroup]) {
@@ -1916,17 +1918,23 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
     for (igroup = 0; igroup < ngroups; igroup++)
       for (jgroup = igroup; jgroup < ngroups; jgroup++) {
         if (igroup == egroup && jgroup == egroup) continue;
-        attempt = attempt_collision(icell,igroup,jgroup,volume);
+        // electron group is always the J group of the pair, so flip
+        //   igroup/jgroup before computing the attempt count, so that it
+        //   uses the same vremax/remain entries which test_collision() updates
+
+        if (igroup == egroup) {
+          gpair[npair][0] = jgroup;
+          gpair[npair][1] = igroup;
+        } else {
+          gpair[npair][0] = igroup;
+          gpair[npair][1] = jgroup;
+        }
+
+        attempt = attempt_collision(icell,gpair[npair][0],gpair[npair][1],
+                                    volume);
         nattempt = static_cast<int> (attempt);
 
         if (nattempt) {
-          if (igroup == egroup) {
-              gpair[npair][0] = jgroup;
-              gpair[npair][1] = igroup;
-            } else {
-              gpair[npair][0] = igroup;
-              gpair[npair][1] = jgroup;
-            }
           gpair[npair][2] = nattempt;
           nattempt_one += nattempt;
           npair++;

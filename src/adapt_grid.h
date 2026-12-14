@@ -40,6 +40,7 @@ class AdaptGrid : protected Pointers {
     int icell;              // local index of child cell
     int type;               // type of child cell
     int ichild;             // which child within parent cell (0 to Nxyz-1)
+    int mask;               // grid group mask of child cell
     int nsurf;              // # of surfs in child cell
     int np;                 // # of particles in child cell or all its sub cells
   };
@@ -98,6 +99,7 @@ class AdaptGrid : protected Pointers {
     cellint parentID;       // ID of parent cell
     int plevel;             // level of parent cell
     int anyinside;          // 1 if any children are an INSIDE cell
+    int mask;               // intersection of grid group masks of all children
     int nchild;             // # of children of parent cell
     int *index;             // local icell if I own each child cell, else -1
     int *nsurf;             // # of surfs in each child cell

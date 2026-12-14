@@ -65,6 +65,7 @@ class FixAveTime : public Fix {
   void invoke_scalar(bigint);
   void invoke_vector(bigint);
   void options(int, int, char **);
+  void check_values(int);
   void grow();
   bigint nextvalid();
 };

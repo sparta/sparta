@@ -230,6 +230,13 @@ the mesh point:
 * press = pressure for subsonic boundary condition
 * species = number fraction of any species in the mixture
 
+All values except vx,vy,vz must be >= 0.0, and species fractions must
+be <= 1.0.  A *temp* value of 0.0 means no particles are emitted from
+that mesh point.  It is only allowed where the streaming velocity is
+zero: vx,vy,vz listed in the file must be 0.0 at that point, and any
+of them not listed are taken from the mixture, whose streaming
+velocity component must then be 0.0.
+
 The IMESH and JMESH lines must list values that are monotonically
 increasing.
 

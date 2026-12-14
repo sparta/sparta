@@ -1742,6 +1742,28 @@ void SurfReactAdsorb::init_reactions_gs()
 
 /* ---------------------------------------------------------------------- */
 
+/* ----------------------------------------------------------------------
+   check that reaction-file species token has format [N]ID(S) or [N]ID(Sc)
+   N = optional single-digit stoichiometry, ID = 1 or more chars,
+   S = single state char, c = optional catalytic flag
+   guards the fixed-offset parsing in readfile_gs() and readfile_ps()
+------------------------------------------------------------------------- */
+
+static int valid_species_token(const char *word)
+{
+  int len = strlen(word);
+  int start = isdigit(word[0]) ? 1 : 0;
+  if (len - start < 4) return 0;
+  if (word[len-1] != ')') return 0;
+  int nstate = (word[len-2] == 'c' && len - start >= 5) ? 3 : 2;
+  const char *paren = strchr(word+start,'(');
+  if (!paren) return 0;
+  if (paren == word+start) return 0;
+  if (word+len-1 - paren != nstate) return 0;
+  if (nstate == 2 && word[len-2] == 'c') return 0;
+  return 1;
+}
+
 void SurfReactAdsorb::readfile_gs(char *fname)
 {
   int n,n1,n2,eof;
@@ -1844,6 +1866,10 @@ void SurfReactAdsorb::readfile_gs(char *fname)
             print_reaction(copy1,copy2);
             error->all(FLERR,"Too many reactants in a reaction formula");
             }
+          if (!valid_species_token(word)) {
+            print_reaction(copy1,copy2);
+            error->all(FLERR,"Invalid species format in reaction file");
+          }
           n = strlen(word) + 1;
           start = 0;
           r->part_reactants[r->nreactant] = 1;
@@ -1891,6 +1917,10 @@ void SurfReactAdsorb::readfile_gs(char *fname)
             error->all(FLERR,"Too many products in a reaction formula");
           }
 
+          if (!valid_species_token(word)) {
+            print_reaction(copy1,copy2);
+            error->all(FLERR,"Invalid species format in reaction file");
+          }
           n = strlen(word) + 1;
           start = 0;
           r->part_products[r->nproduct] = 1;
@@ -2626,6 +2656,10 @@ void SurfReactAdsorb::readfile_ps(char *fname)
             print_reaction(copy1,copy2);
             error->all(FLERR,"Too many reactants in a reaction formula");
           }
+          if (!valid_species_token(word)) {
+            print_reaction(copy1,copy2);
+            error->all(FLERR,"Invalid species format in reaction file");
+          }
           n = strlen(word) + 1;
           start = 0;
           r->part_reactants[r->nreactant] = 1;
@@ -2658,6 +2692,10 @@ void SurfReactAdsorb::readfile_ps(char *fname)
             error->all(FLERR,"Too many products in a reaction formula");
           }
 
+          if (!valid_species_token(word)) {
+            print_reaction(copy1,copy2);
+            error->all(FLERR,"Invalid species format in reaction file");
+          }
           n = strlen(word) + 1;
           start = 0;
           r->part_products[r->nproduct] = 1;

@@ -25,6 +25,8 @@
 #include "output.h"
 #include "memory.h"
 #include "error.h"
+#include "utils.h"
+#include <string>
 
 using namespace SPARTA_NS;
 
@@ -137,6 +139,25 @@ Dump::Dump(SPARTA *sparta, int, char **arg) : Pointers(sparta)
 
 Dump::~Dump()
 {
+  // cannot call error->one() in a destructor, so only warn if the
+  //   final close reports a deferred write error
+
+  if (multifile == 0 && fp != NULL) {
+    if (filewriter) {
+      int ioerr = ferror(fp);
+      if (compressed) {
+        if (pclose(fp) != 0) ioerr = 1;
+      } else {
+        if (fclose(fp) != 0) ioerr = 1;
+      }
+      if (ioerr) {
+        char str[256];
+        snprintf(str,sizeof(str),"Error writing dump file %s",filename);
+        error->warning(FLERR,str);
+      }
+    }
+  }
+
   delete [] id;
   delete [] style;
   delete [] filename;
@@ -157,13 +178,6 @@ Dump::~Dump()
 
   if (multiproc) MPI_Comm_free(&clustercomm);
 
-  if (multifile == 0 && fp != NULL) {
-    if (compressed) {
-      if (filewriter) pclose(fp);
-    } else {
-      if (filewriter) fclose(fp);
-    }
-  }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -208,6 +222,23 @@ void Dump::init()
     } else {
       vformat[i] = new char[strlen(ptr) + 2];
       strcpy(vformat[i],ptr);
+    }
+
+    // the format is passed to fprintf() with one value of the column's type
+
+    char kind = 'f';
+    if (vtype[i] == INT) kind = 'i';
+    else if (vtype[i] == BIGINT) kind = 'b';
+    else if (vtype[i] == UINT) kind = 'u';
+    else if (vtype[i] == BIGUINT) kind = 'B';
+    else if (vtype[i] == STRING) kind = 's';
+    if (!utils::valid_printf_format(vformat[i],kind))
+      error->all(FLERR,"Dump_modify format does not match the column data type");
+    if (kind == 'b' || kind == 'B') {
+      std::string fmtstr = utils::bigint_printf_format(vformat[i]);
+      delete [] vformat[i];
+      vformat[i] = new char[fmtstr.size() + 2];
+      strcpy(vformat[i],fmtstr.c_str());
     }
 
     vformat[i] = strcat(vformat[i]," ");
@@ -349,9 +380,16 @@ void Dump::write()
   // if file per timestep, close file if I am filewriter
   // guard on fp: derived dumps that manage their own files leave fp == NULL
 
-  if (multifile && filewriter && fp) {
-    if (compressed) pclose(fp);
-    else fclose(fp);
+  // check for deferred write errors (e.g. disk full), and for a failed
+  //   gzip child, which pclose() reports via its exit status
+
+  if (filewriter && fp) {
+    int ioerr = ferror(fp);
+    if (multifile) {
+      int status = compressed ? pclose(fp) : fclose(fp);
+      if (status != 0) ioerr = 1;
+    }
+    if (ioerr) error->one(FLERR,"Error writing dump file");
   }
 }
 

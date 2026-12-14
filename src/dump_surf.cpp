@@ -540,6 +540,10 @@ int DumpSurf::parse_fields(int narg, char **arg)
         if (suffix[strlen(suffix)-1] != ']')
           error->all(FLERR,"Invalid attribute in dump surf command");
         argindex[i] = atoi(ptr+1);
+        if (argindex[i] <= 0 && ptr[1] != '*') {
+          delete [] suffix;
+          error->all(FLERR,"Invalid attribute in dump surf command");
+        }
         *ptr = '\0';
       } else argindex[i] = 0;
 
@@ -581,6 +585,10 @@ int DumpSurf::parse_fields(int narg, char **arg)
         if (suffix[strlen(suffix)-1] != ']')
           error->all(FLERR,"Invalid attribute in dump surf command");
         argindex[i] = atoi(ptr+1);
+        if (argindex[i] <= 0 && ptr[1] != '*') {
+          delete [] suffix;
+          error->all(FLERR,"Invalid attribute in dump surf command");
+        }
         *ptr = '\0';
       } else argindex[i] = 0;
 
@@ -619,6 +627,10 @@ int DumpSurf::parse_fields(int narg, char **arg)
         if (suffix[strlen(suffix)-1] != ']')
           error->all(FLERR,"Invalid attribute in dump surf command");
         argindex[i] = atoi(ptr+1);
+        if (argindex[i] <= 0 && ptr[1] != '*') {
+          delete [] suffix;
+          error->all(FLERR,"Invalid attribute in dump surf command");
+        }
         *ptr = '\0';
       } else argindex[i] = 0;
 

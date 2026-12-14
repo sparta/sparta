@@ -74,6 +74,11 @@ timesteps.  However, the fix balance command needs to appear in the
 input script after the fix adapt command, if you want balancing to
 occur after adaptation (whether the Nfreq values are the same or not).
 
+If a :doc:`fix ave/grid <fix_ave_grid>` command is defined, its
+*Nfreq* setting must evenly divide the *Nfreq* setting of this command,
+so that adaptation never interrupts one of its averaging windows, and
+its *ave* keyword cannot be *running*.
+
 
 ----------
 

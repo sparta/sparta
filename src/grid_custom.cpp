@@ -252,6 +252,28 @@ void Grid::remove_custom(int index)
 }
 
 /* ----------------------------------------------------------------------
+   zero custom values of Icell
+   called when a new grid cell is created by adaptation,
+     since its slot may hold stale values from a cell that was removed
+------------------------------------------------------------------------- */
+
+void Grid::zero_custom(int icell)
+{
+  int i,j,size;
+
+  for (i = 0; i < ncustom_ivec; i++) eivec[i][icell] = 0;
+  for (i = 0; i < ncustom_iarray; i++) {
+    size = esize[icustom_iarray[i]];
+    for (j = 0; j < size; j++) eiarray[i][icell][j] = 0;
+  }
+  for (i = 0; i < ncustom_dvec; i++) edvec[i][icell] = 0.0;
+  for (i = 0; i < ncustom_darray; i++) {
+    size = esize[icustom_darray[i]];
+    for (j = 0; j < size; j++) edarray[i][icell][j] = 0.0;
+  }
+}
+
+/* ----------------------------------------------------------------------
    copy custom values from Icell to Jcell
    called whenever a grid cell is removed from this processor's list
    caller checks that Icell != Jcell

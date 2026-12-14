@@ -35,7 +35,8 @@ class ReactTCEQK : public ReactBird {
 
  private:
   int attempt_tce(Particle::OnePart *, Particle::OnePart *, OneReaction *,
-                  double, double, double, double &, int &);
+                  double, double, double, double &, double,
+                  double &, int &);
   int attempt_qk(Particle::OnePart *, Particle::OnePart *, OneReaction *,
                  double, double, double, double &, int &);
 };

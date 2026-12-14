@@ -112,6 +112,10 @@ FixAveSurf::FixAveSurf(SPARTA *sparta, int narg, char **arg) :
         error->all(FLERR,"Illegal fix ave/surf command");
       }
       argindex[i] = atoi(ptr+1);
+      if (argindex[i] <= 0 && ptr[1] != '*') {
+        delete [] suffix;
+        error->all(FLERR,"Illegal fix ave/surf command");
+      }
       *ptr = '\0';
     } else argindex[i] = 0;
 
@@ -134,75 +138,10 @@ FixAveSurf::FixAveSurf(SPARTA *sparta, int narg, char **arg) :
 
   if (nevery <= 0 || nrepeat <= 0 || per_surf_freq <= 0)
     error->all(FLERR,"Illegal fix ave/surf command");
-  if (per_surf_freq % nevery || (nrepeat-1)*nevery >= per_surf_freq)
+  if (per_surf_freq % nevery || (bigint) (nrepeat-1)*nevery >= per_surf_freq)
     error->all(FLERR,"Illegal fix ave/surf command");
 
-  count_tally = 0;
-
-  for (int i = 0; i < nvalues; i++) {
-    if (which[i] == COMPUTE) {
-      int icompute = modify->find_compute(ids[i]);
-      if (icompute < 0)
-        error->all(FLERR,"Compute ID for fix ave/surf does not exist");
-      if (modify->compute[icompute]->per_surf_flag == 0)
-        error->all(FLERR,
-                   "Fix ave/surf compute does not calculate per-surf values");
-      if (argindex[i] == 0 &&
-          modify->compute[icompute]->size_per_surf_cols != 0)
-        error->all(FLERR,"Fix ave/surf compute does not "
-                   "calculate a per-surf vector");
-      if (argindex[i] && modify->compute[icompute]->size_per_surf_cols == 0)
-        error->all(FLERR,"Fix ave/surf compute does not "
-                   "calculate a per-surf array");
-      if (argindex[i] &&
-          argindex[i] > modify->compute[icompute]->size_per_surf_cols)
-        error->all(FLERR,"Fix ave/surf compute array is accessed out-of-range");
-      if (modify->compute[icompute]->surf_tally_flag) count_tally++;
-
-    } else if (which[i] == FIX) {
-      int ifix = modify->find_fix(ids[i]);
-      if (ifix < 0)
-        error->all(FLERR,"Fix ID for fix ave/surf does not exist");
-      if (modify->fix[ifix]->per_surf_flag == 0)
-        error->all(FLERR,"Fix ave/surf fix does not calculate per-surf values");
-      if (argindex[i] == 0 && modify->fix[ifix]->size_per_surf_cols != 0)
-        error->all(FLERR,
-                   "Fix ave/surf fix does not calculate a per-surf vector");
-      if (argindex[i] && modify->fix[ifix]->size_per_surf_cols == 0)
-        error->all(FLERR,
-                   "Fix ave/surf fix does not calculate a per-surf array");
-      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_per_surf_cols)
-        error->all(FLERR,"Fix ave/surf fix array is accessed out-of-range");
-      if (nevery % modify->fix[ifix]->per_surf_freq)
-        error->all(FLERR,
-                   "Fix for fix ave/surf not computed at compatible time");
-
-    } else if (which[i] == VARIABLE) {
-      int ivariable = input->variable->find(ids[i]);
-      if (ivariable < 0)
-        error->all(FLERR,"Variable name for fix ave/surf does not exist");
-      if (input->variable->surf_style(ivariable) == 0)
-        error->all(FLERR,"Fix ave/surf variable is not surf-style variable");
-
-    } else if (which[i] == CUSTOM) {
-      int icustom = surf->find_custom(ids[i]);
-      if (icustom < 0)
-        error->all(FLERR,"Custom attribute for fix ave/surf does not exist");
-      if (argindex[i] == 0 && surf->esize[icustom] != 0)
-        error->all(FLERR,"Fix ave/surf custom attribute is not a vector");
-      if (argindex[i] && surf->esize[icustom] == 0)
-        error->all(FLERR,"Fix ave/surf custom attribute is not an array");
-      if (argindex[i] && argindex[i] > surf->esize[icustom])
-        error->all(FLERR,"Fix ave/surf custom attribute array is "
-                   "accessed out-of-range");
-    }
-  }
-
-  // if any input is a compute with surf_tally_flag, all must be
-
-  if (count_tally && count_tally != nvalues)
-    error->all(FLERR,"Fix ave/surf inputs must be all be computes "
-               "which tally particle/surf collisions or all not be");
+  check_values();
 
   // this fix produces either a per-surf vector or array
 
@@ -329,6 +268,84 @@ int FixAveSurf::setmask()
   return mask;
 }
 
+/* ----------------------------------------------------------------------
+   check that the computes, fixes, variables, custom attributes used as
+     inputs are valid
+   called by constructor and again by init(), since a compute or fix
+     can be deleted and re-defined with a different style or size
+     between runs, while the per-surf storage is fixed
+------------------------------------------------------------------------- */
+
+void FixAveSurf::check_values()
+{
+  count_tally = 0;
+
+  for (int i = 0; i < nvalues; i++) {
+    if (which[i] == COMPUTE) {
+      int icompute = modify->find_compute(ids[i]);
+      if (icompute < 0)
+        error->all(FLERR,"Compute ID for fix ave/surf does not exist");
+      if (modify->compute[icompute]->per_surf_flag == 0)
+        error->all(FLERR,
+                   "Fix ave/surf compute does not calculate per-surf values");
+      if (argindex[i] == 0 &&
+          modify->compute[icompute]->size_per_surf_cols != 0)
+        error->all(FLERR,"Fix ave/surf compute does not "
+                   "calculate a per-surf vector");
+      if (argindex[i] && modify->compute[icompute]->size_per_surf_cols == 0)
+        error->all(FLERR,"Fix ave/surf compute does not "
+                   "calculate a per-surf array");
+      if (argindex[i] &&
+          argindex[i] > modify->compute[icompute]->size_per_surf_cols)
+        error->all(FLERR,"Fix ave/surf compute array is accessed out-of-range");
+      if (modify->compute[icompute]->surf_tally_flag) count_tally++;
+
+    } else if (which[i] == FIX) {
+      int ifix = modify->find_fix(ids[i]);
+      if (ifix < 0)
+        error->all(FLERR,"Fix ID for fix ave/surf does not exist");
+      if (modify->fix[ifix]->per_surf_flag == 0)
+        error->all(FLERR,"Fix ave/surf fix does not calculate per-surf values");
+      if (argindex[i] == 0 && modify->fix[ifix]->size_per_surf_cols != 0)
+        error->all(FLERR,
+                   "Fix ave/surf fix does not calculate a per-surf vector");
+      if (argindex[i] && modify->fix[ifix]->size_per_surf_cols == 0)
+        error->all(FLERR,
+                   "Fix ave/surf fix does not calculate a per-surf array");
+      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_per_surf_cols)
+        error->all(FLERR,"Fix ave/surf fix array is accessed out-of-range");
+      if (nevery % modify->fix[ifix]->per_surf_freq)
+        error->all(FLERR,
+                   "Fix for fix ave/surf not computed at compatible time");
+
+    } else if (which[i] == VARIABLE) {
+      int ivariable = input->variable->find(ids[i]);
+      if (ivariable < 0)
+        error->all(FLERR,"Variable name for fix ave/surf does not exist");
+      if (input->variable->surf_style(ivariable) == 0)
+        error->all(FLERR,"Fix ave/surf variable is not surf-style variable");
+
+    } else if (which[i] == CUSTOM) {
+      int icustom = surf->find_custom(ids[i]);
+      if (icustom < 0)
+        error->all(FLERR,"Custom attribute for fix ave/surf does not exist");
+      if (argindex[i] == 0 && surf->esize[icustom] != 0)
+        error->all(FLERR,"Fix ave/surf custom attribute is not a vector");
+      if (argindex[i] && surf->esize[icustom] == 0)
+        error->all(FLERR,"Fix ave/surf custom attribute is not an array");
+      if (argindex[i] && argindex[i] > surf->esize[icustom])
+        error->all(FLERR,"Fix ave/surf custom attribute array is "
+                   "accessed out-of-range");
+    }
+  }
+
+  // if any input is a compute with surf_tally_flag, all must be
+
+  if (count_tally && count_tally != nvalues)
+    error->all(FLERR,"Fix ave/surf inputs must be all be computes "
+               "which tally particle/surf collisions or all not be");
+}
+
 /* ---------------------------------------------------------------------- */
 
 void FixAveSurf::init()
@@ -362,6 +379,10 @@ void FixAveSurf::init()
 
     } else value2index[m] = -1;
   }
+
+  // re-check shape of the inputs, which may have changed since constructor
+
+  check_values();
 
   // per-surf storage was sized when fix was defined
   // error if read_surf or remove_surf has since changed surf count

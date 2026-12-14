@@ -31,6 +31,7 @@ namespace SPARTA_NS {
 KOKKOS_INLINE_FUNCTION
 double mol_inflow_kokkos(double indot, double vscale, double fraction)
 {
+  if (vscale <= 0.0) return 0.0;
   const double scosine = indot / vscale;
   if (scosine < -3.0) return 0.0;
   const double inward_number_flux = vscale*fraction *

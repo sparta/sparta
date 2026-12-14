@@ -79,6 +79,17 @@ using namespace MathConst;
 
 #define MYROUND(a) (( a-floor(a) ) >= .5) ? ceil(a) : floor(a)
 
+// RAII flag marking a variable as being evaluated, to detect circular
+// dependencies; the destructor clears it even if evaluation throws an error,
+// else every later use of the variable would report a circular dependency
+
+struct EvalGuard {
+  int *&flags;
+  int ivar;
+  EvalGuard(int *&f, int i) : flags(f), ivar(i) { flags[ivar] = 1; }
+  ~EvalGuard() { flags[ivar] = 0; }
+};
+
 enum{INDEX,LOOP,WORLD,UNIVERSE,ULOOP,STRING,GETENV,
   SCALARFILE,FORMAT,EQUAL,PARTICLE,GRID,SURF,INTERNAL,PYTHON};
 enum{ARG,OP};
@@ -227,7 +238,7 @@ void Variable::set(int narg, char **arg)
     int nfirst,nlast;
     if (narg == 3 || (narg == 4 && strcmp(arg[3],"pad") == 0)) {
       nfirst = 1;
-      nlast = atoi(arg[2]);
+      nlast = input->inumeric(FLERR,arg[2]);
       if (nlast <= 0) error->all(FLERR,"Illegal variable command");
       if (narg == 4 && strcmp(arg[3],"pad") == 0) {
         char digits[12];
@@ -235,8 +246,8 @@ void Variable::set(int narg, char **arg)
         pad[nvar] = strlen(digits);
       } else pad[nvar] = 0;
     } else if (narg == 4 || (narg == 5 && strcmp(arg[4],"pad") == 0)) {
-      nfirst = atoi(arg[2]);
-      nlast = atoi(arg[3]);
+      nfirst = input->inumeric(FLERR,arg[2]);
+      nlast = input->inumeric(FLERR,arg[3]);
       if (nfirst > nlast || nlast < 0)
         error->all(FLERR,"Illegal variable command");
       if (narg == 5 && strcmp(arg[4],"pad") == 0) {
@@ -290,7 +301,7 @@ void Variable::set(int narg, char **arg)
       if (find(arg[0]) >= 0) return;
       if (nvar == maxvar) grow();
       style[nvar] = ULOOP;
-      num[nvar] = atoi(arg[2]);
+      num[nvar] = input->inumeric(FLERR,arg[2]);
       data[nvar] = new char*[1];
       data[nvar][0] = NULL;
       if (narg == 4) {
@@ -603,6 +614,10 @@ int Variable::next(int narg, char **arg)
   for (int iarg = 0; iarg < narg; iarg++) {
     ivar = find(arg[iarg]);
     if (ivar == -1) error->all(FLERR,"Invalid variable in next command");
+    // a repeated name would be looked up again after remove() freed it
+    for (int jarg = 0; jarg < iarg; jarg++)
+      if (strcmp(arg[jarg],arg[iarg]) == 0)
+        error->all(FLERR,"Duplicate variable in next command");
     if (style[ivar] == ULOOP && style[find(arg[0])] == UNIVERSE) continue;
     else if (style[ivar] == UNIVERSE && style[find(arg[0])] == ULOOP) continue;
     else if (style[ivar] != style[find(arg[0])])
@@ -819,7 +834,7 @@ double Variable::compute_equal(int ivar)
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
 
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   double value;
   if (style[ivar] == EQUAL) value = evaluate(data[ivar][0],NULL);
@@ -829,7 +844,6 @@ double Variable::compute_equal(int ivar)
   // round to zero on underflow
   //if (fabs(value) < std::numeric_limits<double>::min()) value = 0.0;
 
-  eval_in_progress[ivar] = 0;
   return value;
 }
 
@@ -857,7 +871,7 @@ void Variable::compute_particle(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = PARTICLE;
@@ -883,7 +897,6 @@ void Variable::compute_particle(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -900,7 +913,7 @@ void Variable::compute_grid(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = GRID;
@@ -926,7 +939,6 @@ void Variable::compute_grid(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -945,7 +957,7 @@ void Variable::compute_surf(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = SURF;
@@ -971,7 +983,6 @@ void Variable::compute_surf(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -3330,7 +3341,13 @@ int Variable::int_between_brackets(char *&ptr, int varallow, const char *caller)
     char *var = retrieve(id);
     if (var == NULL)
       error->all(FLERR,"Invalid variable evaluation in variable formula");
-    index = static_cast<int> (atof(var));
+    double dindex = atof(var);
+    if (dindex < 1.0 || dindex > MAXSMALLINT) {
+      char str[128];
+      snprintf(str,sizeof(str),"Index between brackets must be positive in %s",caller);
+      error->all(FLERR,str);
+    }
+    index = static_cast<int> (dindex);
 
   } else {
     index = atoi(start);
@@ -4730,7 +4747,11 @@ int VarReader::read_scalar(char *str)
       if (fgets(str,MAXLINE,fp) == NULL) n = 0;
       else n = strlen(str);
       if (n == 0) break;                                 // end of file
-      str[n-1] = '\0';                                   // strip newline
+      if (str[n-1] == '\n') str[n-1] = '\0';             // strip newline
+      else if (n == MAXLINE-1) {
+        int c = getc(fp);
+        if (c != EOF) error->one(FLERR,"Line in file variable file is too long");
+      }
       if ((ptr = strchr(str,'#'))) *ptr = '\0';          // strip comment
       if (strtok(str," \t\n\r\f") == NULL) continue;     // skip if blank
       n = strlen(str) + 1;

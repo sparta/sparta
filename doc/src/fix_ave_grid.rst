@@ -288,7 +288,8 @@ collision info within each grid cell are :doc:`compute isurf/grid <compute_isurf
 If performing on-the-fly grid adaptation every N timesteps, using the
 :doc:`fix adapt <fix_adapt>` command, this fix cannot time-average
 across time windows > N steps, since the grid may change.  This means
-*Nfreq* cannot be > N, and keyword *ave* = *running* is not allowed.
+N must be a multiple of *Nfreq* (an error is generated otherwise), and
+keyword *ave* = *running* is not allowed.
 
 **Related commands:**
 
