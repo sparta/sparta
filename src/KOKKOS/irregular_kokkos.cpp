@@ -396,8 +396,11 @@ int IrregularKokkos::augment_data_uniform_batch(int n, int *proclist)
     sendmax = MAX(sendmax,num_send[i]);
   }
 
-  if (nrecv) MPI_Waitall(nrecv,request,MPI_STATUSES_IGNORE);
-  if (nsend) MPI_Waitall(nsend,request_send,MPI_STATUSES_IGNORE);
+  // status (nprocs entries), not MPI_STATUSES_IGNORE, which the MPI STUBS
+  //   do not define
+
+  if (nrecv) MPI_Waitall(nrecv,request,status);
+  if (nsend) MPI_Waitall(nsend,request_send,status);
 
   nrecvdatum = num_self;
   for (i = 0; i < nrecv; i++) nrecvdatum += num_recv[i];
@@ -548,7 +551,7 @@ void IrregularKokkos::exchange_uniform(DAT::t_char_1d d_sendbuf_in, int nbytes_i
   // batched sends must complete before d_batchbuf or h_batchbuf is reused
 
   if (batch_flag && nsend)
-    MPI_Waitall(nsend,request_send,MPI_STATUSES_IGNORE);
+    MPI_Waitall(nsend,request_send,status);
 
   // not GPU-aware: queue the copy of only the received bytes to the device
   // no fence: later kernels are ordered after it, host access goes through
