@@ -262,10 +262,10 @@ class SurfCollideTDKokkos : public SurfCollideTD {
 
     double vrm_n = sqrt(2.0*E_n / mass);
     double vrm_t = sqrt(2.0*E_t / mass);
-    double vperp = vrm_n * sqrt(-log(rand_gen.drand()));
+    double vperp = vrm_n * sqrt(-log(drand_open(rand_gen)));
 
     double theta = MathConst::MY_2PI * rand_gen.drand();
-    double vtangent = vrm_t * sqrt(-log(rand_gen.drand()));
+    double vtangent = vrm_t * sqrt(-log(drand_open(rand_gen)));
     double vtan1 = vtangent * sin(theta);
     double vtan2 = vtangent * cos(theta);
 
@@ -306,11 +306,11 @@ class SurfCollideTDKokkos : public SurfCollideTD {
     if (d_species[isp].rotdof < 2) return 0.0;
 
     if (rotstyle == DISCRETE && d_species[isp].rotdof == 2) {
-      int irot = -log(rand_gen.drand()) * temp_thermal /
+      int irot = -log(drand_open(rand_gen)) * temp_thermal /
         d_species[isp].rottemp[0];
       eng = irot * boltz * d_species[isp].rottemp[0];
     } else if (rotstyle == SMOOTH && d_species[isp].rotdof == 2) {
-      eng = -log(rand_gen.drand()) * boltz * temp_thermal;
+      eng = -log(drand_open(rand_gen)) * boltz * temp_thermal;
     } else {
       a = 0.5*d_species[isp].rotdof-1.0;
       // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -348,12 +348,12 @@ class SurfCollideTDKokkos : public SurfCollideTD {
     eng = 0.0;
 
     if (vibstyle == DISCRETE && d_species[isp].vibdof == 2) {
-      int ivib = -log(rand_gen.drand()) * temp_thermal /
+      int ivib = -log(drand_open(rand_gen)) * temp_thermal /
         d_species[isp].vibtemp[0];
       eng = ivib * boltz * d_species[isp].vibtemp[0];
     } else if (vibstyle == SMOOTH || d_species[isp].vibdof >= 2) {
       if (d_species[isp].vibdof == 2)
-        eng = -log(rand_gen.drand()) * boltz * temp_thermal;
+        eng = -log(drand_open(rand_gen)) * boltz * temp_thermal;
       else if (d_species[isp].vibdof > 2) {
         a = 0.5*d_species[isp].vibdof-1.;
         // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,

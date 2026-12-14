@@ -214,6 +214,27 @@ namespace utils {
 
   bool is_integer(const std::string &str);
 
+  /*! Check that a printf format is safe to use with one value of a given type
+   *
+   * The format may contain literal text and at most one conversion, whose
+   * type and length modifier must match the C type of the value that will
+   * be passed to it.  "*" widths and %n are rejected.
+   *
+   * \param fmt  printf format string
+   * \param kind 'f' double, 'i' int, 'u' unsigned, 'b' bigint, 'B' biguint (an integer
+   *             conversion without length modifier is accepted),
+   *             's' char string
+   * \return true if the format can be used safely, false otherwise */
+
+  bool valid_printf_format(const char *fmt, char kind);
+
+  /*! Insert the bigint length modifier into an integer printf format
+   *
+   * \param fmt format that passed valid_printf_format() for kind 'b'/'B'
+   * \return fmt, with the bigint length modifier added if it had none */
+
+  std::string bigint_printf_format(const char *fmt);
+
   /*! Check if string can be converted to valid floating-point number
    *
    * \param str string that should be checked
@@ -228,6 +249,17 @@ namespace utils {
    * \return true, if string contains valid id, false otherwise */
 
   bool is_id(const std::string &str);
+
+  /*! Check if the current process has superuser or administrator privileges
+   *
+   * On Unix-like operating systems this checks whether the effective user ID
+   * of the process is that of the superuser ("root").  On Windows this checks
+   * whether the process is running with elevated privileges, i.e. what one
+   * gets from using "Run as administrator".
+   *
+   * \return true if the process has superuser or administrator privileges */
+
+  bool is_superuser();
 
 }    // namespace utils
 }    // namespace SPARTA_NS

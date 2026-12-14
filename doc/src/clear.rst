@@ -6,7 +6,7 @@ clear command
 **Syntax:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    clear
 
@@ -31,6 +31,10 @@ These settings are not affected by a clear command: the working
 directory (:doc:`shell <shell>` command), log file status
 (:doc:`log <log>` command), echo status (:doc:`echo <echo>` command), and
 input script variables (:doc:`variable <variable>` command).
+
+Python functions defined by the :doc:`python <python>` command are
+deleted by a clear command.  Python-style variables are not, but they
+cannot be evaluated until their Python function is defined again.
 
 **Restrictions:** none
 

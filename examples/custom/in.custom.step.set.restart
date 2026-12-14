@@ -4,8 +4,8 @@ seed      12345
 
 # NOTE - add rebalancing option to restart
 
-#read_restart    tmp.step.read.restart
-read_restart    tmp.step.read.restart.%
+#read_restart    tmp.step.set.restart
+read_restart    tmp.step.set.restart.%
 
 surf_collide	    1 diffuse 300.0 0.0
 surf_modify         all collide 1

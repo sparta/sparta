@@ -180,6 +180,7 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
   prewrap = 1;
   auto_sync = 1;
   gpu_aware_flag = 1;
+  comm_batch_flag = 1;
 
   if (ngpus > 0) {
     comm_serial = 0;
@@ -220,6 +221,8 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 
   react_retry_flag = 0;
   react_extra = 1.1;
+  plist_flat = 0;
+  plist_cshift = 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -274,6 +277,25 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
     } else if (strcmp(arg[iarg],"react/extra") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
       react_extra = atof(arg[iarg+1]);
+
+      // the factor scales the extra particle/delete buffer sizes
+      //   (count * factor), so it must be finite and non-negative:
+      //   a negative or NaN value becomes a huge size_t allocation request
+
+      if (!(react_extra >= 0.0) || react_extra > 1.0e6)
+        error->all(FLERR,"Illegal package kokkos command");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"plist") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
+      if (strcmp(arg[iarg+1],"dense") == 0) {
+        plist_flat = 0;
+      } else if (strcmp(arg[iarg+1],"flat") == 0) {
+        plist_flat = 1;
+        plist_cshift = 0;
+      } else if (strcmp(arg[iarg+1],"sliced") == 0) {
+        plist_flat = 1;
+        plist_cshift = 5;
+      } else error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else if ((strcmp(arg[iarg],"gpu/aware") == 0)
                || (strcmp(arg[iarg],"gpu/direct") == 0)) { // gpu/direct is deprecated
@@ -282,6 +304,14 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
         gpu_aware_flag = 1;
       } else if (strcmp(arg[iarg+1],"no") == 0) {
         gpu_aware_flag = 0;
+      } else error->all(FLERR,"Illegal package kokkos command");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"comm/batch") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
+      if (strcmp(arg[iarg+1],"yes") == 0) {
+        comm_batch_flag = 1;
+      } else if (strcmp(arg[iarg+1],"no") == 0) {
+        comm_batch_flag = 0;
       } else error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else error->all(FLERR,"Illegal package kokkos command");

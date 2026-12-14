@@ -38,13 +38,13 @@ file = args[5]
 if dim < 2 or dim > 3: error()
 if nx < 3 or ny < 3: error()
 if dim == 2 and nz != 1: error()
-if dim == 3 and nz < 3: error
+if dim == 3 and nz < 3: error()
 
 # a = 2d or 3d grid with C-style ordering
 # to match SPARTA, x varies fastest, y middle, z slowest
 
 if dim == 2: a = np.empty([ny,nx],np.uint8)
-else: a = np.empty([nz,ny,ny],np.uint8)
+else: a = np.empty([nz,ny,nx],np.uint8)
 
 # populate grid
 # interior = random ints from 0 to 255 inclusive
@@ -52,24 +52,27 @@ else: a = np.empty([nz,ny,ny],np.uint8)
 
 random.seed(seed)
 
+# draw 0-255 as Python 2's random.randint() did (a + int(random()*n)),
+# so files generated with Python 3 match the ones shipped in examples/
+
+def randint255(): return int(random.random()*256)
+
 if dim == 2:
   for j in range(ny):
     for i in range(nx):
       if i == 0 or i == nx-1 or j == 0 or j == ny-1: a[j][i] = 0
-      else: a[j][i] = random.randint(0,255)
+      else: a[j][i] = randint255()
 else:
   for k in range(nz):
     for j in range(ny):
       for i in range(nx):
         if i == 0 or i == nx-1 or j == 0 or j == ny-1 or \
            k == 0 or k == nz-1: a[k][j][i] = 0
-        else: a[k][j][i] = random.randint(0,255)
+        else: a[k][j][i] = randint255()
 
 # output as binary file
 # xyz = 2 or 3 ints, bytes = contents of array in C order
-# better to use tobytes() instead of tostring() ??
 
 if dim == 2: xyz = struct.pack("2i",nx,ny)
 else: xyz = struct.pack("3i",nx,ny,nz)
-bytes = a.tostring()
-open(file,'w').write(xyz+bytes)
+with open(file,'wb') as f: f.write(xyz + a.tobytes())

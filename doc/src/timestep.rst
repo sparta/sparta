@@ -6,7 +6,7 @@ timestep command
 **Syntax:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    timestep dt
 
@@ -15,7 +15,7 @@ timestep command
 **Examples:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    timestep 2.0 
    timestep 0.003
@@ -23,6 +23,9 @@ timestep command
 **Description:**
 
 Set the timestep size for subsequent simulations.
+
+Simulation time already elapsed is not changed by this command; only
+steps run afterwards advance time by the new timestep size.
 
 **Restrictions:** none
 
@@ -33,7 +36,7 @@ Set the timestep size for subsequent simulations.
 **Default:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    timestep 1.0
 

@@ -73,6 +73,7 @@ FixController::FixController(SPARTA *sparta, int narg, char **arg) :
     if (suffix[strlen(suffix)-1] != ']')
       error->all(FLERR,"Illegal fix controller command");
     pvindex = atoi(ptr+1);
+    if (pvindex <= 0 && ptr[1] != '*') error->all(FLERR,"Illegal fix controller command");
     *ptr = '\0';
   } else pvindex = 0;
 

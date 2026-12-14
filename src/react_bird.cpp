@@ -456,6 +456,10 @@ void ReactBird::check_tce_bounds()
     OneReaction *r = &rlist[m];
     if (!r->active) continue;
 
+    // react tce/qk applies the TCE model only to Arrhenius-style reactions
+
+    if (r->style == QUANTUM && strncmp(style,"tce/qk",6) == 0) continue;
+
     int isp = r->reactants[0];
     int jsp = r->reactants[1];
 
@@ -903,11 +907,6 @@ void ReactBird::check_duplicate()
       }
       if (!product_match) continue;
 
-      if (comm->me == 0) {
-        printf("MATCH %d %d %d: %d\n",i,j,nlist,product_match);
-        printf("MATCH %d %d %d %d\n",
-               r->products[0],r->products[1],s->products[0],s->products[1]);
-      }
       print_reaction(r);
       print_reaction(s);
       error->all(FLERR,"Duplicate reactions in reaction file");

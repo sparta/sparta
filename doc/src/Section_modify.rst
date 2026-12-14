@@ -22,6 +22,20 @@ think it will be of general interest to users, please submit it to the
 `developers <https://sparta.github.io/authors.html>`_ for inclusion in
 the released version of SPARTA.
 
+Before submitting new or changed files, please run ``make check`` in
+the ``src`` directory.  It runs the coding style checks in
+``tools/coding_standard``, which report tab characters and trailing
+whitespace, source and data files with executable permissions, outdated
+SPARTA homepage URLs, and non-ASCII characters.  It also runs ``make
+check-docs``, which compares the command and style listings of the
+manual with the ``src`` directory and reports incorrectly formatted
+``:doc:`` and ``:ref:`` roles.  A single check can be run with ``make
+check-whitespace`` or the other ``make check-<name>`` targets, and
+``make fix-whitespace``, ``make fix-permissions``, ``make
+fix-homepage``, and ``make fix-unicode`` correct most of the problems
+automatically.  The same checks are run for every pull request on
+GitHub.
+
 The best way to add a new feature is to find a similar feature in
 SPARTA and look at the corresponding source and header files to figure
 out what it does. You will need some knowledge of C++ to be able to
@@ -62,7 +76,7 @@ CollideStyle(foo,CollideFoo)
 ...
 #endif
 
-where "foo" is the style keyword in the collid command, and CollideFoo
+where "foo" is the style keyword in the collide command, and CollideFoo
 is the class name defined in your collide\_foo.cpp and collide\_foo.h
 files.
 
@@ -148,7 +162,7 @@ class.  See compute.h for details.  All of these methods are optional.
 Note that computes with "/particle" in their style name calculate per
 particle quantities, with "/grid" in their name calculate per grid
 cell quantities, and with "/surf" in their name calculate per surface
-element properties.  All others calcuulate global quantities.
+element properties.  All others calculate global quantities.
 
 Flags may also need to be set by a compute to enable specific
 properties.  See the compute.h header file for one-line descriptions.
@@ -173,7 +187,7 @@ insert particles, perform load-balancing, or perform time-averaging of
 various quantities.  They can also define and maintain new
 per-particle vectors and arrays that define quantities that move with
 particles when they migrate from processor to processor or when the
-grid is rebalanced or adapated.  They can also produce output of
+grid is rebalanced or adapted.  They can also produce output of
 various kinds, similar to :doc:`compute <compute>` commands.
 
 Here is a brief description of methods to define in a new derived
@@ -213,7 +227,7 @@ values.  These are the relevant Particle class methods:
 
 See the :doc:`fix ambipolar <fix_ambipolar>` for an example of how these
 are used.  It define an integer vector called "ionambi" to flag
-particles as ambipolar ions, and a floatin-point array called
+particles as ambipolar ions, and a floating-point array called
 "velambi" to store the velocity vector for the associated electron.
 
 
@@ -269,7 +283,7 @@ except init() and modify\_params().
 +--------------------+---------------------------------------------------------------------------------------+
 | attempt\_collision | compute # of collisions to attempt between 2 species groups                           |
 +--------------------+---------------------------------------------------------------------------------------+
-| test\_collision    | determine if a collision bewteen 2 particles occurs                                   |
+| test\_collision    | determine if a collision between 2 particles occurs                                   |
 +--------------------+---------------------------------------------------------------------------------------+
 | setup\_collision   | pre-computation before a 2-particle collision                                         |
 +--------------------+---------------------------------------------------------------------------------------+

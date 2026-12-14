@@ -79,6 +79,17 @@ using namespace MathConst;
 
 #define MYROUND(a) (( a-floor(a) ) >= .5) ? ceil(a) : floor(a)
 
+// RAII flag marking a variable as being evaluated, to detect circular
+// dependencies; the destructor clears it even if evaluation throws an error,
+// else every later use of the variable would report a circular dependency
+
+struct EvalGuard {
+  int *&flags;
+  int ivar;
+  EvalGuard(int *&f, int i) : flags(f), ivar(i) { flags[ivar] = 1; }
+  ~EvalGuard() { flags[ivar] = 0; }
+};
+
 enum{INDEX,LOOP,WORLD,UNIVERSE,ULOOP,STRING,GETENV,
   SCALARFILE,FORMAT,EQUAL,PARTICLE,GRID,SURF,INTERNAL,PYTHON};
 enum{ARG,OP};
@@ -227,7 +238,7 @@ void Variable::set(int narg, char **arg)
     int nfirst,nlast;
     if (narg == 3 || (narg == 4 && strcmp(arg[3],"pad") == 0)) {
       nfirst = 1;
-      nlast = atoi(arg[2]);
+      nlast = input->inumeric(FLERR,arg[2]);
       if (nlast <= 0) error->all(FLERR,"Illegal variable command");
       if (narg == 4 && strcmp(arg[3],"pad") == 0) {
         char digits[12];
@@ -235,8 +246,8 @@ void Variable::set(int narg, char **arg)
         pad[nvar] = strlen(digits);
       } else pad[nvar] = 0;
     } else if (narg == 4 || (narg == 5 && strcmp(arg[4],"pad") == 0)) {
-      nfirst = atoi(arg[2]);
-      nlast = atoi(arg[3]);
+      nfirst = input->inumeric(FLERR,arg[2]);
+      nlast = input->inumeric(FLERR,arg[3]);
       if (nfirst > nlast || nlast < 0)
         error->all(FLERR,"Illegal variable command");
       if (narg == 5 && strcmp(arg[4],"pad") == 0) {
@@ -290,7 +301,7 @@ void Variable::set(int narg, char **arg)
       if (find(arg[0]) >= 0) return;
       if (nvar == maxvar) grow();
       style[nvar] = ULOOP;
-      num[nvar] = atoi(arg[2]);
+      num[nvar] = input->inumeric(FLERR,arg[2]);
       data[nvar] = new char*[1];
       data[nvar][0] = NULL;
       if (narg == 4) {
@@ -603,6 +614,10 @@ int Variable::next(int narg, char **arg)
   for (int iarg = 0; iarg < narg; iarg++) {
     ivar = find(arg[iarg]);
     if (ivar == -1) error->all(FLERR,"Invalid variable in next command");
+    // a repeated name would be looked up again after remove() freed it
+    for (int jarg = 0; jarg < iarg; jarg++)
+      if (strcmp(arg[jarg],arg[iarg]) == 0)
+        error->all(FLERR,"Duplicate variable in next command");
     if (style[ivar] == ULOOP && style[find(arg[0])] == UNIVERSE) continue;
     else if (style[ivar] == UNIVERSE && style[find(arg[0])] == ULOOP) continue;
     else if (style[ivar] != style[find(arg[0])])
@@ -802,7 +817,7 @@ char *Variable::retrieve(char *name)
     if (strlong) str = strlong;
 
   } else if (style[ivar] == PARTICLE || style[ivar] == GRID ||
-	     style[ivar] == SURF) return NULL;
+             style[ivar] == SURF) return NULL;
 
   return str;
 }
@@ -819,7 +834,7 @@ double Variable::compute_equal(int ivar)
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
 
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   double value;
   if (style[ivar] == EQUAL) value = evaluate(data[ivar][0],NULL);
@@ -829,7 +844,6 @@ double Variable::compute_equal(int ivar)
   // round to zero on underflow
   //if (fabs(value) < std::numeric_limits<double>::min()) value = 0.0;
 
-  eval_in_progress[ivar] = 0;
   return value;
 }
 
@@ -857,7 +871,7 @@ void Variable::compute_particle(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = PARTICLE;
@@ -883,7 +897,6 @@ void Variable::compute_particle(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -900,7 +913,7 @@ void Variable::compute_grid(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = GRID;
@@ -926,7 +939,6 @@ void Variable::compute_grid(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -945,7 +957,7 @@ void Variable::compute_surf(int ivar, double *result,
 
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
-  eval_in_progress[ivar] = 1;
+  EvalGuard guard(eval_in_progress,ivar);
 
   nvec_storage = 0;
   treestyle = SURF;
@@ -971,7 +983,6 @@ void Variable::compute_surf(int ivar, double *result,
 
   free_tree(tree);
 
-  eval_in_progress[ivar] = 0;
 }
 
 /* ----------------------------------------------------------------------
@@ -1573,7 +1584,7 @@ double Variable::evaluate(char *str, Tree **tree)
           }
           treestack[ntreestack++] = newtree;
 
-	// c_ID = vector from per-surf vector
+        // c_ID = vector from per-surf vector
 
         } else if (nbracket == 0 && compute->per_surf_flag &&
                    compute->size_per_surf_cols == 0) {
@@ -1589,15 +1600,15 @@ double Variable::evaluate(char *str, Tree **tree)
             compute->invoked_flag |= INVOKED_PER_SURF;
           }
 
-	  compute->post_process_surf();
+          compute->post_process_surf();
 
           Tree *newtree = new Tree();
           newtree->type = ARRAY;
           newtree->array = compute->vector_surf;
           newtree->nstride = 1;
           treestack[ntreestack++] = newtree;
-	
-	// c_ID[i] = vector from per-surf array
+
+        // c_ID[i] = vector from per-surf array
 
         } else if (nbracket == 1 && compute->per_surf_flag &&
                    compute->size_per_surf_cols > 0) {
@@ -1616,17 +1627,17 @@ double Variable::evaluate(char *str, Tree **tree)
             compute->invoked_flag |= INVOKED_PER_SURF;
           }
 
-	  compute->post_process_surf();
+          compute->post_process_surf();
 
           Tree *newtree = new Tree();
           newtree->type = ARRAY;
-	  newtree->array = compute->array_surf ?
+          newtree->array = compute->array_surf ?
             &compute->array_surf[0][index1-1] : NULL;
-	  newtree->nstride = compute->size_per_surf_cols;
+          newtree->nstride = compute->size_per_surf_cols;
           treestack[ntreestack++] = newtree;
 
-	// unrecognized compute
-	
+        // unrecognized compute
+
         } else error->all(FLERR,"Mismatched compute in variable formula");
 
       // ----------------
@@ -1842,9 +1853,9 @@ double Variable::evaluate(char *str, Tree **tree)
           newtree->nstride = fix->size_per_surf_cols;
           treestack[ntreestack++] = newtree;
 
-	// unrecognized fix
-	
-	} else error->all(FLERR,"Mismatched fix in variable formula");
+        // unrecognized fix
+
+        } else error->all(FLERR,"Mismatched fix in variable formula");
 
       // ----------------
       // custom per-particle, per-grid, per-surf data
@@ -1858,10 +1869,10 @@ double Variable::evaluate(char *str, Tree **tree)
           error->all(FLERR,
                      "Custom attribute evaluation before simulation box is defined");
 
-	int cwhich;
-	if (strncmp(word,"p_",2) == 0) cwhich = PARTICLE_CUSTOM;
-	else if (strncmp(word,"g_",2) == 0) cwhich = GRID_CUSTOM;
-	else if (strncmp(word,"s_",2) == 0) cwhich = SURF_CUSTOM;
+        int cwhich;
+        if (strncmp(word,"p_",2) == 0) cwhich = PARTICLE_CUSTOM;
+        else if (strncmp(word,"g_",2) == 0) cwhich = GRID_CUSTOM;
+        else if (strncmp(word,"s_",2) == 0) cwhich = SURF_CUSTOM;
 
         custom_sync(cwhich);
 
@@ -1870,48 +1881,48 @@ double Variable::evaluate(char *str, Tree **tree)
         char *id = new char[n];
         strcpy(id,&word[2]);
 
-	int icustom,size,type;
-	if (cwhich == PARTICLE_CUSTOM) {
-	  if (tree == NULL || treestyle != PARTICLE) {
-	    delete [] id;
-	    error->all(FLERR,"Per-particle custom attribute in "
-		       "non particle-style variable formula");
-	  }
-	  icustom = particle->find_custom(id);
-	  if (icustom < 0) {
-	    delete [] id;
-	    error->all(FLERR,"Invalid custom attribute ID in variable formula");
-	  }
-	  size = particle->esize[icustom];
-	  type = particle->etype[icustom];
-	} else if (cwhich == GRID_CUSTOM) {
-	  if (tree == NULL || treestyle != GRID) {
-	    delete [] id;
-	    error->all(FLERR,"Per-grid custom attribute in "
-		       "non grid-style variable formula");
-	  }
-	  icustom = grid->find_custom(id);
-	  if (icustom < 0) {
-	    delete [] id;
-	    error->all(FLERR,"Invalid custom attribute ID in variable formula");
-	  }
-	  size = grid->esize[icustom];
-	  type = grid->etype[icustom];
-	} else if (cwhich == SURF_CUSTOM) {
-	  if (tree == NULL || treestyle != SURF) {
-	    delete [] id;
-	    error->all(FLERR,"Per-surf custom attribute in "
-		       "non surf-style variable formula");
-	  }
-	  icustom = surf->find_custom(id);
-	  if (icustom < 0) {
-	    delete [] id;
-	    error->all(FLERR,"Invalid custom attribute ID in variable formula");
-	  }
-	  size = surf->esize[icustom];
-	  type = surf->etype[icustom];
-	}
-	
+        int icustom,size,type;
+        if (cwhich == PARTICLE_CUSTOM) {
+          if (tree == NULL || treestyle != PARTICLE) {
+            delete [] id;
+            error->all(FLERR,"Per-particle custom attribute in "
+                       "non particle-style variable formula");
+          }
+          icustom = particle->find_custom(id);
+          if (icustom < 0) {
+            delete [] id;
+            error->all(FLERR,"Invalid custom attribute ID in variable formula");
+          }
+          size = particle->esize[icustom];
+          type = particle->etype[icustom];
+        } else if (cwhich == GRID_CUSTOM) {
+          if (tree == NULL || treestyle != GRID) {
+            delete [] id;
+            error->all(FLERR,"Per-grid custom attribute in "
+                       "non grid-style variable formula");
+          }
+          icustom = grid->find_custom(id);
+          if (icustom < 0) {
+            delete [] id;
+            error->all(FLERR,"Invalid custom attribute ID in variable formula");
+          }
+          size = grid->esize[icustom];
+          type = grid->etype[icustom];
+        } else if (cwhich == SURF_CUSTOM) {
+          if (tree == NULL || treestyle != SURF) {
+            delete [] id;
+            error->all(FLERR,"Per-surf custom attribute in "
+                       "non surf-style variable formula");
+          }
+          icustom = surf->find_custom(id);
+          if (icustom < 0) {
+            delete [] id;
+            error->all(FLERR,"Invalid custom attribute ID in variable formula");
+          }
+          size = surf->esize[icustom];
+          type = surf->etype[icustom];
+        }
+
         delete [] id;
 
         // parse zero or one or two trailing brackets
@@ -1932,71 +1943,71 @@ double Variable::evaluate(char *str, Tree **tree)
             i = ptr-str+1;
           }
         }
-	
-	if (nbracket == 0 && size == 0) {
 
-	  Tree *newtree = new Tree();
-	  if (type == INT) {
-	    newtree->type = ARRAYINT;
-	    if (cwhich == PARTICLE_CUSTOM)
-	      newtree->iarray = particle->eivec[particle->ewhich[icustom]];
-	    else if (cwhich == GRID_CUSTOM)
-	      newtree->iarray = grid->eivec[grid->ewhich[icustom]];
-	    else if (cwhich == SURF_CUSTOM)
-	      newtree->iarray = surf->eivec[surf->ewhich[icustom]];
-	  } else if (type == DOUBLE) {
-	    newtree->type = ARRAY;
-	    if (cwhich == PARTICLE_CUSTOM)
-	      newtree->array = particle->edvec[particle->ewhich[icustom]];
-	    else if (cwhich == GRID_CUSTOM)
-	      newtree->array = grid->edvec[grid->ewhich[icustom]];
-	    else if (cwhich == SURF_CUSTOM)
-	      newtree->array = surf->edvec[surf->ewhich[icustom]];
-	  }
-	  newtree->nstride = 1;
-	  treestack[ntreestack++] = newtree;
-	
-	} else if (nbracket == 1 && size > 0) {
+        if (nbracket == 0 && size == 0) {
 
-	  if (index1 < 1 || index1 > size)
-	    error->all(FLERR,"Custom attribute in variable formula is "
-		       "accessed out-of-range");
+          Tree *newtree = new Tree();
+          if (type == INT) {
+            newtree->type = ARRAYINT;
+            if (cwhich == PARTICLE_CUSTOM)
+              newtree->iarray = particle->eivec[particle->ewhich[icustom]];
+            else if (cwhich == GRID_CUSTOM)
+              newtree->iarray = grid->eivec[grid->ewhich[icustom]];
+            else if (cwhich == SURF_CUSTOM)
+              newtree->iarray = surf->eivec[surf->ewhich[icustom]];
+          } else if (type == DOUBLE) {
+            newtree->type = ARRAY;
+            if (cwhich == PARTICLE_CUSTOM)
+              newtree->array = particle->edvec[particle->ewhich[icustom]];
+            else if (cwhich == GRID_CUSTOM)
+              newtree->array = grid->edvec[grid->ewhich[icustom]];
+            else if (cwhich == SURF_CUSTOM)
+              newtree->array = surf->edvec[surf->ewhich[icustom]];
+          }
+          newtree->nstride = 1;
+          treestack[ntreestack++] = newtree;
 
-	  // ptr to column index1-1 of the Nentity x size array
-	  // with nstride = size, evaluation walks down that column
+        } else if (nbracket == 1 && size > 0) {
 
-	  Tree *newtree = new Tree();
-	  if (type == INT) {
-	    newtree->type = ARRAYINT;
-	    if (cwhich == PARTICLE_CUSTOM)
-	      newtree->iarray =
-		particle->eiarray[particle->ewhich[icustom]] ?
+          if (index1 < 1 || index1 > size)
+            error->all(FLERR,"Custom attribute in variable formula is "
+                       "accessed out-of-range");
+
+          // ptr to column index1-1 of the Nentity x size array
+          // with nstride = size, evaluation walks down that column
+
+          Tree *newtree = new Tree();
+          if (type == INT) {
+            newtree->type = ARRAYINT;
+            if (cwhich == PARTICLE_CUSTOM)
+              newtree->iarray =
+                particle->eiarray[particle->ewhich[icustom]] ?
             &particle->eiarray[particle->ewhich[icustom]][0][index1-1] : NULL;
-	    else if (cwhich == GRID_CUSTOM)
-	      newtree->iarray = grid->eiarray[grid->ewhich[icustom]] ?
+            else if (cwhich == GRID_CUSTOM)
+              newtree->iarray = grid->eiarray[grid->ewhich[icustom]] ?
             &grid->eiarray[grid->ewhich[icustom]][0][index1-1] : NULL;
-	    else if (cwhich == SURF_CUSTOM)
-	      newtree->iarray = surf->eiarray[surf->ewhich[icustom]] ?
+            else if (cwhich == SURF_CUSTOM)
+              newtree->iarray = surf->eiarray[surf->ewhich[icustom]] ?
             &surf->eiarray[surf->ewhich[icustom]][0][index1-1] : NULL;
-	  } else if (type == DOUBLE) {
-	    newtree->type = ARRAY;
-	    if (cwhich == PARTICLE_CUSTOM)
-	      newtree->array =
-		particle->edarray[particle->ewhich[icustom]] ?
+          } else if (type == DOUBLE) {
+            newtree->type = ARRAY;
+            if (cwhich == PARTICLE_CUSTOM)
+              newtree->array =
+                particle->edarray[particle->ewhich[icustom]] ?
             &particle->edarray[particle->ewhich[icustom]][0][index1-1] : NULL;
-	    else if (cwhich == GRID_CUSTOM)
-	      newtree->array = grid->edarray[grid->ewhich[icustom]] ?
+            else if (cwhich == GRID_CUSTOM)
+              newtree->array = grid->edarray[grid->ewhich[icustom]] ?
             &grid->edarray[grid->ewhich[icustom]][0][index1-1] : NULL;
-	    else if (cwhich == SURF_CUSTOM)
-	      newtree->array = surf->edarray[surf->ewhich[icustom]] ?
+            else if (cwhich == SURF_CUSTOM)
+              newtree->array = surf->edarray[surf->ewhich[icustom]] ?
             &surf->edarray[surf->ewhich[icustom]][0][index1-1] : NULL;
-	  }
-	  newtree->nstride = size;
-	  treestack[ntreestack++] = newtree;
+          }
+          newtree->nstride = size;
+          treestack[ntreestack++] = newtree;
 
-	// unrecognized custom attribute
-	
-	} else error->all(FLERR,"Mismatched custom attribute in variable formula");
+        // unrecognized custom attribute
+
+        } else error->all(FLERR,"Mismatched custom attribute in variable formula");
 
       // ----------------
       // surface collide model
@@ -2218,8 +2229,8 @@ double Variable::evaluate(char *str, Tree **tree)
           evaluate(data[ivar][0],&newtree);
           treestack[ntreestack++] = newtree;
 
-	// unrecognized variable
-	
+        // unrecognized variable
+
         } else {
           delete [] id;
           error->all(FLERR,"Mismatched variable in variable formula");
@@ -3330,7 +3341,13 @@ int Variable::int_between_brackets(char *&ptr, int varallow, const char *caller)
     char *var = retrieve(id);
     if (var == NULL)
       error->all(FLERR,"Invalid variable evaluation in variable formula");
-    index = static_cast<int> (atof(var));
+    double dindex = atof(var);
+    if (dindex < 1.0 || dindex > MAXSMALLINT) {
+      char str[128];
+      snprintf(str,sizeof(str),"Index between brackets must be positive in %s",caller);
+      error->all(FLERR,str);
+    }
+    index = static_cast<int> (dindex);
 
   } else {
     index = atoi(start);
@@ -4730,7 +4747,11 @@ int VarReader::read_scalar(char *str)
       if (fgets(str,MAXLINE,fp) == NULL) n = 0;
       else n = strlen(str);
       if (n == 0) break;                                 // end of file
-      str[n-1] = '\0';                                   // strip newline
+      if (str[n-1] == '\n') str[n-1] = '\0';             // strip newline
+      else if (n == MAXLINE-1) {
+        int c = getc(fp);
+        if (c != EOF) error->one(FLERR,"Line in file variable file is too long");
+      }
       if ((ptr = strchr(str,'#'))) *ptr = '\0';          // strip comment
       if (strtok(str," \t\n\r\f") == NULL) continue;     // skip if blank
       n = strlen(str) + 1;

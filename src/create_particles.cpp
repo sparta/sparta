@@ -440,8 +440,8 @@ void CreateParticles::command(int narg, char **arg)
   if (!region && !nrho_var_flag && nglobal-nprevious != np) {
     char str[128];
     snprintf(str,sizeof(str),"Created unexpected # of particles: "
-	    BIGINT_FORMAT " versus " BIGINT_FORMAT,
-	    nglobal-nprevious,np);
+            BIGINT_FORMAT " versus " BIGINT_FORMAT,
+            nglobal-nprevious,np);
     if (comm->me == 0) error->warning(FLERR,str);
   }
   bigint ncreated = nglobal-nprevious;
@@ -586,7 +586,10 @@ void CreateParticles::create_local()
   if (np == 0) {
     double flowvol;
     MPI_Allreduce(&flowvolme,&flowvol,1,MPI_DOUBLE,MPI_SUM,world);
-    np = particle->mixture[imix]->nrho * flowvol / update->fnum;
+    double dnp = particle->mixture[imix]->nrho * flowvol / update->fnum;
+    if (!(dnp >= 0.0 && dnp < (double) MAXBIGINT))
+      error->all(FLERR,"Create_particles total particle count is too large");
+    np = static_cast<bigint> (dnp);
   }
 
   // gather cummulative insertion volumes across all procs
@@ -673,6 +676,8 @@ void CreateParticles::create_local()
     volsum += cinfo[icell].volume / cinfo[icell].weight;
 
     ntarget = nme * volsum/insertvolme - nprev;
+    if (!(ntarget < (double) MAXSMALLINT))
+      error->one(FLERR,"Create_particles per-cell particle count is too large");
     npercell = static_cast<int> (ntarget);
 
     if (random->uniform() < ntarget-npercell) npercell++;
@@ -687,6 +692,9 @@ void CreateParticles::create_local()
       if (scale < 0.0)
         error->one(FLERR,"Variable/custom density scale factor < 0.0");
       ntarget *= scale;
+      if (!(ntarget < (double) MAXSMALLINT))
+        error->one(FLERR,
+                   "Create_particles per-cell particle count is too large");
       ncreate = static_cast<int> (ntarget);
       if (random->uniform() < ntarget-ncreate) ncreate++;
     }
@@ -885,7 +893,10 @@ void CreateParticles::create_local_twopass()
   if (np == 0) {
     double flowvol;
     MPI_Allreduce(&flowvolme,&flowvol,1,MPI_DOUBLE,MPI_SUM,world);
-    np = particle->mixture[imix]->nrho * flowvol / update->fnum;
+    double dnp = particle->mixture[imix]->nrho * flowvol / update->fnum;
+    if (!(dnp >= 0.0 && dnp < (double) MAXBIGINT))
+      error->all(FLERR,"Create_particles total particle count is too large");
+    np = static_cast<bigint> (dnp);
   }
 
   // gather cummulative insertion volumes across all procs
@@ -977,6 +988,8 @@ void CreateParticles::create_local_twopass()
     volsum += cinfo[icell].volume / cinfo[icell].weight;
 
     ntarget = nme * volsum/insertvolme - nprev;
+    if (!(ntarget < (double) MAXSMALLINT))
+      error->one(FLERR,"Create_particles per-cell particle count is too large");
     npercell = static_cast<int> (ntarget);
 
     if (random->uniform() < ntarget-npercell) npercell++;
@@ -991,6 +1004,9 @@ void CreateParticles::create_local_twopass()
       if (scale < 0.0)
         error->one(FLERR,"Variable/custom density scale factor < 0.0");
       ntarget *= scale;
+      if (!(ntarget < (double) MAXSMALLINT))
+        error->one(FLERR,
+                   "Create_particles per-cell particle count is too large");
       ncreate = static_cast<int> (ntarget);
       if (random->uniform() < ntarget-ncreate) ncreate++;
     }

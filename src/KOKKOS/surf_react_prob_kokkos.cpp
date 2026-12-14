@@ -100,7 +100,9 @@ void SurfReactProbKokkos::init()
   Kokkos::deep_copy(d_nsingle,0);
   Kokkos::deep_copy(d_tally_single,0);
 
-#ifdef SPARTA_KOKKOS_EXACT
+#ifndef SPARTA_KOKKOS_EXACT
+  rand_pool = decltype(rand_pool)(kokkos_rand_pool_seed(random,comm->me));
+#else
   rand_pool.init(random);
 #endif
 }

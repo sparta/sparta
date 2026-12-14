@@ -177,6 +177,15 @@ void FixEmitFaceFile::init()
   temp_vib_mix = particle->mixture[imix]->temp_vib;
   vstream_mix = particle->mixture[imix]->vstream;
   vscale_mix = particle->mixture[imix]->vscale;
+
+  // mesh points with temp = 0.0 take any velocity component not listed in
+  //   the file from the mixture, which must then be zero (see check_mesh_values())
+
+  if (zero_temp_flag)
+    for (int d = 0; d < 3; d++)
+      if (!mesh_vstream_flag[d] && vstream_mix[d] != 0.0)
+        error->all(FLERR,"Fix inflow/file mesh point with temp = 0.0 "
+                   "must have zero streaming velocity");
   fraction_mix = particle->mixture[imix]->fraction;
   fraction_flag_mix = particle->mixture[imix]->fraction_flag;
   fraction_user_mix = particle->mixture[imix]->fraction_user;
@@ -202,6 +211,7 @@ void FixEmitFaceFile::init()
                                (3.0 + particle->species[ispecies].rotdof));
   }
 
+  mass_mixture = avemass;
   soundspeed_mixture = sqrt(avegamma * update->boltz *
                             particle->mixture[imix]->temp_thermal / avemass);
 
@@ -812,7 +822,8 @@ void FixEmitFaceFile::read_file(char *file, char *section)
 
   // read and store the matching section
 
-  tmp = fgets(line,MAXLINE,fp);                       // read NIJ or NI
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");                       // read NIJ or NI
   word = strtok(line," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   if (strcmp(word,"NIJ") == 0) {
@@ -836,9 +847,15 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   if (mesh.ni < 2 || (dimension == 3 && mesh.nj < 2))
     error->one(FLERR,"Inflow file grid is too small");
 
+  // mesh coords must fit on a single line of the file
+
+  if (mesh.ni > MAXLINE || mesh.nj > MAXLINE)
+    error->one(FLERR,"Inflow file grid is too large");
+
   // read NV line
 
-  tmp = fgets(line,MAXLINE,fp);
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
   word = strtok(line," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   if (strcmp(word,"NV") != 0)
@@ -846,13 +863,14 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   word = strtok(NULL," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   mesh.nvalues = atoi(word);
-  if (mesh.nvalues <= 0)
+  if (mesh.nvalues <= 0 || mesh.nvalues > MAXLINE)
     error->one(FLERR,"Misformatted section in inflow file");
 
   // read VALUES line and convert names to which vector
 
   mesh.which = new int[mesh.nvalues];
-  tmp = fgets(line,MAXLINE,fp);
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
   word = strtok(line," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   for (i = 0; i < mesh.nvalues; i++) {
@@ -878,7 +896,8 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   mesh.imesh = new double[mesh.ni];
   mesh.jmesh = new double[mesh.nj];
 
-  tmp = fgets(line,MAXLINE,fp);
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
   word = strtok(line," \t\n\r");
   if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
   if (strcmp(word,"IMESH") != 0)
@@ -894,7 +913,8 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   mesh.hi[0] = mesh.imesh[mesh.ni-1];
 
   if (dimension == 3) {
-    tmp = fgets(line,MAXLINE,fp);
+    if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
     word = strtok(line," \t\n\r");
     if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
     if (strcmp(word,"JMESH") != 0)
@@ -913,13 +933,19 @@ void FixEmitFaceFile::read_file(char *file, char *section)
   // N = Ni by Nj values lines, store values in mesh
   // II,JJ stored with II varying fastest in 2d
 
-  tmp = fgets(line,MAXLINE,fp);    // blank line
+  if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");    // blank line
 
   n = mesh.ni * mesh.nj;
   memory->create(mesh.values,n,mesh.nvalues,"inflow/file:values");
 
+  // each mesh point must be set exactly once
+
+  char *setflag = new char[n]();
+
   for (i = 0; i < n; i++) {
-    tmp = fgets(line,MAXLINE,fp);
+    if (!fgets(line,MAXLINE,fp))
+    error->one(FLERR,"Unexpected end of inflow file");
     word = strtok(line," \t\n\r");
     if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
     ii = atoi(word);
@@ -931,6 +957,9 @@ void FixEmitFaceFile::read_file(char *file, char *section)
     if (ii < 1 || ii > mesh.ni || jj < 1 || jj > mesh.nj)
       error->one(FLERR,"Misformatted section in inflow file");
     offset = (jj-1)*mesh.ni + (ii-1);
+    if (setflag[offset])
+      error->one(FLERR,"Duplicate mesh point in inflow file");
+    setflag[offset] = 1;
     for (m = 0; m < mesh.nvalues; m++) {
       word = strtok(NULL," \t\n\r");
       if (word == NULL) error->one(FLERR,"Misformatted section in inflow file");
@@ -938,6 +967,7 @@ void FixEmitFaceFile::read_file(char *file, char *section)
     }
   }
 
+  delete [] setflag;
   fclose(fp);
 }
 
@@ -1000,12 +1030,27 @@ void FixEmitFaceFile::bcast_mesh()
    check that values on mesh points are valid
    all but VX,VY,VZ must be >= 0.0
    species fractions must be <= 1.0
+   temp = 0.0 is allowed and means no inflow at that mesh point, but only
+     with zero streaming velocity there: a zero-temperature stream cannot be
+     emitted (FixEmit::mol_inflow() returns 0.0 for vscale = 0.0).  velocity
+     components listed in the file are checked here; components taken from
+     the mixture are checked in init(), since the mixture can change
 ------------------------------------------------------------------------- */
 
 void FixEmitFaceFile::check_mesh_values()
 {
   int n = mesh.ni;
   if (domain->dimension == 3) n *= mesh.nj;
+
+  int itemp = -1;
+  int ivel[3] = {-1,-1,-1};
+  for (int m = 0; m < mesh.nvalues; m++) {
+    if (mesh.which[m] == TEMP_THERMAL) itemp = m;
+    else if (mesh.which[m] == VX) ivel[0] = m;
+    else if (mesh.which[m] == VY) ivel[1] = m;
+    else if (mesh.which[m] == VZ) ivel[2] = m;
+  }
+  for (int d = 0; d < 3; d++) mesh_vstream_flag[d] = (ivel[d] >= 0);
 
   int flag = 0;
   for (int m = 0; m < mesh.nvalues; m++) {
@@ -1014,10 +1059,6 @@ void FixEmitFaceFile::check_mesh_values()
     for (int i = 0; i < n; i++) {
       if (mesh.values[i][m] < 0.0) flag = 1;
     }
-    if (mesh.which[m] == TEMP_THERMAL) {
-      for (int i = 0; i < n; i++)
-        if (mesh.values[i][m] <= 0.0) flag = 1;
-    }
     if (mesh.which[m] < 0) {
       for (int i = 0; i < n; i++)
         if (mesh.values[i][m] > 1.0) flag = 1;
@@ -1025,6 +1066,21 @@ void FixEmitFaceFile::check_mesh_values()
   }
 
   if (flag) error->all(FLERR,"Fix inflow/file mesh has invalid value");
+
+  zero_temp_flag = 0;
+  int vflag = 0;
+  if (itemp >= 0) {
+    for (int i = 0; i < n; i++) {
+      if (mesh.values[i][itemp] != 0.0) continue;
+      zero_temp_flag = 1;
+      for (int d = 0; d < 3; d++)
+        if (ivel[d] >= 0 && mesh.values[i][ivel[d]] != 0.0) vflag = 1;
+    }
+  }
+
+  if (vflag)
+    error->all(FLERR,"Fix inflow/file mesh point with temp = 0.0 "
+               "must have zero streaming velocity");
 }
 
 /* ----------------------------------------------------------------------
@@ -1491,14 +1547,18 @@ void FixEmitFaceFile::subsonic_grid()
         if (ke <= 1.0e-10 * mv[3]/np) temp_thermal_cell = 0.0;
       } else temp_thermal_cell = particle->mixture[imix]->temp_thermal;
       press_cell = nrho_cell * boltz * temp_thermal_cell;
+      mass_cell = np ? masstot / np : mass_mixture;
       if (np && temp_thermal_cell > 0.0) {
-        mass_cell = masstot / np;
         gamma_cell = gamma / np;
         soundspeed_cell = sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
       } else soundspeed_cell = soundspeed_mixture;
 
+      // characteristic relation drho = dp/c^2 is a mass density,
+      //   divide by mass to get a number density
+
       tasks[i].nrho = nrho_cell +
-        (tasks[i].press - press_cell) / (soundspeed_cell*soundspeed_cell);
+        (tasks[i].press - press_cell) /
+        (soundspeed_cell*soundspeed_cell*mass_cell);
       temp_thermal_cell = tasks[i].press / (boltz * tasks[i].nrho);
       if (temp_thermal_cell > TEMPLIMIT) {
         temp_exceed_flag = 1;

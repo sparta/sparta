@@ -6,7 +6,7 @@ fix emit/face/file command
 **Syntax:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    fix ID emit/face/file mix-ID face filename boundary-ID keyword value ...
 
@@ -32,7 +32,7 @@ fix emit/face/file command
 **Examples:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    fix in emit/face/file air xlo input.data xlo
    fix in emit/face/file mymix ylo file.txt oneface frac 0.1 nevery 10
@@ -230,6 +230,13 @@ the mesh point:
 * press = pressure for subsonic boundary condition
 * species = number fraction of any species in the mixture
 
+All values except vx,vy,vz must be >= 0.0, and species fractions must
+be <= 1.0.  A *temp* value of 0.0 means no particles are emitted from
+that mesh point.  It is only allowed where the streaming velocity is
+zero: vx,vy,vz listed in the file must be 0.0 at that point, and any
+of them not listed are taken from the mixture, whose streaming
+velocity component must then be 0.0.
+
 The IMESH and JMESH lines must list values that are monotonically
 increasing.
 
@@ -282,7 +289,7 @@ condition is meant more for an outlet than an inlet boundary
 condition, and performs well in cases where the cells are adequately
 populated.
 
-IMPORTANT NOTE: When using a subsonic prsesure boundary condition, you
+IMPORTANT NOTE: When using a subsonic pressure boundary condition, you
 should also use an appropriate boundary collision or chemistry model
 via the :doc:`boundary <boundary>` or :doc:`bound\_modify <bound_modify>`
 or :doc:`surf\_collide <surf_collide>` or :doc:`surf\_react <surf_react>`
@@ -399,14 +406,14 @@ No information about this fix is written to :doc:`binary restart files <restart>
 This fix computes a global vector of length 2 which can be accessed by
 various output commands.  The first element of the vector is the total
 number of particles added on the most recent insertion step.  The
-second element is the cummulative total number added since the
+second element is the cumulative total number added since the
 beginning of the run.  The 2nd value is initialized to zero each time
 a run is performed.
 
 **Restrictions:**
 
 Particles cannot be added on periodic faces of the simulation box.
-Particles cannot be added on *z* faces of the simluation box for a 2d
+Particles cannot be added on *z* faces of the simulation box for a 2d
 simulation.
 
 Unlike the :doc:`fix emit/face <fix_emit_face>` command, no warning is

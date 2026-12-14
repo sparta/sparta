@@ -1,6 +1,6 @@
 # ----------------------------------------------------------------------
 #   SPARTA - Stochastic PArallel Rarefied-gas Time-accurate Analyzer
-#   http://sparta.sandia.gov
+#   https://sparta.github.io
 #   Steve Plimpton, sjplimp@gmail.com, Michael Gallis, magalli@sandia.gov
 #   Sandia National Laboratories
 #
@@ -73,13 +73,25 @@ class sparta:
     self.lib.sparta_close(self.spa)
     self.spa = None
 
+  # raise if the last library call left an error pending
+  # the library catches SPARTA errors and stores the message
+
+  def check_error(self):
+    self.lib.sparta_has_error.restype = c_int
+    if self.lib.sparta_has_error(self.spa):
+      buf = create_string_buffer(512)
+      self.lib.sparta_get_last_error_message(self.spa,buf,512)
+      raise Exception(buf.value.decode('utf-8'))
+
   def file(self,file):
     file = file.encode('utf-8')
     self.lib.sparta_file(self.spa,file)
+    self.check_error()
 
   def command(self,cmd):
     cmd = cmd.encode('utf-8')
     self.lib.sparta_command(self.spa,cmd)
+    self.check_error()
 
   def extract_global(self,name,type):
     name = name.encode('utf-8')
@@ -87,6 +99,9 @@ class sparta:
       self.lib.sparta_extract_global.restype = POINTER(c_int)
     elif type == 1:
       self.lib.sparta_extract_global.restype = POINTER(c_double)
+    elif type == 2:
+      # 64-bit integer, e.g. ntimestep (a bigint)
+      self.lib.sparta_extract_global.restype = POINTER(c_int64)
     else: return None
     ptr = self.lib.sparta_extract_global(self.spa,name)
     return ptr[0]
@@ -113,9 +128,21 @@ class sparta:
 
   def extract_variable(self,name,type):
     name = name.encode('utf-8')
+
+    # variable style must match the requested type, else the library
+    # returns a single double where nplocal values would be read
+    # SPARTA_VAR_EQUAL = 0, PARTICLE = 1, INTERNAL = 5
+
+    self.lib.sparta_extract_variable_datatype.restype = c_int
+    style = self.lib.sparta_extract_variable_datatype(self.spa,name)
+    if type == 0 and style not in (0,5): return None
+    if type == 1 and style != 1: return None
+
     if type == 0:
       self.lib.sparta_extract_variable.restype = POINTER(c_double)
       ptr = self.lib.sparta_extract_variable(self.spa,name)
+      self.check_error()
+      if not ptr: return None
       result = ptr[0]
       self.lib.sparta_free(ptr)
       return result
@@ -126,6 +153,8 @@ class sparta:
       result = (c_double*nlocal)()
       self.lib.sparta_extract_variable.restype = POINTER(c_double)
       ptr = self.lib.sparta_extract_variable(self.spa,name)
+      self.check_error()
+      if not ptr: return None
       for i in range(nlocal): result[i] = ptr[i]
       self.lib.sparta_free(ptr)
       return result

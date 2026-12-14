@@ -387,9 +387,13 @@ void SurfCollideCLL::cll(Particle::OnePart *p, double *norm)
     p->evib = 0.0;
 
   else if (sparta->collide->vibstyle == DISCRETE && vibdof == 2) {
+    // evib_star = random energy within the incident vibrational level,
+    //   Boltzmann distributed at tsurf over [0,k*vibtemp)
+
     double evib_star =
       -log(1 - random->uniform() *
-           (1 - exp(-update->boltz*species[ispecies].vibtemp[0])));
+           (1 - exp(-species[ispecies].vibtemp[0]/tsurf))) *
+      update->boltz * tsurf;
     evib_val = p->evib + evib_star;
     evib_mag = sqrt(evib_val*(1-acc_vib)/(update->boltz*tsurf));
     r_vib = sqrt(-acc_vib*log(random->uniform()));

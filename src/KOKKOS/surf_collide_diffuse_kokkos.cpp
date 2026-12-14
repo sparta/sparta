@@ -63,7 +63,9 @@ SurfCollideDiffuseKokkos::SurfCollideDiffuseKokkos(SPARTA *sparta, int narg, cha
 
   random_backup = NULL;
 
-#ifdef SPARTA_KOKKOS_EXACT
+#ifndef SPARTA_KOKKOS_EXACT
+  rand_pool = decltype(rand_pool)(kokkos_rand_pool_seed(random,comm->me));
+#else
   rand_pool.init(random);
 
   // allocate on the real class instance: backup() is only ever invoked on a
@@ -335,7 +337,9 @@ void SurfCollideDiffuseKokkos::pre_collide()
     double seed = update->ranmaster->uniform();
     random->reset(seed,comm->me,100);
 
-#ifdef SPARTA_KOKKOS_EXACT
+#ifndef SPARTA_KOKKOS_EXACT
+    rand_pool = decltype(rand_pool)(kokkos_rand_pool_seed(random,comm->me));
+#else
     rand_pool.init(random);
 #endif
   }

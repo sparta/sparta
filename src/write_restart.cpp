@@ -17,6 +17,7 @@
 #include "string.h"
 #include "stdlib.h"
 #include "write_restart.h"
+#include "modify.h"
 #include "universe.h"
 #include "update.h"
 #include "domain.h"
@@ -46,7 +47,7 @@ enum{VERSION,SMALLINT,CELLINT,BIGINT,
      SPECIES,MIXTURE,GRID,SURF,
      PARTICLE_CUSTOM,GRID_CUSTOM,SURF_CUSTOM,
      MULTIPROC,PROCSPERFILE,PERPROC_GRID,PERPROC_SURF,
-     DT,TIME};    // new fields added after TIME
+     DT,TIME,FIX,FIELDFREQ,OPTMOVE};    // new fields added after OPTMOVE
 
 enum{NOFIELD,CFIELD,PFIELD,GFIELD};             // update.cpp
 
@@ -72,12 +73,12 @@ void WriteRestart::command(int narg, char **arg)
   // if filename contains a "*", replace with current timestep
 
   char *ptr;
-  int n = strlen(arg[0]) + 16;
+  int n = strlen(arg[0]) + 32;
   char *file = new char[n];
 
   if ((ptr = strchr(arg[0],'*'))) {
     *ptr = '\0';
-    sprintf(file,"%s" BIGINT_FORMAT "%s",arg[0],update->ntimestep,ptr+1);
+    snprintf(file,n,"%s" BIGINT_FORMAT "%s",arg[0],update->ntimestep,ptr+1);
   } else strcpy(file,arg[0]);
 
   // check for multiproc output
@@ -236,6 +237,11 @@ void WriteRestart::write(char *file)
     surf_params();
   }
 
+  // global state of fixes that store it, all procs participate
+  // only written if such fixes exist
+
+  modify->write_restart(fp,FIX);
+
   // finish header info with multiproc setting
   // multiproc = # of procs which write restart files
   // 0 for single file, else # of restart files
@@ -249,7 +255,7 @@ void WriteRestart::write(char *file)
   //   write PROCSPERFILE into new file
 
   if (multiproc) {
-    if (me == 0) fclose(fp);
+    if (me == 0) close_file();
 
     char *multiname = new char[strlen(file) + 16];
     char *ptr = strchr(file,'%');
@@ -321,7 +327,7 @@ void WriteRestart::write(char *file)
   // implicit surfs are restarted by new read_isurf command
 
   if (!surf->exist || surf->implicit) {
-    if (filewriter) fclose(fp);
+    if (filewriter) close_file();
     memory->destroy(buf);
     return;
   }
@@ -360,7 +366,7 @@ void WriteRestart::write(char *file)
 
       write_char_vec(PERPROC_SURF,recv_size,buf);
     }
-    fclose(fp);
+    close_file();
 
   } else {
     MPI_Recv(&tmp,0,MPI_INT,fileproc,0,world,&status);
@@ -421,6 +427,11 @@ void WriteRestart::write_less_memory(char *file)
     surf_params();
   }
 
+  // global state of fixes that store it, all procs participate
+  // only written if such fixes exist
+
+  modify->write_restart(fp,FIX);
+
   // finish header info with multiproc setting
   // multiproc = # of procs which write restart files
   // 0 for single file, else # of restart files
@@ -434,7 +445,7 @@ void WriteRestart::write_less_memory(char *file)
   //   write PROCSPERFILE into new file
 
   if (multiproc) {
-    if (me == 0) fclose(fp);
+    if (me == 0) close_file();
 
     char *multiname = new char[strlen(file) + 16];
     char *ptr = strchr(file,'%');
@@ -571,7 +582,7 @@ void WriteRestart::write_less_memory(char *file)
   // implicit surfs are restarted by new read_isurf command
 
   if (!surf->exist || surf->implicit) {
-    if (filewriter) fclose(fp);
+    if (filewriter) close_file();
     memory->destroy(buf);
     return;
   }
@@ -610,7 +621,7 @@ void WriteRestart::write_less_memory(char *file)
 
       write_char_vec(PERPROC_SURF,recv_size,buf);
     }
-    fclose(fp);
+    close_file();
 
   } else {
     MPI_Recv(&tmp,0,MPI_INT,fileproc,0,world,&status);
@@ -646,10 +657,18 @@ void WriteRestart::header()
     (update->ntimestep - update->time_last_update) * update->dt;
   write_double(TIME,time);
 
+  // only written if set, so restart files without it stay readable
+  //   by older versions
+
+  if (update->optmove_flag) write_int(OPTMOVE,update->optmove_flag);
+
   write_int(FSTYLE,update->fstyle);
   if (update->fstyle == CFIELD) write_double_vec(FIELD,3,update->field);
   else if (update->fstyle == PFIELD) write_string(FIELDID,update->fieldID);
-  else if (update->fstyle == GFIELD) write_string(FIELDID,update->fieldID);
+  else if (update->fstyle == GFIELD) {
+    write_string(FIELDID,update->fieldID);
+    write_int(FIELDFREQ,update->fieldfreq);
+  }
 
   write_int(SURFS_IMPLICIT,surf->implicit);
   write_int(SURFS_DISTRIBUTED,surf->distributed);
@@ -740,6 +759,21 @@ void WriteRestart::surf_params()
   surf->write_restart(fp);
   write_int(SURF_CUSTOM,0);
   surf->write_restart_custom(fp);
+}
+
+/* ----------------------------------------------------------------------
+   flush and close restart file, error if any write to it failed
+   the stdio error flag is sticky, so this also catches an earlier
+     fwrite() failure (disk full, quota, NFS error) made by any writer
+------------------------------------------------------------------------- */
+
+void WriteRestart::close_file()
+{
+  int flag = 0;
+  if (fflush(fp) != 0) flag = 1;
+  if (ferror(fp)) flag = 1;
+  if (fclose(fp) != 0) flag = 1;
+  if (flag) error->one(FLERR,"Failed to write restart file");
 }
 
 // ----------------------------------------------------------------------

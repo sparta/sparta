@@ -93,6 +93,14 @@ Grid::Grid(SPARTA *sparta) : Pointers(sparta)
   gnames[0] = new char[n];
   strcpy(gnames[0],"all");
 
+  // no grid yet, so not uniform: check_uniform() sets these once a grid
+  //   exists, but find_neighbors() reads them before that, via
+  //   update_halo_index(), when create_grid, read_grid or read_restart
+  //   builds the grid
+
+  uniform = 0;
+  unx = uny = unz = 0;
+
   halo_index = NULL;
   maxhalo = 0;
   halo_ilo = halo_jlo = halo_klo = 0;
@@ -310,6 +318,7 @@ void Grid::add_child_cell(cellint id, int level, double *lo, double *hi)
   ci->type = OUTSIDE;
   for (int i = 0; i < ncorner; i++) ci->corner[i] = UNKNOWN;
   ci->weight = 1.0;
+  if (ncustom) zero_custom(nlocal);
 
   if (domain->dimension == 3)
     ci->volume = (hi[0]-lo[0]) * (hi[1]-lo[1]) * (hi[2]-lo[2]);
@@ -1473,7 +1482,7 @@ void Grid::find_neighbors()
       if (found) continue;
 
       // found nothing, so UNKNOWN neighbor
-      // should never happend for an owned cell (error check below)
+      // should never happen for an owned cell (error check below)
       // can happen for a ghost cell
 
       neigh[iface] = 0;
@@ -2938,13 +2947,20 @@ bigint Grid::pack_restart(char *buf)
    allocate vectors here, will be deallocated by ReadRestart
 ------------------------------------------------------------------------- */
 
-bigint Grid::unpack_restart(char *buf)
+bigint Grid::unpack_restart(char *buf, bigint nbytes)
 {
   bigint n;
   int csize = sizeof_custom();
 
+  // nbytes = size of chunk in buf, validate counts in chunk against it
+
+  if (nbytes < (bigint) 2*sizeof(int))
+    error->one(FLERR,"Invalid grid chunk in restart file");
+
   int *ibuf = (int *) buf;
   nlocal_restart = ibuf[0];
+  if (nlocal_restart < 0 || size_restart(nlocal_restart) > nbytes)
+    error->one(FLERR,"Invalid grid cell count in restart file");
   clumped = ibuf[1];
   n = 2*sizeof(int);
   n = BIROUNDUP(n);

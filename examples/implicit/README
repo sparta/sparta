@@ -10,3 +10,10 @@ generated as follows:
 
 % python ../../tools/implicit_grid.py 3 21 21 21 12345 binary.21x21x21
 % python ../../tools/implicit_grid.py 3 101 101 101 54321 binary.101x101x101
+
+binary.101x101, binary.51x101 and binary.21x21x21 are included, so the
+regression tests can run in.implicit.2d, in.implicit.2d.rectangle and
+in.implicit.3d.small.  binary.101x101x101 (1 MB) is not: generate it with
+the command above to run in.implicit.3d.big.  The files were made with
+Python 3, whose random numbers differ from Python 2's for the same seed, so
+regenerating them with Python 2 gives different files.

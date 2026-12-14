@@ -3,9 +3,9 @@
 ## testing custom attributes
 ##
 ## Notes:
-##  - The "comm/sort” option to the “global” command is used to match
+##  - The "comm/sort" option to the "global" command is used to match
 #MPI runs.
-##  - The “twopass” option is used to match Kokkos runs.
+##  - The "twopass" option is used to match Kokkos runs.
 ## The "comm/sort" and "twopass" options should not be used for
 #production runs.
 #################################################################################
@@ -163,8 +163,8 @@ write_surf      tmp.cube.set.data.surf2 type &
 write_grid      tmp.cube.set.data.grid2 &
                 custom ivec custom iarray custom dvec custom darray
 
-#write_restart   tmp.cube.read.restart
-write_restart   tmp.cube.read.restart.% fileper 2
+#write_restart   tmp.cube.set.restart
+write_restart   tmp.cube.set.restart.% fileper 2
 
 # remove all custom surfs
 

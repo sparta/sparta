@@ -309,7 +309,7 @@ void Output::write(bigint ntimestep)
       //   the wildcard.  taken after, it is the prefix length, not the buffer
       //   size, and snprintf silently drops the tail of the name
 
-      int nfile = strlen(restart1) + 16;
+      int nfile = strlen(restart1) + 32;
       char *file = new char[nfile];
       char *ptr = strchr(restart1,'*');
       *ptr = '\0';
@@ -399,7 +399,7 @@ void Output::write_restart(bigint ntimestep)
     // see the note in Output::write(): the length must be taken before the
     //   wildcard is truncated away
 
-    int nfile = strlen(restart1) + 16;
+    int nfile = strlen(restart1) + 32;
     char *file = new char[nfile];
     char *ptr = strchr(restart1,'*');
     *ptr = '\0';

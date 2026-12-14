@@ -14,6 +14,7 @@
 
 #include "stdlib.h"
 #include "string.h"
+#include "math.h"
 #include "read_grid.h"
 #include "grid.h"
 #include "domain.h"
@@ -79,8 +80,8 @@ void ReadGrid::command(int narg, char **arg)
       if (iarg+4 > narg) error->all(FLERR,"Invalid read_grid command");
 
       name_custom = (char **)
-	memory->srealloc(name_custom,(ncustom+1)*sizeof(char *),
-			 "readgrid:name_custom");
+        memory->srealloc(name_custom,(ncustom+1)*sizeof(char *),
+                         "readgrid:name_custom");
       memory->grow(type_custom,ncustom+1,"readgrid:type_custom");
       memory->grow(size_custom,ncustom+1,"readgrid:size_custom");
 
@@ -92,7 +93,7 @@ void ReadGrid::command(int narg, char **arg)
       else error->all(FLERR,"Invalid read_grid command");
       size_custom[ncustom] = input->inumeric(FLERR,arg[iarg+3]);
       if (size_custom[ncustom] < 0)
-	error->all(FLERR,"Invalid read_surf command");
+        error->all(FLERR,"Invalid read_surf command");
 
       if (size_custom[ncustom] == 0) nvalues_custom++;
       else nvalues_custom += size_custom[ncustom];
@@ -222,8 +223,12 @@ void ReadGrid::read_cells()
         eof = fgets(&buffer[m],MAXLINE,fp);
         if (eof == NULL) error->one(FLERR,"Unexpected end of grid file");
         int len = strlen(&buffer[m]);
-        if (len == MAXLINE-1 && buffer[m+len-1] != '\n' && !feof(fp))
-          error->one(FLERR,"Grid file line too long");
+        if (len == 0)
+          error->one(FLERR,"Invalid NUL character in grid file");
+        if (buffer[m+len-1] != '\n' && !feof(fp)) {
+          if (len == MAXLINE-1) error->one(FLERR,"Grid file line too long");
+          else error->one(FLERR,"Invalid NUL character in grid file");
+        }
         m += len;
       }
       if (buffer[m-1] != '\n') strcpy(&buffer[m++],"\n");
@@ -243,6 +248,25 @@ void ReadGrid::read_cells()
   }
 
   grid->ncell = ncell;
+
+  // check that the cells tile the simulation box exactly
+  // duplicate or overlapping cell IDs (e.g. a parent cell listed together
+  //   with its own children) would otherwise create overlapping cells,
+  //   and cells with out-of-range child indices lie outside the box
+  // sum of all cell volumes must equal the box volume
+
+  double vol = 0.0;
+  Grid::ChildCell *cells = grid->cells;
+  for (int icell = 0; icell < grid->nlocal; icell++)
+    vol += (cells[icell].hi[0]-cells[icell].lo[0]) *
+      (cells[icell].hi[1]-cells[icell].lo[1]) *
+      (cells[icell].hi[2]-cells[icell].lo[2]);
+  double volall;
+  MPI_Allreduce(&vol,&volall,1,MPI_DOUBLE,MPI_SUM,world);
+  double boxvol = domain->xprd * domain->yprd * domain->zprd;
+  if (fabs(volall-boxvol) > 1.0e-6*boxvol)
+    error->all(FLERR,"Grid file cells do not tile the simulation box "
+               "(duplicate, overlapping or invalid cell IDs)");
 
   if (me == 0) {
     if (screen) fprintf(screen,"  " BIGINT_FORMAT " grid cells\n",grid->ncell);
@@ -283,27 +307,27 @@ void ReadGrid::create_cells(int n, char *buf)
       *next = '\n';
 
       if (nwords != nwords_required)
-	error->one(FLERR,"Incorrect line format in grid file");
+        error->one(FLERR,"Incorrect line format in grid file");
 
       idptr = strtok(buf," \t\n\r\f");
       id = ATOCELLINT(idptr);
       if (id < 0) error->one(FLERR,"Invalid cell ID in grid file");
 
       if (ncustom) {
-	icvalue = 0;
-	for (ic = 0; ic < ncustom; ic++) {
-	  if (type_custom[ic] == INT) {
-	    if (size_custom[ic] == 0)
-	      custom[icvalue++] = input->inumeric(FLERR,strtok(NULL," \t\n\r\f"));
-	    else
-	      for (iv = 0; iv < size_custom[ic]; iv++)
-		custom[icvalue++] = input->inumeric(FLERR,strtok(NULL," \t\n\r\f"));
-	  } else if (type_custom[ic] == DOUBLE) {
+        icvalue = 0;
+        for (ic = 0; ic < ncustom; ic++) {
+          if (type_custom[ic] == INT) {
+            if (size_custom[ic] == 0)
+              custom[icvalue++] = input->inumeric(FLERR,strtok(NULL," \t\n\r\f"));
+            else
+              for (iv = 0; iv < size_custom[ic]; iv++)
+                custom[icvalue++] = input->inumeric(FLERR,strtok(NULL," \t\n\r\f"));
+          } else if (type_custom[ic] == DOUBLE) {
             if (size_custom[ic] == 0)
               custom[icvalue++] = input->numeric(FLERR,strtok(NULL," \t\n\r\f"));
             else
               for (iv = 0; iv < size_custom[ic]; iv++)
-	      custom[icvalue++] = input->numeric(FLERR,strtok(NULL," \t\n\r\f"));
+              custom[icvalue++] = input->numeric(FLERR,strtok(NULL," \t\n\r\f"));
           }
         }
       }
@@ -363,30 +387,30 @@ void ReadGrid::create_custom()
 
     if (type_custom[ic] == INT) {
       if (size_custom[ic] == 0) {
-	int *ivector = grid->eivec[grid->ewhich[index]];
-	for (i = 0; i < nlocal; i++)
-	  ivector[i] = static_cast<int> (cvalues[i][icvalue]);
-	icvalue++;
+        int *ivector = grid->eivec[grid->ewhich[index]];
+        for (i = 0; i < nlocal; i++)
+          ivector[i] = static_cast<int> (cvalues[i][icvalue]);
+        icvalue++;
       } else {
-	int **iarray = grid->eiarray[grid->ewhich[index]];
-	for (i = 0; i < nlocal; i++)
-	  for (j = 0; j < size_custom[ic]; j++)
-	    iarray[i][j] = static_cast<int> (cvalues[i][icvalue+j]);
-	icvalue += size_custom[ic];
+        int **iarray = grid->eiarray[grid->ewhich[index]];
+        for (i = 0; i < nlocal; i++)
+          for (j = 0; j < size_custom[ic]; j++)
+            iarray[i][j] = static_cast<int> (cvalues[i][icvalue+j]);
+        icvalue += size_custom[ic];
       }
 
     } else if (type_custom[ic] == DOUBLE) {
       if (size_custom[ic] == 0) {
-	double *dvector = grid->edvec[grid->ewhich[index]];
-	for (i = 0; i < nlocal; i++)
-	  dvector[i] = cvalues[i][icvalue];
-	icvalue++;
+        double *dvector = grid->edvec[grid->ewhich[index]];
+        for (i = 0; i < nlocal; i++)
+          dvector[i] = cvalues[i][icvalue];
+        icvalue++;
       } else {
-	double **darray = grid->edarray[grid->ewhich[index]];
-	for (i = 0; i < nlocal; i++)
-	  for (j = 0; j < size_custom[ic]; j++)
-	    darray[i][j] = cvalues[i][icvalue+j];
-	icvalue += size_custom[ic];
+        double **darray = grid->edarray[grid->ewhich[index]];
+        for (i = 0; i < nlocal; i++)
+          for (j = 0; j < size_custom[ic]; j++)
+            darray[i][j] = cvalues[i][icvalue+j];
+        icvalue += size_custom[ic];
       }
     }
   }
@@ -475,9 +499,11 @@ void ReadGrid::header()
     // search line for header keywords and set corresponding variables
 
     if (strstr(line,"cells")) {
-      sscanf(line,BIGINT_FORMAT,&ncell);
+      if (sscanf(line,BIGINT_FORMAT,&ncell) != 1 || ncell < 0)
+        error->all(FLERR,"Invalid cells count in grid file");
     } else if (strstr(line,"levels")) {
-      sscanf(line,"%d",&nlevels);
+      if (sscanf(line,"%d",&nlevels) != 1)
+        error->all(FLERR,"Invalid levels count in grid file");
       if (nlevels <= 0) error->all(FLERR,"Grid file levels must be > 0");
       if (nlevels > grid->plevel_limit)
         error->all(FLERR,"Grid file levels exceeds MAXLEVEL");
@@ -491,7 +517,8 @@ void ReadGrid::header()
       ilevel = atoi(ptr);
       if (ilevel < 1 || ilevel > nlevels)
         error->all(FLERR,"Grid file level-N is invalid");
-      sscanf(line,"%d %d %d",&nx,&ny,&nz);
+      if (sscanf(line,"%d %d %d",&nx,&ny,&nz) != 3)
+        error->all(FLERR,"Invalid level-N line in grid file");
       if (levels[ilevel-1].setflag == 1)
         error->all(FLERR,"Grid file level-N is already set");
       levels[ilevel-1].setflag = 1;

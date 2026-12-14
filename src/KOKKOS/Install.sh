@@ -34,6 +34,8 @@ fi
 
 # list of files with optional dependencies
 
+action cell_plist_kokkos.cpp
+action cell_plist_kokkos.h
 action collide_vss_kokkos.cpp
 action collide_vss_kokkos.h
 action compute_boundary_kokkos.cpp
@@ -188,6 +190,8 @@ action fix_emit_surf_kokkos.cpp
 action fix_emit_surf_kokkos.h
 action fix_field_grid_kokkos.cpp
 action fix_field_grid_kokkos.h
+action fix_field_forcing_grid_kokkos.cpp
+action fix_field_forcing_grid_kokkos.h
 action fix_field_particle_kokkos.cpp
 action fix_field_particle_kokkos.h
 action fix_grid_check_kokkos.cpp

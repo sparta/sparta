@@ -64,7 +64,8 @@ FixAveGrid::FixAveGrid(SPARTA *sparta, int narg, char **arg) :
   while (iarg < narg) {
     if ((strncmp(arg[iarg],"c_",2) == 0) ||
         (strncmp(arg[iarg],"f_",2) == 0) ||
-        (strncmp(arg[iarg],"v_",2) == 0)) {
+        (strncmp(arg[iarg],"v_",2) == 0) ||
+        (strncmp(arg[iarg],"g_",2) == 0)) {
       nvalues++;
       iarg++;
     } else break;
@@ -96,6 +97,7 @@ FixAveGrid::FixAveGrid(SPARTA *sparta, int narg, char **arg) :
     if (arg[i][0] == 'c') which[i] = COMPUTE;
     else if (arg[i][0] == 'f') which[i] = FIX;
     else if (arg[i][0] == 'v') which[i] = VARIABLE;
+    else if (arg[i][0] == 'g') which[i] = CUSTOM;
 
     int n = strlen(arg[i]);
     char *suffix = new char[n];
@@ -108,6 +110,10 @@ FixAveGrid::FixAveGrid(SPARTA *sparta, int narg, char **arg) :
         error->all(FLERR,"Illegal fix ave/grid command");
       }
       argindex[i] = atoi(ptr+1);
+      if (argindex[i] <= 0 && ptr[1] != '*') {
+        delete [] suffix;
+        error->all(FLERR,"Illegal fix ave/grid command");
+      }
       *ptr = '\0';
     } else argindex[i] = 0;
 
@@ -137,84 +143,12 @@ FixAveGrid::FixAveGrid(SPARTA *sparta, int narg, char **arg) :
   // setup and error check
   // for fix inputs, check that fix frequency is acceptable
 
-  int flavor_pergrid = 0;
-  int flavor_pergridsurf = 0;
-
   if (nevery <= 0 || nrepeat <= 0 || per_grid_freq <= 0)
     error->all(FLERR,"Illegal fix ave/grid command");
-  if (per_grid_freq % nevery || (nrepeat-1)*nevery >= per_grid_freq)
+  if (per_grid_freq % nevery || (bigint) (nrepeat-1)*nevery >= per_grid_freq)
     error->all(FLERR,"Illegal fix ave/grid command");
 
-  for (int i = 0; i < nvalues; i++) {
-    if (which[i] == COMPUTE) {
-      int icompute = modify->find_compute(ids[i]);
-      if (icompute < 0)
-        error->all(FLERR,"Compute ID for fix ave/grid does not exist");
-      if (modify->compute[icompute]->per_grid_flag == 0)
-        error->all(FLERR,
-                   "Fix ave/grid compute does not calculate per-grid values");
-      if (argindex[i] == 0 &&
-          modify->compute[icompute]->size_per_grid_cols != 0)
-        error->all(FLERR,"Fix ave/grid compute does not "
-                   "calculate per-grid vector");
-      if (argindex[i] && modify->compute[icompute]->size_per_grid_cols == 0)
-        error->all(FLERR,"Fix ave/grid compute does not "
-                   "calculate per-grid array");
-      if (argindex[i] &&
-          argindex[i] > modify->compute[icompute]->size_per_grid_cols)
-        error->all(FLERR,"Fix ave/grid compute array is accessed out-of-range");
-      if (modify->compute[icompute]->post_process_isurf_grid_flag)
-        flavor_pergridsurf = 1;
-      else flavor_pergrid = 1;
-
-    } else if (which[i] == FIX) {
-      int ifix = modify->find_fix(ids[i]);
-      if (ifix < 0)
-        error->all(FLERR,"Fix ID for fix ave/grid does not exist");
-      if (modify->fix[ifix]->per_grid_flag == 0)
-        error->all(FLERR,"Fix ave/grid fix does not calculate per-grid values");
-      if (argindex[i] == 0 && modify->fix[ifix]->size_per_grid_cols != 0)
-        error->all(FLERR,
-                   "Fix ave/grid fix does not calculate per-grid vector");
-      if (argindex[i] && modify->fix[ifix]->size_per_grid_cols == 0)
-        error->all(FLERR,
-                   "Fix ave/grid fix does not calculate per-grid array");
-      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_per_grid_cols)
-        error->all(FLERR,"Fix ave/grid fix array is accessed out-of-range");
-      if (nevery % modify->fix[ifix]->per_grid_freq)
-        error->all(FLERR,
-                   "Fix for fix ave/grid not computed at compatible time");
-      flavor_pergrid = 1;
-
-    } else if (which[i] == VARIABLE) {
-      int ivariable = input->variable->find(ids[i]);
-      if (ivariable < 0)
-        error->all(FLERR,"Variable name for fix ave/grid does not exist");
-      if (input->variable->grid_style(ivariable) == 0)
-        error->all(FLERR,"Fix ave/grid variable is not grid-style variable");
-      flavor_pergrid = 1;
-
-    } else if (which[i] == CUSTOM) {
-      int icustom = grid->find_custom(ids[i]);
-      if (icustom < 0)
-        error->all(FLERR,"Custom attribute for fix ave/grid does not exist");
-      if (argindex[i] == 0 && grid->esize[icustom] != 0)
-        error->all(FLERR,"Fix ave/grid custom attribute is not a vector");
-      if (argindex[i] && grid->esize[icustom] == 0)
-        error->all(FLERR,"Fix ave/grid custom attribute is not an array");
-      if (argindex[i] && argindex[i] > grid->esize[icustom])
-        error->all(FLERR,"Fix ave/grid custom attribute array is "
-		   "accessed out-of-range");
-    }
-  }
-
-  // require all inputs be flavor PERGRID or PERGRIDSURF
-
-  if (flavor_pergrid && flavor_pergridsurf)
-    error->all(FLERR,"Fix ave/grid cannot mix grid and grid/surf inputs");
-
-  if (flavor_pergrid) flavor = PERGRID;
-  if (flavor_pergridsurf) flavor = PERGRIDSURF;
+  check_values(0);
 
   // this could be allowed but is dangerous if load-balancing
   // per-cellID tallies stored by this proc might grow enormous
@@ -404,6 +338,109 @@ int FixAveGrid::setmask()
   return mask;
 }
 
+/* ----------------------------------------------------------------------
+   check that the computes, fixes, variables, custom attributes used as
+     inputs are valid
+   called by constructor and again by init(), since a compute or fix
+     can be deleted and re-defined with a different style or size
+     between runs, while the tally data structs are fixed
+   initflag = 0/1 if called from constructor/init
+------------------------------------------------------------------------- */
+
+void FixAveGrid::check_values(int initflag)
+{
+  int flavor_pergrid = 0;
+  int flavor_pergridsurf = 0;
+
+  for (int i = 0; i < nvalues; i++) {
+    if (which[i] == COMPUTE) {
+      int icompute = modify->find_compute(ids[i]);
+      if (icompute < 0)
+        error->all(FLERR,"Compute ID for fix ave/grid does not exist");
+      if (modify->compute[icompute]->per_grid_flag == 0)
+        error->all(FLERR,
+                   "Fix ave/grid compute does not calculate per-grid values");
+      if (argindex[i] == 0 &&
+          modify->compute[icompute]->size_per_grid_cols != 0)
+        error->all(FLERR,"Fix ave/grid compute does not "
+                   "calculate per-grid vector");
+      if (argindex[i] && modify->compute[icompute]->size_per_grid_cols == 0)
+        error->all(FLERR,"Fix ave/grid compute does not "
+                   "calculate per-grid array");
+      if (argindex[i] &&
+          argindex[i] > modify->compute[icompute]->size_per_grid_cols)
+        error->all(FLERR,"Fix ave/grid compute array is accessed out-of-range");
+      if (modify->compute[icompute]->post_process_isurf_grid_flag)
+        flavor_pergridsurf = 1;
+      else flavor_pergrid = 1;
+
+    } else if (which[i] == FIX) {
+      int ifix = modify->find_fix(ids[i]);
+      if (ifix < 0)
+        error->all(FLERR,"Fix ID for fix ave/grid does not exist");
+      if (modify->fix[ifix]->per_grid_flag == 0)
+        error->all(FLERR,"Fix ave/grid fix does not calculate per-grid values");
+      if (argindex[i] == 0 && modify->fix[ifix]->size_per_grid_cols != 0)
+        error->all(FLERR,
+                   "Fix ave/grid fix does not calculate per-grid vector");
+      if (argindex[i] && modify->fix[ifix]->size_per_grid_cols == 0)
+        error->all(FLERR,
+                   "Fix ave/grid fix does not calculate per-grid array");
+      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_per_grid_cols)
+        error->all(FLERR,"Fix ave/grid fix array is accessed out-of-range");
+      if (nevery % modify->fix[ifix]->per_grid_freq)
+        error->all(FLERR,
+                   "Fix for fix ave/grid not computed at compatible time");
+      flavor_pergrid = 1;
+
+    } else if (which[i] == VARIABLE) {
+      int ivariable = input->variable->find(ids[i]);
+      if (ivariable < 0)
+        error->all(FLERR,"Variable name for fix ave/grid does not exist");
+      if (input->variable->grid_style(ivariable) == 0)
+        error->all(FLERR,"Fix ave/grid variable is not grid-style variable");
+      flavor_pergrid = 1;
+
+    } else if (which[i] == CUSTOM) {
+      int icustom = grid->find_custom(ids[i]);
+      if (icustom < 0)
+        error->all(FLERR,"Custom attribute for fix ave/grid does not exist");
+      if (argindex[i] == 0 && grid->esize[icustom] != 0)
+        error->all(FLERR,"Fix ave/grid custom attribute is not a vector");
+      if (argindex[i] && grid->esize[icustom] == 0)
+        error->all(FLERR,"Fix ave/grid custom attribute is not an array");
+      if (argindex[i] && argindex[i] > grid->esize[icustom])
+        error->all(FLERR,"Fix ave/grid custom attribute array is "
+                   "accessed out-of-range");
+      flavor_pergrid = 1;
+    }
+  }
+
+  // require all inputs be flavor PERGRID or PERGRIDSURF
+
+  if (flavor_pergrid && flavor_pergridsurf)
+    error->all(FLERR,"Fix ave/grid cannot mix grid and grid/surf inputs");
+
+  // in init(), the flavor and post-processing status of the inputs
+  //   must be unchanged, since tally data structs were set by constructor
+
+  int newflavor = 0;
+  if (flavor_pergrid) newflavor = PERGRID;
+  if (flavor_pergridsurf) newflavor = PERGRIDSURF;
+
+  if (initflag) {
+    if (newflavor != flavor)
+      error->all(FLERR,"Fix ave/grid inputs have changed type since "
+                 "fix was defined");
+    for (int i = 0; i < nvalues; i++)
+      if (which[i] == COMPUTE &&
+          post_process[i] !=
+          modify->compute[modify->find_compute(ids[i])]->post_process_grid_flag)
+        error->all(FLERR,"Fix ave/grid inputs have changed type since "
+                   "fix was defined");
+  } else flavor = newflavor;
+}
+
 /* ---------------------------------------------------------------------- */
 
 void FixAveGrid::init()
@@ -438,6 +475,8 @@ void FixAveGrid::init()
 
     } else value2index[m] = -1;
   }
+
+  check_values(1);
 
   // reallocate per-grid data if necessary
 
@@ -563,7 +602,7 @@ void FixAveGrid::end_of_step()
 
       } else if (which[m] == CUSTOM) {
         k = umap[m][0];
-	if (j == 0) {
+        if (j == 0) {
           if (grid->etype[n] == INT) {
             int *custom_vector = grid->eivec[grid->ewhich[n]];
             for (i = 0; i < nglocal; i++) tally[i][k] += custom_vector[i];
@@ -571,8 +610,8 @@ void FixAveGrid::end_of_step()
             double *custom_vector = grid->edvec[grid->ewhich[n]];
             for (i = 0; i < nglocal; i++) tally[i][k] += custom_vector[i];
           }
-	} else {
-	  int jm1 = j - 1;
+        } else {
+          int jm1 = j - 1;
           if (grid->etype[n] == INT) {
             int **custom_array = grid->eiarray[grid->ewhich[n]];
             for (i = 0; i < nglocal; i++) tally[i][k] += custom_array[i][jm1];
@@ -580,7 +619,7 @@ void FixAveGrid::end_of_step()
             double **custom_array = grid->edarray[grid->ewhich[n]];
             for (i = 0; i < nglocal; i++) tally[i][k] += custom_array[i][jm1];
           }
-	}
+        }
       }
     }
 

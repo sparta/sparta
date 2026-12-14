@@ -280,6 +280,8 @@ Image::~Image()
 
 void Image::buffers()
 {
+  if ((bigint) width * height * 3 > MAXSMALLINT)
+    error->all(FLERR,"Dump image size is too large");
   npixels = width * height;
   memory->create(depthBuffer,npixels,"image:depthBuffer");
   memory->create(surfaceBuffer,2*npixels,"image:surfaceBuffer");
@@ -1951,6 +1953,11 @@ double *Image::map_value2color(int index, double value)
 
 int Image::addcolor(char *name, double r, double g, double b)
 {
+  // validate before adding, else a new entry is left with unset rgb values
+
+  if (!(r >= 0.0 && r <= 1.0 && g >= 0.0 && g <= 1.0 && b >= 0.0 && b <= 1.0))
+    return 1;
+
   int icolor;
   for (icolor = 0; icolor < ncolors; icolor++)
     if (strcmp(name,username[icolor]) == 0) break;
@@ -1964,9 +1971,6 @@ int Image::addcolor(char *name, double r, double g, double b)
     username[icolor] = new char[n];
     strcpy(username[icolor],name);
   }
-
-  if (r < 0.0 || r > 1.0 || g < 0.0 || g > 1.0 || b < 0.0 || b > 1.0)
-    return 1;
 
   userrgb[icolor][0] = r;
   userrgb[icolor][1] = g;

@@ -61,14 +61,14 @@ void WriteISurf::command(int narg, char **arg)
   // if filename contains a "*", replace with current timestep
 
   char *ptr;
-  int n = strlen(arg[4]) + 16;
+  int n = strlen(arg[4]) + 32;
   char *file = new char[n];
   char *arg4_copy = new char[strlen(arg[4]) + 1];
   strcpy(arg4_copy, arg[4]);
 
   if ((ptr = strchr(arg4_copy,'*'))) {
     *ptr = '\0';
-    sprintf(file,"%s" BIGINT_FORMAT "%s",arg4_copy,update->ntimestep,ptr+1);
+    snprintf(file,n,"%s" BIGINT_FORMAT "%s",arg4_copy,update->ntimestep,ptr+1);
   } else strcpy(file,arg4_copy);
   delete [] arg4_copy;
 

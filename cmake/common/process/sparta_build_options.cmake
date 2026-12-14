@@ -283,6 +283,10 @@ if(PKG_PYTHON)
   link_libraries(Python::Python)
   set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DSPARTA_PYTHON
                                        ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
+
+  if(SPARTA_ENABLE_TESTING)
+    set(SPARTA_ENABLED_TEST_SUITES ${SPARTA_ENABLED_TEST_SUITES} "python")
+  endif()
 endif()
 
 # ################### END PROCESS TPLS ####################

@@ -62,6 +62,7 @@ class Custom : protected Pointers {
   bigint set_particle(class Mixture *, class Region *,
                       int, int, int, int, double, double *);
   bigint set_grid(int, class Region *, int, int, int, int, double, double *);
+  void grid_copy_to_sub_cells(int);
   bigint set_surf(int, class Region *, int, int, int, int, double, double *);
   bigint read_file(int, int, int *, int *, int *, int *, char *);
   void read_coarse_files(char *, int, int);

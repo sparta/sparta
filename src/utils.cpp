@@ -38,6 +38,14 @@
 #include <ctime>
 #include <stdexcept>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
 /*
  * Mini regex-module adapted from https://github.com/kokke/tiny-regex-c
  * which is in the public domain.
@@ -494,6 +502,77 @@ bool utils::is_integer(const std::string &str)
   if (str.empty()) return false;
 
   return strmatch(str, "^[+-]?\\d+$");
+}
+
+/* ----------------------------------------------------------------------
+   Return whether fmt has at most one conversion and it matches kind
+   see utils.h for the kinds
+------------------------------------------------------------------------- */
+
+bool utils::valid_printf_format(const char *fmt, char kind)
+{
+  // expected length modifier of the integer conversions
+
+  const char *bfmt = BIGINT_FORMAT;
+  std::string blen(bfmt+1);
+  if (!blen.empty()) blen.pop_back();
+
+  int nconv = 0;
+  for (const char *p = fmt; *p; p++) {
+    if (*p != '%') continue;
+    p++;
+    if (*p == '%') continue;
+    while (*p && strchr("-+ #0'",*p)) p++;
+    while (*p && isdigit((unsigned char) *p)) p++;
+    if (*p == '.') {
+      p++;
+      while (*p && isdigit((unsigned char) *p)) p++;
+    }
+    std::string len;
+    while (*p && strchr("hlLqjzt",*p)) len += *p++;
+    if (!*p) return false;
+    char c = *p;
+    bool ok = false;
+    switch (kind) {
+    case 'f': ok = strchr("eEfFgGaA",c) && (len.empty() || len == "l"); break;
+    case 'i': case 'u': ok = strchr("diuxXo",c) && len.empty(); break;
+    case 'b': case 'B': ok = strchr("diuxXo",c) && (len == blen || len.empty() || (len == "ll" && sizeof(long long) == sizeof(bigint)) || (len == "l" && sizeof(long) == sizeof(bigint))); break;
+    case 's': ok = (c == 's') && len.empty(); break;
+    default: ok = false;
+    }
+    if (!ok) return false;
+    if (++nconv > 1) return false;
+  }
+  return true;
+}
+
+/* ----------------------------------------------------------------------
+   return fmt with the bigint length modifier inserted before its integer
+   conversion, if the conversion has no length modifier; fmt must already
+   have passed valid_printf_format() with kind 'b' or 'B'
+------------------------------------------------------------------------- */
+
+std::string utils::bigint_printf_format(const char *fmt)
+{
+  const char *bfmt = BIGINT_FORMAT;
+  std::string blen(bfmt+1);
+  if (!blen.empty()) blen.pop_back();
+
+  std::string out(fmt);
+  for (size_t i = 0; i < out.size(); i++) {
+    if (out[i] != '%') continue;
+    i++;
+    if (i < out.size() && out[i] == '%') continue;
+    while (i < out.size() && strchr("-+ #0'",out[i])) i++;
+    while (i < out.size() && isdigit((unsigned char) out[i])) i++;
+    if (i < out.size() && out[i] == '.') {
+      i++;
+      while (i < out.size() && isdigit((unsigned char) out[i])) i++;
+    }
+    if (i < out.size() && !strchr("hlLqjzt",out[i])) out.insert(i,blen);
+    break;
+  }
+  return out;
 }
 
 /* ----------------------------------------------------------------------
@@ -981,4 +1060,28 @@ static int matchpattern(regex_t *pattern, const char *text, int *matchlen)
   *matchlen = pre;
   return 0;
 }
+}
+
+/* ----------------------------------------------------------------------
+   check if process has superuser (root) or administrator privileges
+   adapted from platform::is_superuser() in LAMMPS
+------------------------------------------------------------------------- */
+
+bool utils::is_superuser()
+{
+#if defined(_WIN32)
+  // a process started with "Run as administrator" has an elevated access token
+  bool elevated = false;
+  HANDLE token = nullptr;
+  if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+    TOKEN_ELEVATION elevation;
+    DWORD size = sizeof(elevation);
+    if (GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size))
+      elevated = (elevation.TokenIsElevated != 0);
+    CloseHandle(token);
+  }
+  return elevated;
+#else
+  return (geteuid() == 0);
+#endif
 }

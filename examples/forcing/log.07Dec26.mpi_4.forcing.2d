@@ -1,0 +1,131 @@
+SPARTA (27 Aug 2026)
+Running on 4 MPI task(s)
+################################################################################
+# stochastic solenoidal forcing of a thermal gas in a 2d periodic box
+#
+# fix field/forcing/grid drives a random, divergence-free acceleration field
+# in the xy plane, built from a few low wave number Fourier modes.  The field
+# is applied to particles via the "global field grid" command and updated
+# every 5 steps.  For 2d all wave vectors must have a zero z component.
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed	    	    12345
+dimension   	    2
+global              gridcut 1.0e-5 comm/sort yes
+
+boundary	    p p p
+
+create_box  	    0 0.0001 0 0.0001 -0.5 0.5
+Created orthogonal box = (0 0 -0.5) to (0.0001 0.0001 0.5)
+create_grid 	    20 20 1
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/user/sparta/src/grid.cpp:489)
+Created 400 child grid cells
+  CPU time = 0.000609497 secs
+  create/ghost percent = 93.1599 6.84007
+
+balance_grid        rcb cell
+Balance grid migrated 280 cells
+  CPU time = 0.000345655 secs
+  reassign/sort/migrate/ghost percent = 45.9096 0.399531 21.7425 31.9483
+
+species		    ar.species Ar
+mixture		    air Ar vstream 0.0 0.0 0.0 temp 273.15
+
+global              nrho 7.07043E22
+global              fnum 1.0E12
+
+collide		    vss air ar.vss
+
+create_particles    air n 10000 twopass
+Created 10000 particles
+  CPU time = 0.000869036 secs
+
+# forcing: epsilon tau Nk, then Nk integer wave vectors
+
+fix                 force field/forcing/grid 5.0e7 1.0e-6 5                     1 0 0  0 1 0  1 1 0  1 -1 0  2 1 0
+global              field grid force 5
+
+compute             temp temp
+compute             ke ke/particle
+compute             sumke reduce sum c_ke
+compute             fsq reduce avesq f_force[*]
+
+stats		    100
+stats_style	    step cpu np nattempt ncoll c_temp c_sumke c_fsq[*]
+
+timestep 	    7.00E-9
+run 		    1000
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 1.5625 1.5625 1.5625
+  grid      (ave,min,max) = 1.51379 1.51379 1.51379
+  surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0.188072 0.188072 0.188072
+  total     (ave,min,max) = 3.26437 3.26437 3.26437
+Step CPU Np Natt Ncoll c_temp c_sumke c_fsq[1] c_fsq[2] c_fsq[3] 
+       0            0    10000        0        0     271.8294 5.6295148e-17            0            0            0 
+     100  0.050628035    10000    15076     9991     271.8916 5.6308029e-17 6.9610499e+13 1.1129865e+14            0 
+     200    0.1093397    10000    15341     9903    272.24052 5.6380291e-17 6.5490383e+14 1.4426837e+14            0 
+     300   0.16290536    10000    15443     9899    272.46699 5.6427191e-17 8.7239552e+14 4.3767421e+14            0 
+     400   0.22154637    10000    15514    10040    272.98854 5.6535203e-17 6.1926638e+14 5.2036785e+14            0 
+     500   0.27564321    10000    15707    10009    273.47848 5.6636668e-17 1.792038e+14 5.9816103e+14            0 
+     600   0.33193127    10000    15664    10039    273.97979 5.6740488e-17 2.4160204e+14 4.5658701e+14            0 
+     700   0.38807452    10000    15667     9980    274.29483 5.6805732e-17 5.7481529e+14 4.3717956e+14            0 
+     800   0.45079291    10000    15659    10022    274.98603 5.6948878e-17 1.0640346e+15 9.4554717e+14            0 
+     900   0.50534156    10000    15749    10084    275.59741 5.7075494e-17 5.4016162e+14 6.1320736e+14            0 
+    1000   0.54919686    10000    15794    10089    276.08021 5.7175479e-17 2.5191795e+14 4.0391047e+13            0 
+Loop time of 0.549296 on 4 procs for 1000 steps with 10000 particles
+Performance: 1820.513 timesteps/s, 18.205 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 0.050039   | 0.058308   | 0.067706   |   3.3 | 10.62
+Coll    | 0.31708    | 0.36935    | 0.40958    |   6.6 | 67.24
+Sort    | 0.0023907  | 0.0031498  | 0.0039019  |   1.3 |  0.57
+Comm    | 0.021451   | 0.025615   | 0.029042   |   1.7 |  4.66
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0.00067571 | 0.0011965  | 0.0015949  |   1.0 |  0.22
+MPI Sync| 0.042777   | 0.091619   | 0.15266    |  15.9 | 16.68
+Other   |            | 5.721e-05  |            |       |  0.01
+
+Particle moves    = 10000000 (10M)
+Cells touched     = 15331920 (15.3M)
+Particle comms    = 526302 (0.526M)
+Boundary collides = 0 (0K)
+Boundary exits    = 0 (0K)
+SurfColl checks   = 0 (0K)
+SurfColl occurs   = 0 (0K)
+Surf reactions    = 0 (0K)
+Collide attempts  = 15468365 (15.5M)
+Collide occurs    = 9996334 (10M)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 4.55128e+06
+Particle-moves/step: 10000
+Cell-touches/particle/step: 1.53319
+Particle comm iterations/step: 1
+Particle fraction communicated: 0.0526302
+Particle fraction colliding with boundary: 0
+Particle fraction exiting boundary: 0
+Surface-checks/particle/step: 0
+Surface-collisions/particle/step: 0
+Surf-reactions/particle/step: 0
+Collision-attempts/particle/step: 1.54684
+Collisions/particle/step: 0.999633
+Reactions/particle/step: 0
+
+Particles: 2500 ave 2555 max 2475 min
+Histogram: 1 2 0 0 0 0 0 0 0 1
+Cells:      100 ave 100 max 100 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+GhostCell: 96 ave 96 max 96 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 4 0 0 0 0 0 0 0 0 0

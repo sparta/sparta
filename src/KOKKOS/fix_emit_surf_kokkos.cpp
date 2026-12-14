@@ -189,7 +189,9 @@ void FixEmitSurfKokkos::init()
   if (dimension != 2)
     k_fracarea.modify_host();
 
-#ifdef SPARTA_KOKKOS_EXACT
+#ifndef SPARTA_KOKKOS_EXACT
+  rand_pool = decltype(rand_pool)(kokkos_rand_pool_seed(random,comm->me));
+#else
   rand_pool.init(random);
 #endif
 
@@ -458,8 +460,11 @@ void FixEmitSurfKokkos::perform_task()
 #endif
 
   auto ninsert_dim1 = perspecies ? nspecies : 1;
-  if (d_ninsert.extent(0) < ntask * ninsert_dim1)
-    d_ninsert = DAT::t_int_1d("ninsert", ntask * ninsert_dim1);
+  const bigint nninsert = static_cast<bigint> (ntask) * ninsert_dim1;
+  if (nninsert > MAXSMALLINT)
+    error->one(FLERR,"Per-processor emit count is too big");
+  if (d_ninsert.extent(0) < nninsert)
+    d_ninsert = DAT::t_int_1d("ninsert", nninsert);
 
   copymode = 1;
   Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagFixEmitSurf_ninsert>(0,ntask),*this);
@@ -550,6 +555,16 @@ void FixEmitSurfKokkos::perform_task()
   copymode = 0;
 
   particleKK->nlocal = nlocal_before + nnew;
+
+  // the inserted particles are not in the per-cell lists of a prior sort,
+  //   so invalidate them, as Particle::add_particle() does on the host;
+  //   otherwise a later subsonic emit fix in the same step reuses a d_plist
+  //   that is missing them
+
+  if (nnew) {
+    particleKK->sorted = 0;
+    particleKK->sorted_kk = 0;
+  }
   particleKK->zero_custom_kokkos(nlocal_before,particleKK->nlocal);
   particleKK->modify(SPARTA_NS::Device, PARTICLE_MASK);
 
@@ -735,7 +750,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
         else vnmag = beta_un*vscale + indot;
 
         const double theta = MY_2PI * rand_gen.drand();
-        const double vr = vscale * sqrt(-log(rand_gen.drand()));
+        const double vr = vscale * sqrt(-log(drand_open(rand_gen)));
 
         double vamag,vbmag;
         if (normalflag) {
@@ -845,7 +860,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
       else vnmag = beta_un*vscale + indot;
 
       const double theta = MY_2PI * rand_gen.drand();
-      const double vr = vscale * sqrt(-log(rand_gen.drand()));
+      const double vr = vscale * sqrt(-log(drand_open(rand_gen)));
 
       double vamag,vbmag;
       if (normalflag) {

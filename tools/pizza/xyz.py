@@ -13,7 +13,7 @@ from __future__ import print_function
 oneline = "Convert LAMMPS snapshots to XYZ format"
 
 docstr = """
-x = xyz(d)		d = object containing atom coords (dump, data)
+x = xyz(d)              d = object containing atom coords (dump, data)
 
 x.one()                 write all snapshots to tmp.xyz
 x.one("new")            write all snapshots to new.xyz

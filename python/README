@@ -33,7 +33,7 @@ Once you have successfully wrapped SPARTA, you can run the Python
 scripts in the examples sub-directory:
 
 trivial.py          read/run a SPARTA input script thru Python
-demo.py	  	    invoke various SPARTA library interface routines
+demo.py             invoke various SPARTA library interface routines
 
 -------------------------------------------------------------------
 

@@ -686,10 +686,16 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
   // evaluate once every fieldfreq steps b/c time-dependent
   // fix calculates field acting at center point of all grid cells
 
-  if (fstyle == GFIELD && fieldfreq && ((ntimestep-1) % fieldfreq == 0)) {
+  if (fstyle == GFIELD && fieldfreq && ((ntimestep-1) % fieldfreq == 0))
     modify->fix[ifieldfix]->compute_field();
+
+  // refresh the handle on every step, not only when compute_field() ran:
+  //   a field fix can also re-evaluate (and reallocate) its per-grid array
+  //   when the grid changes (load balance, adaptation), and a stale handle
+  //   would then be shorter than, or out of step with, the new cell list
+
+  if (fstyle == GFIELD)
     d_fieldfix_array_grid = KKBaseFieldFix->d_array_grid;
-  }
 
   // one or more loops over particles
   // first iteration = all my particles
@@ -1766,10 +1772,14 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
     }
 
     if (DIM == 1) {
-      if (x[1] == lo[1] && (pflag == PEXIT || v[1] < 0.0)) {
+      // a particle on the axis (lo[1] = 0) cannot cross it, the straight
+      //   y,z move is remapped to r >= 0 by axi_remap() at the end of the move
+      //   skip both tests, else axi_horizontal_line() returns a crossing at t = 0
+
+      if (lo[1] > 0.0 && x[1] == lo[1] && (pflag == PEXIT || v[1] < 0.0)) {
         frac = 0.0;
         outface = YLO;
-      } else if (GeometryKokkos::
+      } else if ((lo[1] > 0.0 || x[1] > 0.0) && GeometryKokkos::
                  axi_horizontal_line(dtremain,x,v,lo[1],itmp,tc,tmp)) {
         newfrac = tc/dtremain;
         if (newfrac < frac) {

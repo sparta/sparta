@@ -763,26 +763,26 @@ bigint Custom::set_particle(Mixture *mixture, Region *region,
     if (csize == 0) {
       int *cvector = particle->eivec[particle->ewhich[cindex]];
       if (vector) {
-	for (int i = 0 ; i < nlocal; i++) {
-	  if (choose[i]) cvector[i] = static_cast<int> (vector[i]);
-	}
+        for (int i = 0 ; i < nlocal; i++) {
+          if (choose[i]) cvector[i] = static_cast<int> (vector[i]);
+        }
       } else {
-	for (int i = 0 ; i < nlocal; i++) {
-	  if (choose[i]) cvector[i] = iscalar;
-	}
+        for (int i = 0 ; i < nlocal; i++) {
+          if (choose[i]) cvector[i] = iscalar;
+        }
       }
 
     } else {
       int **carray = particle->eiarray[particle->ewhich[cindex]];
       ccol--;
       if (vector) {
-	for (int i = 0 ; i < nlocal; i++) {
-	  if (choose[i]) carray[i][ccol] = static_cast<int> (vector[i]);
-	}
+        for (int i = 0 ; i < nlocal; i++) {
+          if (choose[i]) carray[i][ccol] = static_cast<int> (vector[i]);
+        }
       } else {
-	for (int i = 0 ; i < nlocal; i++) {
-	  if (choose[i]) carray[i][ccol] = iscalar;
-	}
+        for (int i = 0 ; i < nlocal; i++) {
+          if (choose[i]) carray[i][ccol] = iscalar;
+        }
       }
     }
 
@@ -790,26 +790,26 @@ bigint Custom::set_particle(Mixture *mixture, Region *region,
     if (csize == 0) {
       double *cvector = particle->edvec[particle->ewhich[cindex]];
       if (vector) {
-	for (int i = 0 ; i < nlocal; i++) {
-	  if (choose[i]) cvector[i] = vector[i];
-	}
+        for (int i = 0 ; i < nlocal; i++) {
+          if (choose[i]) cvector[i] = vector[i];
+        }
       } else {
-	for (int i = 0 ; i < nlocal; i++) {
-	  if (choose[i]) cvector[i] = scalar;
-	}
+        for (int i = 0 ; i < nlocal; i++) {
+          if (choose[i]) cvector[i] = scalar;
+        }
       }
 
     } else {
       double **carray = particle->edarray[particle->ewhich[cindex]];
       ccol--;
       if (vector) {
-	for (int i = 0 ; i < nlocal; i++) {
-	  if (choose[i]) carray[i][ccol] = vector[i];
-	}
+        for (int i = 0 ; i < nlocal; i++) {
+          if (choose[i]) carray[i][ccol] = vector[i];
+        }
       } else {
-	for (int i = 0 ; i < nlocal; i++) {
-	  if (choose[i]) carray[i][ccol] = scalar;
-	}
+        for (int i = 0 ; i < nlocal; i++) {
+          if (choose[i]) carray[i][ccol] = scalar;
+        }
       }
     }
   }
@@ -868,26 +868,26 @@ bigint Custom::set_grid(int groupbit, Region *region,
     if (csize == 0) {
       int *cvector = grid->eivec[grid->ewhich[cindex]];
       if (vector) {
-	for (int i = 0 ; i < nglocal; i++) {
-	  if (choose[i]) cvector[i] = static_cast<int> (vector[i]);
-	}
+        for (int i = 0 ; i < nglocal; i++) {
+          if (choose[i]) cvector[i] = static_cast<int> (vector[i]);
+        }
       } else {
-	for (int i = 0 ; i < nglocal; i++) {
-	  if (choose[i]) cvector[i] = iscalar;
-	}
+        for (int i = 0 ; i < nglocal; i++) {
+          if (choose[i]) cvector[i] = iscalar;
+        }
       }
 
     } else {
       int **carray = grid->eiarray[grid->ewhich[cindex]];
       ccol--;
       if (vector) {
-	for (int i = 0 ; i < nglocal; i++) {
-	  if (choose[i]) carray[i][ccol] = static_cast<int> (vector[i]);
-	}
+        for (int i = 0 ; i < nglocal; i++) {
+          if (choose[i]) carray[i][ccol] = static_cast<int> (vector[i]);
+        }
       } else {
-	for (int i = 0 ; i < nglocal; i++) {
-	  if (choose[i]) carray[i][ccol] = iscalar;
-	}
+        for (int i = 0 ; i < nglocal; i++) {
+          if (choose[i]) carray[i][ccol] = iscalar;
+        }
       }
     }
 
@@ -895,33 +895,80 @@ bigint Custom::set_grid(int groupbit, Region *region,
     if (csize == 0) {
       double *cvector = grid->edvec[grid->ewhich[cindex]];
       if (vector) {
-	for (int i = 0 ; i < nglocal; i++) {
-	  if (choose[i]) cvector[i] = vector[i];
-	}
+        for (int i = 0 ; i < nglocal; i++) {
+          if (choose[i]) cvector[i] = vector[i];
+        }
       } else {
-	for (int i = 0 ; i < nglocal; i++) {
-	  if (choose[i]) cvector[i] = scalar;
-	}
+        for (int i = 0 ; i < nglocal; i++) {
+          if (choose[i]) cvector[i] = scalar;
+        }
       }
 
     } else {
       double **carray = grid->edarray[grid->ewhich[cindex]];
       ccol--;
       if (vector) {
-	for (int i = 0 ; i < nglocal; i++) {
-	  if (choose[i]) carray[i][ccol] = vector[i];
-	}
+        for (int i = 0 ; i < nglocal; i++) {
+          if (choose[i]) carray[i][ccol] = vector[i];
+        }
       } else {
-	for (int i = 0 ; i < nglocal; i++) {
-	  if (choose[i]) carray[i][ccol] = scalar;
-	}
+        for (int i = 0 ; i < nglocal; i++) {
+          if (choose[i]) carray[i][ccol] = scalar;
+        }
       }
     }
   }
 
   memory->destroy(choose);
 
+  // the sub cells of a split cell were skipped above: give them its values
+
+  grid_copy_to_sub_cells(cindex);
+
   return count;
+}
+
+/* ----------------------------------------------------------------------
+   copy grid custom attribute cindex (all columns of an array) from each
+     owned split cell to its sub cells
+   a sub cell holds its own copy of its split cell's custom values, made
+     by Grid::add_sub_cell() when the sub cell is created.  custom set,
+     file and coarse actions assign values to split and unsplit cells only,
+     so without this the sub cells keep stale values (0 for a new
+     attribute) until a migration recreates them, and anything that loops
+     over all owned cells (e.g. compute reduce, dump grid) sees results
+     that depend on the decomposition
+---------------------------------------------------------------------- */
+
+void Custom::grid_copy_to_sub_cells(int cindex)
+{
+  Grid::ChildCell *cells = grid->cells;
+  Grid::SplitInfo *sinfo = grid->sinfo;
+  int nglocal = grid->nlocal;
+  int ctype = grid->etype[cindex];
+  int csize = grid->esize[cindex];
+  int iwhich = grid->ewhich[cindex];
+
+  for (int i = 0; i < nglocal; i++) {
+    int nsplit = cells[i].nsplit;
+    if (nsplit <= 1) continue;
+    int *csubs = sinfo[cells[i].isplit].csubs;
+    for (int k = 0; k < nsplit; k++) {
+      int m = csubs[k];
+      if (m < 0 || m >= nglocal || m == i) continue;
+      if (ctype == INT) {
+        if (csize == 0) grid->eivec[iwhich][m] = grid->eivec[iwhich][i];
+        else
+          for (int j = 0; j < csize; j++)
+            grid->eiarray[iwhich][m][j] = grid->eiarray[iwhich][i][j];
+      } else {
+        if (csize == 0) grid->edvec[iwhich][m] = grid->edvec[iwhich][i];
+        else
+          for (int j = 0; j < csize; j++)
+            grid->edarray[iwhich][m][j] = grid->edarray[iwhich][i][j];
+      }
+    }
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -990,15 +1037,15 @@ bigint Custom::set_surf(int groupbit, Region *region,
     }
     if (flag && region) {
       if (dim == 2) {
-	point[0] = 0.5 * (lines[i].p1[0] + lines[i].p2[0]);
-	point[1] = 0.5 * (lines[i].p1[1] + lines[i].p2[1]);
-	point[2] = 0.0;
+        point[0] = 0.5 * (lines[i].p1[0] + lines[i].p2[0]);
+        point[1] = 0.5 * (lines[i].p1[1] + lines[i].p2[1]);
+        point[2] = 0.0;
       } else {
-	point[0] = MathConst::THIRD *
+        point[0] = MathConst::THIRD *
           (tris[i].p1[0] + tris[i].p2[0] + tris[i].p3[0]);
-	point[1] = MathConst::THIRD *
+        point[1] = MathConst::THIRD *
           (tris[i].p1[1] + tris[i].p2[1] + tris[i].p3[1]);
-	point[2] = MathConst::THIRD *
+        point[2] = MathConst::THIRD *
           (tris[i].p1[2] + tris[i].p2[2] + tris[i].p3[2]);
       }
       if (!region->inside(point)) flag = 0;
@@ -1017,26 +1064,26 @@ bigint Custom::set_surf(int groupbit, Region *region,
     if (csize == 0) {
       int *cvector = surf->eivec[surf->ewhich[cindex]];
       if (vector) {
-	for (int i = 0 ; i < nsown; i++) {
-	  if (choose[i]) cvector[i] = static_cast<int> (vector[i]);
-	}
+        for (int i = 0 ; i < nsown; i++) {
+          if (choose[i]) cvector[i] = static_cast<int> (vector[i]);
+        }
       } else {
-	for (int i = 0 ; i < nsown; i++) {
-	  if (choose[i]) cvector[i] = iscalar;
-	}
+        for (int i = 0 ; i < nsown; i++) {
+          if (choose[i]) cvector[i] = iscalar;
+        }
       }
 
     } else {
       int **carray = surf->eiarray[surf->ewhich[cindex]];
       ccol--;
       if (vector) {
-	for (int i = 0 ; i < nsown; i++) {
-	  if (choose[i]) carray[i][ccol] = static_cast<int> (vector[i]);
-	}
+        for (int i = 0 ; i < nsown; i++) {
+          if (choose[i]) carray[i][ccol] = static_cast<int> (vector[i]);
+        }
       } else {
-	for (int i = 0 ; i < nsown; i++) {
-	  if (choose[i]) carray[i][ccol] = iscalar;
-	}
+        for (int i = 0 ; i < nsown; i++) {
+          if (choose[i]) carray[i][ccol] = iscalar;
+        }
       }
     }
 
@@ -1044,26 +1091,26 @@ bigint Custom::set_surf(int groupbit, Region *region,
     if (csize == 0) {
       double *cvector = surf->edvec[surf->ewhich[cindex]];
       if (vector) {
-	for (int i = 0 ; i < nsown; i++) {
-	  if (choose[i]) cvector[i] = vector[i];
-	}
+        for (int i = 0 ; i < nsown; i++) {
+          if (choose[i]) cvector[i] = vector[i];
+        }
       } else {
-	for (int i = 0 ; i < nsown; i++) {
-	  if (choose[i]) cvector[i] = scalar;
-	}
+        for (int i = 0 ; i < nsown; i++) {
+          if (choose[i]) cvector[i] = scalar;
+        }
       }
 
     } else {
       double **carray = surf->edarray[surf->ewhich[cindex]];
       ccol--;
       if (vector) {
-	for (int i = 0 ; i < nsown; i++) {
-	  if (choose[i]) carray[i][ccol] = vector[i];
-	}
+        for (int i = 0 ; i < nsown; i++) {
+          if (choose[i]) carray[i][ccol] = vector[i];
+        }
       } else {
-	for (int i = 0 ; i < nsown; i++) {
-	  if (choose[i]) carray[i][ccol] = scalar;
-	}
+        for (int i = 0 ; i < nsown; i++) {
+          if (choose[i]) carray[i][ccol] = scalar;
+        }
       }
     }
   }
@@ -1181,7 +1228,8 @@ bigint Custom::read_file(int mode, int colcount,
 
     // line: Nfile Nvalues
 
-    sscanf(line,BIGINT_FORMAT " %d",&nfile,&nvalues);
+    if (sscanf(line,BIGINT_FORMAT " %d",&nfile,&nvalues) != 2 || nfile < 0)
+      error->one(FLERR,"Incorrect line format in custom attribute file");
   }
 
   MPI_Bcast(&nfile,1,MPI_SPARTA_BIGINT,0,world);
@@ -1209,7 +1257,10 @@ bigint Custom::read_file(int mode, int colcount,
       for (i = 0; i < nchunk; i++) {
         eof = fgets(&buffer[m],MAXLINE,fp);
         if (eof == NULL) error->one(FLERR,"Unexpected end of custom attribute file");
-        m += strlen(&buffer[m]);
+        int len = strlen(&buffer[m]);
+        if (len == 0 || (buffer[m+len-1] != '\n' && !feof(fp)))
+          error->one(FLERR,"Invalid line in custom attribute file");
+        m += len;
       }
       if (buffer[m-1] != '\n') strcpy(&buffer[m++],"\n");
       m++;
@@ -1234,7 +1285,7 @@ bigint Custom::read_file(int mode, int colcount,
       *next = '\n';
 
       if (nwords != colcount + 1)
-	error->all(FLERR,"Incorrect line format in custom attribute file");
+        error->all(FLERR,"Incorrect line format in custom attribute file");
 
       // grid ID will match either an owned or ghost grid cell
 
@@ -1312,6 +1363,12 @@ bigint Custom::read_file(int mode, int colcount,
   delete [] dvec;
   delete [] iarray;
   delete [] darray;
+
+  // values were assigned by cell ID, which reaches split cells but not
+  //   their sub cells: give the sub cells their split cell's values
+
+  if (mode == GRID)
+    for (int j = 0; j < colcount; j++) grid_copy_to_sub_cells(cindex[j]);
 
   return count;
 }
@@ -1672,6 +1729,11 @@ bigint Custom::coarse_tree_neighbor_assign(int external, int colcount,
   delete [] iarray;
   delete [] darray;
 
+  // sub cells were skipped above: give them their split cell's values
+
+  if (mode == GRID)
+    for (int j = 0; j < colcount; j++) grid_copy_to_sub_cells(cindex[j]);
+
   return count;
 }
 
@@ -1690,6 +1752,7 @@ int Custom::attribute_bracket(char *aname)
     if (aname[strlen(aname)-1] != ']')
       error->all(FLERR,"Custom command attribute name is invalid");
     ccol = atoi(ptr+1);
+    if (ccol <= 0 && ptr[1] != '*') error->all(FLERR,"Custom command attribute name is invalid");
     *ptr = '\0';
   } else ccol = 0;
 

@@ -349,8 +349,25 @@ int Domain::collide(Particle::OnePart *&ip, int face, int icell, double *xnew,
       } else {
         xnew[dim] = hi[dim] - (xnew[dim]-hi[dim]);
         v[dim] = -v[dim];
+
+        // Update::move() treats xnew == hi as outside the cell
+        // if reflected xnew rounds to hi, step it just inside
+        //   so the particle does not reflect forever
+
+        if (xnew[dim] >= hi[dim]) xnew[dim] = nextafter(hi[dim],lo[dim]);
       }
 
+      return REFLECT;
+    }
+
+  // axisymmetric axis (ylo face)
+  // only reached by a particle on the axis with no z velocity
+  // reflect v[1], same as a particle passing through the axis
+  // caller resets xnew
+
+  case AXISYM:
+    {
+      ip->v[1] = -ip->v[1];
       return REFLECT;
     }
 

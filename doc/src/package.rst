@@ -6,7 +6,7 @@ package command
 **Syntax:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    package style args
 
@@ -17,7 +17,7 @@ package command
   
        kokkos args = keyword value ...
          zero or more keyword/value pairs may be appended
-         keywords = comm or react/extra or react/retry or gpu/aware
+         keywords = comm or react/extra or react/retry or gpu/aware or plist or comm/batch
            comm value = threaded or serial
              threaded = perform pack/unpack using KOKKOS (e.g. on GPU or using OpenMP) (default for GPUs)
              serial = perform communication pack/unpack in non-KOKKOS mode (default for CPUs)
@@ -29,17 +29,26 @@ package command
            gpu/aware = yes or no
              yes = use GPU-aware MPI (default)
              no = do not use GPU-aware MPI
+           plist value = dense or flat or sliced
+             dense = store per-cell particle lists in a 2d array (default)
+             flat = store per-cell particle lists back to back in a 1d array
+             sliced = store per-cell particle lists in a 1d array, interleaved in blocks of 32 cells
+           comm/batch value = yes or no
+             yes = pack all irregular messages in one kernel and send them with MPI_Isend (default)
+             no = pack and send irregular messages one at a time
 
 
 
 **Examples:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    package kokkos comm serial
    package kokkos comm threaded react/retry yes
    package kokkos gpu/aware no
+   package kokkos plist flat
+   package kokkos comm/batch no
 
 **Description:**
 
@@ -122,6 +131,50 @@ copying the data to the host CPU. However GPU-aware MPI is not supported on
 all systems, which can lead to segmentation faults and would require 
 using a value of *off*\ .
 
+The *plist* keyword chooses how the list of particles in each grid
+cell is stored. With *dense*\ , the lists are rows of a 2d array, each
+as long as the fullest cell plus padding, so memory scales as the
+number of grid cells times the largest per-cell particle count. When
+particle counts per cell vary widely, as they do after grid adaptation
+refines cells near a surface, this can be many times the memory of the
+particles themselves, and can exhaust GPU memory. With *flat* and
+*sliced*\ , memory instead scales with the number of particles. With
+*flat*\ , each cell's list is sized from its own particle count and the
+lists are stored back to back. With *sliced*\ , consecutive cells are
+grouped in blocks of 32, each block is sized from its fullest cell,
+and the lists in a block are interleaved, so that GPU threads working
+on neighboring cells access neighboring memory. The per-cell scratch
+arrays used by collisions are laid out the same way as the particle
+list.
+
+All three settings give the same results; with a single thread on
+CPUs they are bitwise identical. On GPUs, *sliced* is
+typically as fast as *dense* on uniform grids, using slightly more
+memory than *flat*\ . *Flat* can be faster than *sliced* for adapted
+grids with near-neighbor collisions (see the
+:doc:`collide\_modify <collide_modify>` nearcp option), where each thread
+scans many particles in its own cell. When reactions are defined, each
+cell's list in the *flat* and *sliced* layouts is padded by the
+*react/extra* factor plus a few slots, and the padding is increased
+automatically if a cell overflows and *react/retry* is set to *yes*\ .
+
+The *comm/batch* keyword chooses how irregular communication, such as
+particle migration and the FFT grid computes, sends its messages.
+It has no effect on particle migration when *comm* is *serial*\ .  With
+the default *yes*\ , all messages are packed by a single kernel
+into one buffer, the device is synchronized once, and every message is
+then posted with a non-blocking MPI\_Isend, so that their latencies
+overlap.  For particle migration, the per-message particle counts are
+also exchanged only with neighboring processors using non-blocking
+calls, which avoids a global MPI\_Barrier every timestep.  This reduces
+communication time when a processor sends to many other processors,
+particularly over networks with higher latency.  It uses extra device
+memory (and host memory if *gpu/aware* is *no*\ ) to hold all outgoing
+messages at once.  With *no*\ , the messages are sent one at a time:
+each one is packed by its own kernel, the device is synchronized, and
+the message is sent with a blocking MPI\_Send before the next one is
+packed.
+
 
 ----------
 
@@ -136,13 +189,13 @@ with the KOKKOS package.  See the `Making SPARTA <Section_start.html#start_3>`_ 
 
 **Related commands:**
 
-:doc:`suffix <suffix>`, "-pk" `command-line setting <Section_start.html#start_7>`_
+"-sf" and "-pk" `command-line settings <Section_start.html#start_7>`_
 
 **Default:**
 
 For the KOKKOS package, the option defaults are react/extra = 1.1,
-react/retry = no, and gpu/aware yes. For CPUs: comm = serial, and for
-GPUs: comm = threaded.  These settings are made automatically by the
+react/retry = no, gpu/aware = yes, :math:`plist` = dense, and comm/batch = yes.
+For CPUs: comm = serial, and for GPUs: comm = threaded.  These settings are made automatically by the
 required "-k on" `command-line switch <Section_start.html#start_7>`_. You
 can change them by using the package kokkos command in your input script
 or via the "-pk kokkos" `command-line switch <Section_start.html#start_7>`_.

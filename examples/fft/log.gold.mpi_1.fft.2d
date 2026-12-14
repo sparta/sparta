@@ -1,0 +1,142 @@
+SPARTA (27 Aug 2026)
+Running on 1 MPI task(s)
+################################################################################
+# advect particles via VSS collisional flow on a uniform grid
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+variable            x index 16
+variable            y index 16
+
+variable            lx equal $x*1.0e-5
+variable            lx equal 16*1.0e-5
+variable            ly equal $y*1.0e-5
+variable            ly equal 16*1.0e-5
+
+variable            n equal 10*$x*$y
+variable            n equal 10*16*$y
+variable            n equal 10*16*16
+
+seed	    	    12345
+dimension   	    2
+global              comm/sort yes
+
+boundary	    p p p
+
+create_box  	    0 ${lx} 0 ${ly} -0.5 0.5
+create_box  	    0 0.00016 0 ${ly} -0.5 0.5
+create_box  	    0 0.00016 0 0.00016 -0.5 0.5
+Created orthogonal box = (0 0 -0.5) to (0.00016 0.00016 0.5)
+create_grid 	    $x $y 1
+create_grid 	    16 $y 1
+create_grid 	    16 16 1
+Created 256 child grid cells
+  CPU time = 0.000691007 secs
+  create/ghost percent = 89.818 10.182
+
+balance_grid        rcb part
+Balance grid migrated 0 cells
+  CPU time = 0.000134583 secs
+  reassign/sort/migrate/ghost percent = 57.1105 0.184273 9.13637 33.5689
+
+species		    ar.species Ar
+mixture		    air Ar vstream 0.0 0.0 0.0 temp 273.15
+
+global              nrho 7.07043E22
+global              fnum 7.07043E6
+
+collide		    vss air ar.vss
+
+create_particles    air n $n twopass
+create_particles    air n 2560 twopass
+Created 2560 particles
+  CPU time = 0.000834239 secs
+
+stats		    100
+compute             temp temp
+stats_style	    step cpu np nattempt ncoll c_temp
+
+# energy spectrum
+
+compute             1 grid all all u v w
+fix                 1 ave/grid all 10 100 1000 c_1[*]
+compute             2 fft/grid f_1[1] f_1[2] f_1[3]
+dump                1 grid all 1000 dump.grid.2d id c_2[*] f_1[*]
+
+timestep 	    7.00E-9
+
+run 		    1000
+Using double precision KISS FFT for FFTs
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 1.5625 1.5625 1.5625
+  grid      (ave,min,max) = 1.51379 1.51379 1.51379
+  surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0.0488281 0.0488281 0.0488281
+  total     (ave,min,max) = 3.12512 3.12512 3.12512
+Step CPU Np Natt Ncoll c_temp 
+       0            0     2560        0        0    282.67945 
+     100  0.003281207     2560        0        0    282.67945 
+     200  0.006642311     2560        0        0    282.67945 
+     300  0.009938971     2560        0        0    282.67945 
+     400   0.01321894     2560        0        0    282.67945 
+     500  0.016561203     2560        0        0    282.67945 
+     600  0.019862683     2560        0        0    282.67945 
+     700   0.02314611     2560        0        0    282.67945 
+     800  0.026376172     2560        0        0    282.67945 
+     900  0.029661275     2560        0        0    282.67945 
+    1000  0.033256721     2560        0        0    282.67945 
+Loop time of 0.0332684 on 1 procs for 1000 steps with 2560 particles
+Performance: 30058.512 timesteps/s, 76.950 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 0.022337   | 0.022337   | 0.022337   |   0.0 | 67.14
+Coll    | 0.0064847  | 0.0064847  | 0.0064847  |   0.0 | 19.49
+Sort    | 0.0024464  | 0.0024464  | 0.0024464  |   0.0 |  7.35
+Comm    | 0.0001725  | 0.0001725  | 0.0001725  |   0.0 |  0.52
+Modify  | 0.0012463  | 0.0012463  | 0.0012463  |   0.0 |  3.75
+Output  | 0.00054829 | 0.00054829 | 0.00054829 |   0.0 |  1.65
+MPI Sync| 4.9e-08    | 4.9e-08    | 4.9e-08    |   0.0 |  0.00
+Other   |            | 3.325e-05  |            |       |  0.10
+
+Particle moves    = 2560000 (2.56M)
+Cells touched     = 3252754 (3.25M)
+Particle comms    = 0 (0K)
+Boundary collides = 0 (0K)
+Boundary exits    = 0 (0K)
+SurfColl checks   = 0 (0K)
+SurfColl occurs   = 0 (0K)
+Surf reactions    = 0 (0K)
+Collide attempts  = 0 (0K)
+Collide occurs    = 0 (0K)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 7.69498e+07
+Particle-moves/step: 2560
+Cell-touches/particle/step: 1.27061
+Particle comm iterations/step: 1
+Particle fraction communicated: 0
+Particle fraction colliding with boundary: 0
+Particle fraction exiting boundary: 0
+Surface-checks/particle/step: 0
+Surface-collisions/particle/step: 0
+Surf-reactions/particle/step: 0
+Collision-attempts/particle/step: 0
+Collisions/particle/step: 0
+Reactions/particle/step: 0
+
+Particles: 2560 ave 2560 max 2560 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Cells:      256 ave 256 max 256 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0

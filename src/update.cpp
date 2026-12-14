@@ -98,6 +98,7 @@ Update::Update(SPARTA *sparta) : Pointers(sparta)
   optmove_flag = 0;
   fstyle = NOFIELD;
   fieldID = NULL;
+  fieldfreq = 0;
 
   maxmigrate = 0;
   mlist = NULL;
@@ -235,11 +236,21 @@ void Update::init()
     if (ifieldfix < 0) error->all(FLERR,"External field fix ID not found");
     if (!modify->fix[ifieldfix]->per_particle_field)
       error->all(FLERR,"External field fix does not compute necessary field");
+    if (domain->dimension == 2 && modify->fix[ifieldfix]->field_active[2])
+      error->all(FLERR,"External field in z not allowed for 2d");
+    if (domain->axisymmetric && modify->fix[ifieldfix]->field_active[1])
+      error->all(FLERR,
+                 "External field in y not allowed for axisymmetric model");
   } else if (fstyle == GFIELD) {
     ifieldfix = modify->find_fix(fieldID);
     if (ifieldfix < 0) error->all(FLERR,"External field fix ID not found");
     if (!modify->fix[ifieldfix]->per_grid_field)
       error->all(FLERR,"External field fix does not compute necessary field");
+    if (domain->dimension == 2 && modify->fix[ifieldfix]->field_active[2])
+      error->all(FLERR,"External field in z not allowed for 2d");
+    if (domain->axisymmetric && modify->fix[ifieldfix]->field_active[1])
+      error->all(FLERR,
+                 "External field in y not allowed for axisymmetric model");
   }
 
   // moveperturb method is set if external field perturbs particle motion
@@ -974,10 +985,14 @@ template < int DIM, int SURF, int OPT > void Update::move()
         }
 
         if (DIM == 1) {
-          if (x[1] == lo[1] && (pflag == PEXIT || v[1] < 0.0)) {
+          // a particle on the axis (lo[1] = 0) cannot cross it, the straight
+          //   y,z move is remapped to r >= 0 by axi_remap() at the end of the move
+          //   skip both tests, else axi_horizontal_line() returns a crossing at t = 0
+
+          if (lo[1] > 0.0 && x[1] == lo[1] && (pflag == PEXIT || v[1] < 0.0)) {
             frac = 0.0;
             outface = YLO;
-          } else if (Geometry::
+          } else if ((lo[1] > 0.0 || x[1] > 0.0) && Geometry::
                      axi_horizontal_line(dtremain,x,v,lo[1],itmp,tc,tmp)) {
             newfrac = tc/dtremain;
             if (newfrac < frac) {
@@ -2052,6 +2067,24 @@ void Update::global(int narg, char **arg)
       else if (strcmp(arg[iarg+1],"no") == 0) optmove_flag = 0;
       else error->all(FLERR,"Illegal global command");
       iarg += 2;
+    } else if (strcmp(arg[iarg],"timer/rank") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal global command");
+      if (strcmp(arg[iarg+1],"yes") == 0) timer->rank_flag = 1;
+      else if (strcmp(arg[iarg+1],"no") == 0) timer->rank_flag = 0;
+      else error->all(FLERR,"Illegal global command");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"timer/file") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal global command");
+      delete [] timer->rank_file;
+      timer->rank_file = NULL;
+      if (strcmp(arg[iarg+1],"none") != 0) {
+        int n = strlen(arg[iarg+1]) + 1;
+        timer->rank_file = new char[n];
+        strcpy(timer->rank_file,arg[iarg+1]);
+      }
+      // a new name starts a new file; the runs after it append
+      timer->rank_file_append = 0;
+      iarg += 2;
     } else if (strcmp(arg[iarg],"nrho") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal global command");
       nrho = input->numeric(FLERR,arg[iarg+1]);
@@ -2127,9 +2160,10 @@ void Update::global(int narg, char **arg)
       if (surf->exist)
         error->all(FLERR,
                    "Cannot set global surfmax when surfaces already exist");
-      grid->maxsurfpercell = atoi(arg[iarg+1]);
-      if (grid->maxsurfpercell <= 0 || grid->maxsurfpercell > MAXSMALLINT/100)
+      int nmax = input->inumeric(FLERR,arg[iarg+1]);
+      if (nmax <= 0 || nmax > MAXSMALLINT/100)
         error->all(FLERR,"Illegal global command");
+      grid->maxsurfpercell = nmax;
       // reallocate paged data structs for variable-length surf info
       grid->allocate_surf_arrays();
       iarg += 2;
@@ -2138,9 +2172,10 @@ void Update::global(int narg, char **arg)
       if (surf->exist)
         error->all(FLERR,
                    "Cannot set global splitmax when surfaces already exist");
-      grid->maxsplitpercell = atoi(arg[iarg+1]);
-      if (grid->maxsplitpercell <= 0 || grid->maxsplitpercell > MAXSMALLINT/100)
+      int nmax = input->inumeric(FLERR,arg[iarg+1]);
+      if (nmax <= 0 || nmax > MAXSMALLINT/100)
         error->all(FLERR,"Illegal global command");
+      grid->maxsplitpercell = nmax;
       // reallocate paged data structs for variable-length cell info
       grid->allocate_surf_arrays();
       iarg += 2;
@@ -2206,7 +2241,7 @@ void Update::global(int narg, char **arg)
 void Update::reset_timestep(int narg, char **arg)
 {
   if (narg != 1) error->all(FLERR,"Illegal reset_timestep command");
-  bigint newstep = ATOBIGINT(arg[0]);
+  bigint newstep = input->bnumeric(FLERR,arg[0]);
   reset_timestep(newstep);
 }
 
@@ -2224,9 +2259,15 @@ void Update::reset_timestep(int narg, char **arg)
 
 void Update::reset_timestep(bigint newstep)
 {
+  if (newstep < 0) error->all(FLERR,"Timestep must be >= 0");
+  if (newstep > MAXBIGINT) error->all(FLERR,"Too big a timestep");
+
+  // flush elapsed time up to the old timestep, so simulation time stays
+  // continuous across the reset instead of being recomputed from the new step
+
+  time += (ntimestep - time_last_update) * dt;
   ntimestep = newstep;
-  if (ntimestep < 0) error->all(FLERR,"Timestep must be >= 0");
-  if (ntimestep > MAXBIGINT) error->all(FLERR,"Too big a timestep");
+  time_last_update = ntimestep;
 
   output->reset_timestep(ntimestep);
 

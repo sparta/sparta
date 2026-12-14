@@ -6,7 +6,7 @@ reset\_timestep command
 **Syntax:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    reset_timestep N
 
@@ -15,7 +15,7 @@ reset\_timestep command
 **Examples:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    reset_timestep 0
    reset_timestep 4000000
@@ -26,6 +26,9 @@ Set the timestep counter to the specified value.  This command
 normally comes after the timestep has been set by reading a restart
 file via the :doc:`read\_restart <read_restart>` command, or a previous
 simulation advanced the timestep.
+
+The simulation time is not changed by this command; time advances from
+its current value as steps are run after the reset.
 
 The :doc:`create\_box <create_box>` command sets the timestep to 0; the
 :doc:`read\_restart <read_restart>` command sets the timestep to the

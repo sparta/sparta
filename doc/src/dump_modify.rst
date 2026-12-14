@@ -6,7 +6,7 @@ dump\_modify command
 **Syntax:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    dump_modify dump-ID keyword values ...
 
@@ -139,7 +139,7 @@ dump\_modify command
 **Examples:**
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    dump_modify 1 format line "%d %d %20.15g %g %g"
    dump_modify 1 format float %20.15g
@@ -230,7 +230,7 @@ For example, the following commands will
 write snapshots at timesteps 0,10,20,30,100,200,300,1000,2000,etc:
 
 
-.. parsed-literal::
+.. code-block:: SPARTA
 
    variable	        s equal logfreq(10,3,10)
    dump		1 particle all 100 tmp.dump id type x y z
@@ -277,7 +277,7 @@ output by the text-based dump styles: *particle*\ , *grid*\ , *surf*\ ,
 All the specified format strings are C-style formats, e.g. as used by
 the C/C++ printf() command.  The *line* keyword takes a single
 argument which is the format string for an entire line of output with
-N fields for each particle, grid cell, or suraface elememt, which you
+N fields for each particle, grid cell, or surface element, which you
 must enclose in quotes if it is more than one field.  The *int* and
 *float* keywords take a single format argument and are applied to all
 integer or floating-point quantities output.  The setting for *M
@@ -298,9 +298,18 @@ integers, depending on how SPARTA was compiled.  When specifying the
 format string and SPARTA will convert this to the corresponding 8-byte
 form it it is needed when outputting those values.  However, when
 specifying the *line* option or *format M string* option for those
-values, you should specify a format string appropriate for an 8-byte
-signed integer, e.g. one with "%ld", if SPARTA was compiled with the
--DSPARTA\_BIGBIG option for 8-byte IDs.
+values, a "%d"-style format without a length modifier is also converted
+to the 8-byte form, or you can specify a format string appropriate for
+an 8-byte signed integer, e.g. one with "%ld", if SPARTA was compiled
+with the -DSPARTA\_BIGBIG option for 8-byte IDs.
+
+Each format is checked when the dump is initialized.  It may contain
+literal text and at most one conversion, which must match the type of
+the column: an integer conversion (d, i, u, x, X, o) for integer
+columns, a floating-point conversion (e, E, f, F, g, G, a, A) for
+floating-point columns, and "%s" for string columns.  A mismatched
+conversion, a "\*" width, "%n", or more than one conversion is an
+error.
 
 
 ----------
