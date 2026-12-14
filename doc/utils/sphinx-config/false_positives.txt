@@ -46,6 +46,7 @@ backend
 backends
 Bartel
 barye
+Battlemage
 Beckerle
 benchmarking
 bigint

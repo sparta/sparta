@@ -68,9 +68,9 @@ class ComputeReduceKokkos : public ComputeReduce, public KokkosBase {
   double compute_one_kokkos(int, int);
   int setup_values(int);
   void build_include(int);
-  void gather_float(DAT::t_float_1d_strided);
+  void gather_float(DAT::t_float_1d_strided_big);
   void gather_int_vec(DAT::t_int_1d);
-  void gather_int_array(DAT::t_int_2d_lr, int);
+  void gather_int_array(DAT::t_int_2d_lr_big, int);
   double reduce_values();
   bigint count_included_kokkos();
   void grow_scratch(int);

@@ -20,6 +20,34 @@
 
 namespace SPARTA_NS {
 
+// offsets into the flat layout: the total # of slots on a rank can exceed
+//   2^31 under SPARTA_BIGBIG, see crs_size_type in kokkos_type.h
+
+#ifdef SPARTA_BIGBIG
+typedef DAT::t_bigint_1d t_plist_offset_1d;
+#else
+typedef DAT::t_int_1d t_plist_offset_1d;
+#endif
+
+// the dense layout indexes with 32-bit arithmetic except under
+//   SPARTA_BIGBIG, see KKBigView in kokkos_type.h, so in the default build
+//   a dense array must hold at most 2^31-1 entries; the callers stop with
+//   DENSE_PLIST_ERROR rather than let its offsets wrap
+
+inline bool dense_fits(bigint n)
+{
+#ifdef SPARTA_BIGBIG
+  (void) n;
+  return true;
+#else
+  return n <= MAXSMALLINT;
+#endif
+}
+
+#define DENSE_PLIST_ERROR "Per-processor particle list or collision scratch " \
+  "in the dense layout needs more than 2^31 entries; use package kokkos " \
+  "plist flat or sliced, or build with -DSPARTA_BIGBIG"
+
 /* ----------------------------------------------------------------------
    per-cell particle list, and per-cell scratch shaped like it
 
@@ -40,14 +68,14 @@ namespace SPARTA_NS {
 ------------------------------------------------------------------------- */
 
 struct CellPList {
-  DAT::t_int_2d d_dense;    // dense: (ncell, width)
+  DAT::t_int_2d_big d_dense;  // dense: (ncell, width), see KKBigView
   DAT::t_int_1d d_flat;     // flat: nslot entries
-  DAT::t_int_1d d_offset;   // flat: nchunk+1 entries
+  t_plist_offset_1d d_offset;  // flat: nchunk+1 entries
   int flat;                 // 0 = dense, 1 = flat
   int cshift;               // flat: chunk size C = 1 << cshift
   int ncell;                // flat: # of cells laid out by d_offset
   int nchunk;               // flat: # of chunks
-  int nslot;                // flat: offset(nchunk)
+  crs_size_type nslot;      // flat: offset(nchunk), < 0 if it does not fit
   int pad;                  // flat: fixed slack per cell, raised on overflow
 
   CellPList() : flat(0), cshift(0), ncell(0), nchunk(0), nslot(0), pad(0) {}
@@ -68,7 +96,7 @@ struct CellPList {
   int capacity(const int icell) const {
     if (flat) {
       const int b = icell >> cshift;
-      return (d_offset(b+1) - d_offset(b)) >> cshift;
+      return int((d_offset(b+1) - d_offset(b)) >> cshift);
     }
     return d_dense.extent(1);
   }
@@ -103,12 +131,17 @@ struct CellPList {
 
 template <class T>
 struct CellSlots {
+  // dense scratch can exceed 2^31 entries like the plist, see KKBigView
+#ifdef SPARTA_BIGBIG
+  typedef KKBigView<T, 2, DeviceType::array_layout, DeviceType::memory_space> t_dense;
+#else
   typedef Kokkos::View<T**, DeviceType::array_layout, DeviceType> t_dense;
+#endif
   typedef Kokkos::View<T*, DeviceType> t_flat;
 
   t_dense d_dense;
   t_flat d_flat;
-  DAT::t_int_1d d_offset;
+  t_plist_offset_1d d_offset;
   int flat;
   int cshift;
   int extra;
@@ -132,7 +165,7 @@ struct CellSlots {
   int capacity(const int icell) const {
     if (flat) {
       const int b = icell >> cshift;
-      return ((d_offset(b+1) - d_offset(b)) >> cshift) + extra;
+      return int((d_offset(b+1) - d_offset(b)) >> cshift) + extra;
     }
     return d_dense.extent(1);
   }
@@ -145,7 +178,7 @@ struct CellSlots {
     flat = plist.flat;
     if (!flat) {
       d_flat = t_flat();
-      d_offset = DAT::t_int_1d();
+      d_offset = t_plist_offset_1d();
       extra = 0;
       const int w = (dense_width >= 0) ? dense_width :
         int(plist.d_dense.extent(1)) + extra_in;
@@ -167,7 +200,7 @@ struct CellSlots {
     }
   }
 
-  void clear() { d_dense = t_dense(); d_flat = t_flat(); d_offset = DAT::t_int_1d(); }
+  void clear() { d_dense = t_dense(); d_flat = t_flat(); d_offset = t_plist_offset_1d(); }
 
   double memory_usage() const {
     return d_dense.span()*sizeof(T) + d_flat.span()*sizeof(T);
@@ -203,12 +236,17 @@ struct CellSlots2 {
 ------------------------------------------------------------------------- */
 
 struct CellGroupSlots {
+  // dense scratch can exceed 2^31 entries like the plist, see KKBigView
+#ifdef SPARTA_BIGBIG
+  typedef KKBigView<int, 3, DeviceType::array_layout, DeviceType::memory_space> t_dense;
+#else
   typedef Kokkos::View<int***, DeviceType> t_dense;
+#endif
   typedef Kokkos::View<int*, DeviceType> t_flat;
 
   t_dense d_dense;
   t_flat d_flat;
-  DAT::t_int_1d d_offset;
+  t_plist_offset_1d d_offset;
   int flat;
   int cshift;
   int ngroup;
@@ -222,8 +260,8 @@ struct CellGroupSlots {
     if (flat) {
       const int b = icell >> cshift;
       const int lane = icell & ((1 << cshift) - 1);
-      const int o = d_offset(b);
-      const int w = (d_offset(b+1) - o) >> cshift;
+      const crs_size_type o = d_offset(b);
+      const int w = int((d_offset(b+1) - o) >> cshift);
       return d_flat(size_t(ngroup)*o + ((size_t(igroup)*w + k) << cshift) + lane);
     }
     return d_dense(icell,igroup,k);
@@ -235,7 +273,7 @@ struct CellGroupSlots {
     ngroup = ngroup_in;
     if (!flat) {
       d_flat = t_flat();
-      d_offset = DAT::t_int_1d();
+      d_offset = t_plist_offset_1d();
       const int w = plist.d_dense.extent(1);
       if (int(d_dense.extent(0)) < n || int(d_dense.extent(1)) < ngroup ||
           int(d_dense.extent(2)) < w) {
@@ -255,7 +293,7 @@ struct CellGroupSlots {
     }
   }
 
-  void clear() { d_dense = t_dense(); d_flat = t_flat(); d_offset = DAT::t_int_1d(); }
+  void clear() { d_dense = t_dense(); d_flat = t_flat(); d_offset = t_plist_offset_1d(); }
 
   double memory_usage() const {
     return d_dense.span()*sizeof(int) + d_flat.span()*sizeof(int);

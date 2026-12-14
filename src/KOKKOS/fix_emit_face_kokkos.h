@@ -99,7 +99,7 @@ class FixEmitFaceKokkos : public FixEmitFace {
   Kokkos::View<int*, DeviceType> d_ninsert;
   DAT::t_int_1d d_task2cand;
 
-  DAT::t_float_2d d_x;
+  DAT::t_float_2d_big d_x;
   DAT::t_float_1d d_beta_un;
   DAT::t_float_1d d_theta;
   DAT::t_float_1d d_vr;

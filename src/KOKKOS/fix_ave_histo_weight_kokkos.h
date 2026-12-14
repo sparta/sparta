@@ -107,7 +107,7 @@ class FixAveHistoWeightKokkos : public FixAveHistoKokkos {
   void bin_vector(minmax_type&, int, double *, int);
   void bin_particles(minmax_type&, int, int);
   void bin_particles(minmax_type&, double *, int);
-  void bin_grid_cells(minmax_type&, DAT::t_float_1d_strided);
+  void bin_grid_cells(minmax_type&, DAT::t_float_1d_strided_big);
 
   void calculate_weights();
 };

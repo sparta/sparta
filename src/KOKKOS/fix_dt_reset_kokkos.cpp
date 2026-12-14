@@ -79,7 +79,7 @@ void FixDtResetKokkos::end_of_step()
     }
 
     if (cstep->post_process_grid_flag)
-      computeKKBase->post_process_grid_kokkos(step_index,1,DAT::t_float_2d_lr(),NULL,DAT::t_float_1d_strided());
+      computeKKBase->post_process_grid_kokkos(step_index,1,DAT::t_float_2d_lr_big(),NULL,DAT::t_float_1d_strided_big());
 
     if (step_index == 0 || cstep->post_process_grid_flag)
       copy_gridstep(computeKKBase->d_vector_grid,nglocal);

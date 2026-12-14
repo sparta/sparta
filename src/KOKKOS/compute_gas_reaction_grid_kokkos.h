@@ -86,7 +86,7 @@ class ComputeGasReactionGridKokkos : public ComputeGasReactionGrid, public Kokko
 
  private:
   DAT::tdual_float_1d k_vector_grid;
-  DAT::tdual_float_2d_lr k_array_grid;
+  DAT::tdual_float_2d_lr_big k_array_grid;
   // d_vector_grid and d_array_grid are inherited from KokkosBase
   //   (read by fix ave/grid/kk)
 

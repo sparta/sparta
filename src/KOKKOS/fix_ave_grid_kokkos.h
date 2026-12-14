@@ -95,19 +95,19 @@ class FixAveGridKokkos : public FixAveGrid, public KokkosBase {
 
   DAT::tdual_float_1d k_vector_grid;
 
-  DAT::tdual_float_2d_lr k_array_grid;
+  DAT::tdual_float_2d_lr_big k_array_grid;
 
  private:
-  DAT::tdual_float_2d_lr k_tally;
-  DAT::t_float_2d_lr d_tally;
+  DAT::tdual_float_2d_lr_big k_tally;
+  DAT::t_float_2d_lr_big d_tally;
 
-  DAT::t_float_2d_lr d_ctally;
+  DAT::t_float_2d_lr_big d_ctally;
 
   DAT::t_float_1d d_compute_vector;
-  DAT::t_float_2d_lr d_compute_array;
+  DAT::t_float_2d_lr_big d_compute_array;
 
   DAT::t_float_1d d_fix_vector;
-  DAT::t_float_2d_lr d_fix_array;
+  DAT::t_float_2d_lr_big d_fix_array;
 
   t_cinfo_1d d_cinfo;
 
