@@ -757,7 +757,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     double theta_f = 0.0, phi_f = 0.0;
     double P = 0.0;
 
-    while (rg.drand() > P) {
+    while (drand_open(rg) > P) {
       theta_f = MathConst::MY_PI2 * rg.drand();
       P = pow(cos( theta_f - theta_peak ),cos_theta_pow) * sin(theta_f);
       if (double_flag) {
@@ -774,7 +774,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     }
 
     P = 0.0;
-    while (rg.drand() > P) {
+    while (drand_open(rg) > P) {
       phi_f = phi_peak + MathConst::MY_PI * (2*rg.drand() - 1);
       P = pow(cos( 0.5*(phi_f - phi_peak) ),cos_phi_pow);
     }
@@ -803,7 +803,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
     double v_f_mag = 0.0;
     P = 0.0;
-    while (rg.drand() > P) {
+    while (drand_open(rg) > P) {
       v_f_mag = v_f_max + 3 * var_alpha * ( 2 * rg.drand() - 1 );
       P = v_f_mag*v_f_mag*v_f_mag/(f_max) *
         exp(-(v_f_mag - v_f_avg)*(v_f_mag - v_f_avg)/(var_alpha_sq));
@@ -930,7 +930,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       phi_i = atan2(tan2,tan1);
       double v_mag = sqrt(vperp*vperp + vtan1*vtan1 + vtan2*vtan2);
       double P = 0;
-      while (rg.drand() > P) {
+      while (drand_open(rg) > P) {
         phi_f = MathConst::MY_2PI*rg.drand();
         psi_f = acos(1-rg.drand());
         cos_beta = cos(psi_i)*cos(psi_f) + sin(psi_i)*sin(psi_f)*cos(phi_i - phi_f);
@@ -974,8 +974,12 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     double r_vib,cos_theta_vib,A_vib,X_vib,evib_mag,evib_val;
     if (vibstyle_ == SRA_KK::NONE || vibdof < 2) p->evib = 0.0;
     else if (vibstyle_ == SRA_KK::DISCRETE && vibdof == 2) {
+      // evib_star = random energy within the incident vibrational level,
+      //   Boltzmann distributed at twall over [0,k*vibtemp), as in
+      //   SurfCollideCLL::cll()
+
       double evib_star = -log(1 - rg.drand() *
-        (1 - exp(-boltz_*d_species[ispecies].vibtemp[0])));
+        (1 - exp(-d_species[ispecies].vibtemp[0]/twall))) * boltz_ * twall;
       evib_val = p->evib + evib_star;
       evib_mag = sqrt(evib_val*(1-acc_vib)/(boltz_*twall));
       r_vib = sqrt(-acc_vib*log(drand_open(rg)));
