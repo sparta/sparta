@@ -186,7 +186,7 @@ void ReadSurf::command(int narg, char **arg)
         if (type_custom[ic] != surf->etype[index]) flag = 1;
         if (size_custom[ic] != surf->esize[index]) flag = 1;
         if (flag) error->all(FLERR,"Read_surf custom attributes do not match "
-         		     "already existing custom data");
+                             "already existing custom data");
         index_custom[ic] = index;
         surf->estatus[index] = 0;
       } else {
@@ -746,17 +746,22 @@ void ReadSurf::base(char *file)
     // search line for header keyword and set corresponding variable
 
     if (strstr(line,"files")) {
-      sscanf(line,"%d",&nfiles);
+      if (sscanf(line,"%d",&nfiles) != 1 || nfiles < 0)
+        error->all(FLERR,"Invalid files count in surf base file");
     } else if (strstr(line,"lines")) {
       if (dim == 3)
         error->all(FLERR,"Surf file cannot contain lines for 3d simulation");
-      sscanf(line,BIGINT_FORMAT,&nline_basefile);
+      if (sscanf(line,BIGINT_FORMAT,&nline_basefile) != 1 ||
+          nline_basefile < 0)
+        error->all(FLERR,"Invalid lines count in surf base file");
       nsurf_all = nline_basefile;
     } else if (strstr(line,"triangles")) {
       if (dim == 2)
         error->all(FLERR,
                    "Surf file cannot contain triangles for 2d simulation");
-      sscanf(line,BIGINT_FORMAT,&ntri_basefile);
+      if (sscanf(line,BIGINT_FORMAT,&ntri_basefile) != 1 ||
+          ntri_basefile < 0)
+        error->all(FLERR,"Invalid triangles count in surf base file");
       nsurf_all = ntri_basefile;
 
     } else error->all(FLERR,"Invalid keyword in surf base file");
@@ -829,7 +834,8 @@ void ReadSurf::header()
 
     if (strstr(line,"points")) {
       bigint bnpoint;
-      sscanf(line,BIGINT_FORMAT,&bnpoint);
+      if (sscanf(line,BIGINT_FORMAT,&bnpoint) != 1 || bnpoint < 0)
+        error->one(FLERR,"Invalid npoint count in surf file");
       if (bnpoint > MAXSMALLINT)
         error->one(FLERR,"Read surf npoint is too large");
       npoint_file = bnpoint;
@@ -837,7 +843,8 @@ void ReadSurf::header()
       if (dim == 3)
         error->one(FLERR,"Surf file cannot contain lines for 3d simulation");
       bigint bnline;
-      sscanf(line,BIGINT_FORMAT,&bnline);
+      if (sscanf(line,BIGINT_FORMAT,&bnline) != 1 || bnline < 0)
+        error->one(FLERR,"Invalid nline count in surf file");
       if (bnline > MAXSMALLINT) error->one(FLERR,"Read surf nline is too large");
       nsurf_file = nline_file = bnline;
     } else if (strstr(line,"triangles")) {
@@ -845,7 +852,8 @@ void ReadSurf::header()
         error->one(FLERR,
                    "Surf file cannot contain triangles for 2d simulation");
       bigint bntri;
-      sscanf(line,BIGINT_FORMAT,&bntri);
+      if (sscanf(line,BIGINT_FORMAT,&bntri) != 1 || bntri < 0)
+        error->one(FLERR,"Invalid ntri count in surf file");
       if (bntri > MAXSMALLINT) error->one(FLERR,"Read surf ntri is too large");
       nsurf_file = ntri_file = bntri;
 
@@ -859,6 +867,49 @@ void ReadSurf::header()
 }
 
 /* ----------------------------------------------------------------------
+   read nchunk lines of a Points/Lines/Triangles section into buffer
+   only called by filereader proc
+   every line is stored with a trailing newline, so that the parsing
+     loops can rely on finding exactly nchunk newline-terminated lines
+   return # of buffer chars to broadcast, including the terminating NUL
+------------------------------------------------------------------------- */
+
+int ReadSurf::read_chunk(int nchunk)
+{
+  int m = 0;
+  for (int i = 0; i < nchunk; i++) {
+    char *eof = fgets(&buffer[m],MAXLINE,fp);
+    if (eof == NULL) error->one(FLERR,"Unexpected end of surf file");
+    int nline = strlen(&buffer[m]);
+    if (nline == 0) error->one(FLERR,"Invalid NUL character in surf file");
+    if (buffer[m+nline-1] != '\n') {
+      if (nline == MAXLINE-1)
+        error->one(FLERR,"Line in surf file exceeds maximum allowed length");
+      if (!feof(fp))
+        error->one(FLERR,"Invalid NUL character in surf file");
+      // last line of file with no newline, append one
+      buffer[m+nline++] = '\n';
+      buffer[m+nline] = '\0';
+    }
+    m += nline;
+  }
+  return m+1;
+}
+
+/* ----------------------------------------------------------------------
+   count words in one line of a data section, line ends at next (newline)
+   next is non-NULL because read_chunk() newline-terminates every line
+------------------------------------------------------------------------- */
+
+int ReadSurf::count_line_words(char *buf, char *next)
+{
+  *next = '\0';
+  int nwords = input->count_words(buf);
+  *next = '\n';
+  return nwords;
+}
+
+/* ----------------------------------------------------------------------
    read all points from a single file
    store in local pts data struct until rest of file is read
 ------------------------------------------------------------------------- */
@@ -868,8 +919,11 @@ void ReadSurf::read_points()
   int i,m,n,nchunk;
   char *next,*buf;
 
-  bigint nbytes = (bigint) npoint_file * sizeof(Point);
-  pts = (Point *) memory->smalloc(nbytes,"readsurf:pts");
+  // grow pts one CHUNK at a time as points are actually read, so a bogus
+  //   huge npoint_file in a short file fails at EOF, not in a huge allocation
+
+  bigint maxpts = 0;
+  pts = NULL;
 
   // read and broadcast one CHUNK of points at a time
 
@@ -878,37 +932,24 @@ void ReadSurf::read_points()
   while (nread < npoint_file) {
     if (npoint_file-nread > CHUNK) nchunk = CHUNK;
     else nchunk = npoint_file - nread;
-    if (filereader) {
-      char *eof;
-      m = 0;
-      for (i = 0; i < nchunk; i++) {
-        eof = fgets(&buffer[m],MAXLINE,fp);
-        if (eof == NULL) error->one(FLERR,"Unexpected end of surf file");
-        int nline = strlen(&buffer[m]);
-        if (nline == MAXLINE-1 && buffer[m+nline-1] != '\n')
-          error->one(FLERR,"Line in surf file exceeds maximum allowed length");
-        m += nline;
-      }
-      m++;
+    if (filereader) m = read_chunk(nchunk);
+    if (nread+nchunk > maxpts) {
+      maxpts = MAX((bigint) nread + nchunk,2*maxpts);
+      if (maxpts > npoint_file) maxpts = npoint_file;
+      pts = (Point *) memory->srealloc(pts,maxpts*sizeof(Point),"readsurf:pts");
     }
     MPI_Bcast(&m,1,MPI_INT,0,filecomm);
     MPI_Bcast(buffer,m,MPI_CHAR,0,filecomm);
 
     buf = buffer;
-    next = strchr(buf,'\n');
-    if (next) *next = '\0';
-    int nwords = input->count_words(buf);
-    if (next) *next = '\n';
-
-    if (dim == 2 && nwords != 3)
-      error->one(FLERR,"Incorrect point format in surf file");
-    if (dim == 3 && nwords != 4)
-      error->one(FLERR,"Incorrect point format in surf file");
+    int nwords_required = (dim == 2) ? 3 : 4;
 
     n = nread;
 
     for (int i = 0; i < nchunk; i++) {
       next = strchr(buf,'\n');
+      if (count_line_words(buf,next) != nwords_required)
+        error->one(FLERR,"Incorrect point format in surf file");
       strtok(buf," \t\n\r\f");
       pts[n].x[0] = numeric_one(strtok(NULL," \t\n\r\f"));
       pts[n].x[1] = numeric_one(strtok(NULL," \t\n\r\f"));
@@ -950,30 +991,11 @@ void ReadSurf::read_lines()
   while (nread < nsurf_file) {
     if (nsurf_file - nread > CHUNK) nchunk = CHUNK;
     else nchunk = nsurf_file - nread;
-    if (filereader) {
-      char *eof;
-      m = 0;
-      for (i = 0; i < nchunk; i++) {
-        eof = fgets(&buffer[m],MAXLINE,fp);
-        if (eof == NULL) error->one(FLERR,"Unexpected end of surf file");
-        int nline = strlen(&buffer[m]);
-        if (nline == MAXLINE-1 && buffer[m+nline-1] != '\n')
-          error->one(FLERR,"Line in surf file exceeds maximum allowed length");
-        m += nline;
-      }
-      m++;
-    }
+    if (filereader) m = read_chunk(nchunk);
     MPI_Bcast(&m,1,MPI_INT,0,filecomm);
     MPI_Bcast(buffer,m,MPI_CHAR,0,filecomm);
 
     buf = buffer;
-    next = strchr(buf,'\n');
-    if (next) *next = '\0';
-    int nwords = input->count_words(buf);
-    if (next) *next = '\n';
-
-    if (nwords != nwords_required)
-      error->one(FLERR,"Incorrect line format in surf file");
 
     // if Points section in file, each read line has indices into it
 
@@ -982,6 +1004,8 @@ void ReadSurf::read_lines()
     if (npoint_file) {
       for (i = 0; i < nchunk; i++) {
         next = strchr(buf,'\n');
+        if (count_line_words(buf,next) != nwords_required)
+          error->one(FLERR,"Incorrect line format in surf file");
         id = ATOSURFINT(strtok(buf," \t\n\r\f"));
         if (typeflag) type = inumeric_one(strtok(NULL," \t\n\r\f"));
         else type = 1;
@@ -1028,6 +1052,8 @@ void ReadSurf::read_lines()
     } else {
       for (int i = 0; i < nchunk; i++) {
         next = strchr(buf,'\n');
+        if (count_line_words(buf,next) != nwords_required)
+          error->one(FLERR,"Incorrect line format in surf file");
         id = ATOSURFINT(strtok(buf," \t\n\r\f"));
         if (typeflag) type = inumeric_one(strtok(NULL," \t\n\r\f"));
         else type = 1;
@@ -1105,30 +1131,11 @@ void ReadSurf::read_tris()
   while (nread < nsurf_file) {
     if (nsurf_file - nread > CHUNK) nchunk = CHUNK;
     else nchunk = nsurf_file - nread;
-    if (filereader) {
-      char *eof;
-      m = 0;
-      for (i = 0; i < nchunk; i++) {
-        eof = fgets(&buffer[m],MAXLINE,fp);
-        if (eof == NULL) error->one(FLERR,"Unexpected end of surf file");
-        int nline = strlen(&buffer[m]);
-        if (nline == MAXLINE-1 && buffer[m+nline-1] != '\n')
-          error->one(FLERR,"Line in surf file exceeds maximum allowed length");
-        m += nline;
-      }
-      m++;
-    }
+    if (filereader) m = read_chunk(nchunk);
     MPI_Bcast(&m,1,MPI_INT,0,filecomm);
     MPI_Bcast(buffer,m,MPI_CHAR,0,filecomm);
 
     buf = buffer;
-    next = strchr(buf,'\n');
-    if (next) *next = '\0';
-    int nwords = input->count_words(buf);
-    if (next) *next = '\n';
-
-    if (nwords != nwords_required)
-      error->one(FLERR,"Incorrect line format in surf file");
 
     // if Points section in file, each read line has indices into it
 
@@ -1137,6 +1144,8 @@ void ReadSurf::read_tris()
     if (npoint_file) {
       for (int i = 0; i < nchunk; i++) {
         next = strchr(buf,'\n');
+        if (count_line_words(buf,next) != nwords_required)
+          error->one(FLERR,"Incorrect line format in surf file");
         id = ATOSURFINT(strtok(buf," \t\n\r\f"));
         if (typeflag) type = inumeric_one(strtok(NULL," \t\n\r\f"));
         else type = 1;
@@ -1185,6 +1194,8 @@ void ReadSurf::read_tris()
     } else {
       for (int i = 0; i < nchunk; i++) {
         next = strchr(buf,'\n');
+        if (count_line_words(buf,next) != nwords_required)
+          error->one(FLERR,"Incorrect line format in surf file");
         id = ATOSURFINT(strtok(buf," \t\n\r\f"));
         if (typeflag) type = inumeric_one(strtok(NULL," \t\n\r\f"));
         else type = 1;

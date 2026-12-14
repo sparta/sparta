@@ -72,6 +72,7 @@ class FixAveSurf : public Fix {
 
   MyHash *hash;
 
+  void check_values();
   void options(int, int, char **);
   void grow_tally();
   bigint nextvalid();

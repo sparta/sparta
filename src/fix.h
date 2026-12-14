@@ -92,7 +92,7 @@ class Fix : protected Pointers {
   // a fix with restart_global set writes its state on proc 0 as
   //   an int byte count N followed by N bytes, the default writes N = 0
   virtual void write_restart(FILE *);
-  virtual void restart(char *) {}
+  virtual void restart(char *, int) {}
 
   virtual int pack_grid_one(int, char *, int) {return 0;}
   virtual int unpack_grid_one(int, char *) {return 0;}

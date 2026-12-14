@@ -379,6 +379,49 @@ typedef Kokkos::SYCLHostUSMSpace SPAPinnedHostType;
 typedef Kokkos::Serial SPAPinnedHostType;
 #endif
 
+// Kokkos generators can return drand() == 0.0 or 1.0 (urand64()/MAX_URAND64
+//   rounds to 1.0 for the top ~1000 values), unlike the (0,1) range of RanKnuth
+// use these where an endpoint is fatal: log(), array index, discrete energy draws
+
+namespace SPARTA_NS {
+
+template<class RNG>
+KOKKOS_INLINE_FUNCTION
+double drand_open(RNG &rng)
+{
+  // clamp to [2^-64, 1-2^-53] without branches: the two early returns this
+  //   replaced made nvcc duplicate surface-reaction code inlined into the
+  //   move kernels.  The result is unchanged: drand() never returns a value
+  //   strictly between 0.0 and 2^-64 (its smallest nonzero value is
+  //   1/(2^64-1)), and 1-2^-53 is the largest double below 1.0
+
+  return Kokkos::fmin(Kokkos::fmax(rng.drand(), 0x1.0p-64), 1.0 - 0x1.0p-53);
+}
+
+// random integer in [0,n-1], never n, even if n*drand() rounds up to n
+
+template<class RNG>
+KOKKOS_INLINE_FUNCTION
+int rand_index(RNG &rng, int n)
+{
+  const int i = static_cast<int> (n*rng.drand());
+  return (i < n) ? i : n-1;
+}
+
+// pinned host views for staging MPI buffers when not GPU-aware
+// pinned so host <--> device copies run at full speed and need no extra
+//   staging copy; allocation is expensive, so only grow these, never shrink
+// SharedHostPinnedSpace is plain HostSpace on host-only builds
+
+#ifdef KOKKOS_HAS_SHARED_HOST_PINNED_SPACE
+typedef Kokkos::SharedHostPinnedSpace SPAPinnedHostSpace;
+#else
+typedef Kokkos::HostSpace SPAPinnedHostSpace;
+#endif
+typedef Kokkos::View<char*, SPAPinnedHostSpace> t_char_1d_pinned;
+typedef Kokkos::View<int*, SPAPinnedHostSpace> t_int_1d_pinned;
+}
+
 // Determine memory traits for atomic arrays
 template<int NEED_ATOMICS>
 struct AtomicView {

@@ -1322,6 +1322,8 @@ void Particle::read_rotation_file()
       error->one(FLERR,"Invalid species ID in rotation file");
     strcpy(rsp->id,words[0]);
 
+    if (nwords < 2)
+      error->one(FLERR,"Incorrect line format in rotation file");
     rsp->ntemp = atoi(words[1]);
     if (rsp->ntemp != 1 && rsp->ntemp != 3)
       error->one(FLERR,"Invalid N count in rotation file");
@@ -1386,6 +1388,8 @@ void Particle::read_vibration_file()
     //   stands for g oscillators of equal frequency, so the number of listed
     //   modes may be fewer than N when degeneracies exceed 1
 
+    if (nwords < 2)
+      error->one(FLERR,"Incorrect line format in vibration file");
     vsp->ntotal = atoi(words[1]);
     if (vsp->ntotal < 1 || vsp->ntotal > MAXVIBMODE)
       error->one(FLERR,"Invalid N count in vibration file");
@@ -1399,7 +1403,7 @@ void Particle::read_vibration_file()
       vsp->vibtemp[imode] = atof(words[j++]);
       vsp->vibrel[imode] = atof(words[j++]);
       vsp->vibdegen[imode] = atoi(words[j++]);
-      if (vsp->vibdegen[imode] < 1)
+      if (vsp->vibdegen[imode] < 1 || vsp->vibdegen[imode] > vsp->ntotal)
         error->one(FLERR,"Invalid degeneracy in vibration file");
       sumdegen += vsp->vibdegen[imode];
       imode++;
@@ -1475,6 +1479,18 @@ void Particle::read_restart_species(FILE *fp)
     if (tmp != nspecies) error->one(FLERR,"Unexpected end of restart file");
   }
   MPI_Bcast(species,nspecies*sizeof(Species),MPI_CHAR,0,world);
+
+  // validate per-species fields that size later arrays and loops
+
+  for (int isp = 0; isp < nspecies; isp++) {
+    Species *sp = &species[isp];
+    sp->id[sizeof(sp->id)-1] = '\0';
+    if (sp->nvibmode < 0 || sp->nvibmode > MAXVIBMODE ||
+        sp->nrottemp < 0 || sp->nrottemp > 3 ||
+        sp->vibdof < 0 || sp->vibdof > 2*MAXVIBMODE ||
+        (sp->rotdof != 0 && sp->rotdof != 2 && sp->rotdof != 3))
+      error->all(FLERR,"Invalid species info in restart file");
+  }
 
   maxvibmode = 0;
   for (int isp = 0; isp < nspecies; isp++)
@@ -1666,19 +1682,25 @@ void Particle::pack_restart(char *buf, int step, int pass)
    include per-particle custom attributes if defined
 ------------------------------------------------------------------------- */
 
-int Particle::unpack_restart(char *buf)
+int Particle::unpack_restart(char *buf, bigint nchunk)
 {
   int nbytes_particle = sizeof(OnePartRestart);
   int nbytes_custom = sizeof_custom();
   int nbytes = nbytes_particle + nbytes_custom;
 
+  // nchunk = size of chunk in buf, validate particle count against it
+
+  if (nchunk < (bigint) sizeof(int))
+    error->one(FLERR,"Invalid particle chunk in restart file");
+
   char *ptr = buf;
   int *ibuf = (int *) buf;
   nlocal_restart = *ibuf;
-  if (nlocal_restart < 0)
-    error->one(FLERR,"Invalid particle count in restart file");
   ptr += sizeof(int);
   ptr = ROUNDUP(ptr);
+  if (nlocal_restart < 0 ||
+      (ptr-buf) + (bigint) nlocal_restart*nbytes > nchunk)
+    error->one(FLERR,"Invalid particle count in restart file");
 
   particle_restart = (char *)
     memory->smalloc((bigint) nlocal_restart*nbytes,
@@ -1700,14 +1722,19 @@ int Particle::unpack_restart(char *buf)
    NOTE: does not ROUNDUP(ptr) at the end, this is done by caller
 ------------------------------------------------------------------------- */
 
-void Particle::unpack_restart(char *buf, int &nlocal_restart, int step, int pass)
+void Particle::unpack_restart(char *buf, bigint nchunk, int &nlocal_restart,
+                              int step, int pass)
 {
   int nbytes_particle = sizeof(OnePartRestart);
   int nbytes_custom = sizeof_custom();
   int nbytes = nbytes_particle + nbytes_custom;
 
+  // nchunk = size of chunk in buf, validate particle count against it
+
   char *ptr = buf;
   if (pass == 0) {
+    if (nchunk < (bigint) sizeof(int))
+      error->one(FLERR,"Invalid particle chunk in restart file");
     int *ibuf = (int *) buf;
     nlocal_restart = *ibuf;
     if (nlocal_restart < 0)
@@ -1715,10 +1742,12 @@ void Particle::unpack_restart(char *buf, int &nlocal_restart, int step, int pass
     ptr += sizeof(int);
     ptr = ROUNDUP(ptr);
   }
-  int start = step*pass;
-  int end = start+step;
+  bigint start = (bigint) step*pass;
+  bigint end = start+step;
   end = MIN(nlocal_restart,end);
   step = end - start;
+  if (step < 0 || (ptr-buf) + (bigint) step*nbytes > nchunk)
+    error->one(FLERR,"Invalid particle count in restart file");
 
   particle_restart = (char *)
     memory->smalloc((bigint) step*nbytes,"particle:particle_restart");

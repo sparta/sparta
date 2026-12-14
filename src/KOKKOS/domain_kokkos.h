@@ -107,8 +107,20 @@ class DomainKokkos : public Domain {
         } else {
           xnew[dim] = hi[dim] - (xnew[dim]-hi[dim]);
           v[dim] = -v[dim];
+
+          // xnew == hi is outside the cell, so step it just inside
+
+          if (xnew[dim] >= hi[dim]) xnew[dim] = nextafter(hi[dim],lo[dim]);
         }
 
+        return REFLECT;
+      }
+
+      // axisymmetric axis: reflect v[1] (see Domain::collide)
+
+      case AXISYM:
+      {
+        ip->v[1] = -ip->v[1];
         return REFLECT;
       }
 

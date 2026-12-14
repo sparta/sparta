@@ -100,6 +100,7 @@ class FixAveGrid : public Fix {
   int pack_one(int, char *, int);
   int unpack_one(char *, int);
   void options(int, int, char **);
+  void check_values(int);
   void grow();
   bigint nextvalid();
   virtual void grow_percell(int);

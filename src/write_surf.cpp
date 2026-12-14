@@ -54,12 +54,12 @@ void WriteSurf::command(int narg, char **arg)
   // if filename contains a "*", replace with current timestep
 
   char *ptr;
-  int n = strlen(arg[0]) + 16;
+  int n = strlen(arg[0]) + 32;
   char *file = new char[n];
 
   if ((ptr = strchr(arg[0],'*'))) {
     *ptr = '\0';
-    sprintf(file,"%s" BIGINT_FORMAT "%s",arg[0],update->ntimestep,ptr+1);
+    snprintf(file,n,"%s" BIGINT_FORMAT "%s",arg[0],update->ntimestep,ptr+1);
   } else strcpy(file,arg[0]);
 
   // check for multiproc output

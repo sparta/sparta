@@ -80,7 +80,7 @@ class Cut2d : protected Pointers {
 
   int split(cellint, double *, double *, int, surfint *,
             double *&, int *, int *, int &, double *);
-  int split_face(int, int, double *, double *);
+  int split_face(cellint, int, double *, double *);
 
   int clip_external(double *, double *, double *, double *, double *);
   int sameedge(double *, double *);

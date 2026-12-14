@@ -102,7 +102,10 @@ int ReactQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
     ecc = pre_etrans;
     if (pre_ave_rotdof > 0.1) ecc += pre_erot*r->coeff[0]/pre_ave_rotdof;
 
-    e_excess = ecc - r->coeff[1];
+    // cover cases where coeff[1] != -coeff[4], same as ReactTCE::attempt()
+
+    if (r->coeff[1] > -r->coeff[4]) e_excess = ecc - r->coeff[1];
+    else e_excess = ecc + r->coeff[4];
     if (e_excess <= 0.0) continue;
 
     // compute probability of reaction
@@ -148,7 +151,7 @@ int ReactQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
               evib = static_cast<double> (iv / inverse_kT);
               if (evib < ecc) prob = pow(1.0-evib/ecc,1.5-omega);
               else prob = 0.0;
-            } while (random->uniform() < prob);
+            } while (random->uniform() > prob);
 
             ilevel = static_cast<int> (fabs(r->coeff[4]) * inverse_kT);
             if (iv >= ilevel) react_prob = 1.0;
@@ -170,16 +173,20 @@ int ReactQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
           }
 
           // post-collision energy
+          // trial levels are on the vibrational ladder of the product molecule
+
+          if (species[mspec].vibtemp[0] <= 0.0) continue;
 
           ecc += r->coeff[4];
-          maxlev = static_cast<int> (ecc * inverse_kT);
+          maxlev = static_cast<int>
+            (ecc / (update->boltz * species[mspec].vibtemp[0]));
           do {
             iv = random->uniform()*(maxlev+0.99999999);
             evib = static_cast<double>
               (iv * update->boltz*species[mspec].vibtemp[0]);
             if (evib < ecc) prob = pow(1.0-evib/ecc,1.5 - r->coeff[6]);
             else prob = 0.0;
-          } while (random->uniform() < prob);
+          } while (random->uniform() > prob);
 
           ilevel = static_cast<int>
             (fabs(r->coeff[4]/update->boltz/species[mspec].vibtemp[0]));

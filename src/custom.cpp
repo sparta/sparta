@@ -1228,7 +1228,8 @@ bigint Custom::read_file(int mode, int colcount,
 
     // line: Nfile Nvalues
 
-    sscanf(line,BIGINT_FORMAT " %d",&nfile,&nvalues);
+    if (sscanf(line,BIGINT_FORMAT " %d",&nfile,&nvalues) != 2 || nfile < 0)
+      error->one(FLERR,"Incorrect line format in custom attribute file");
   }
 
   MPI_Bcast(&nfile,1,MPI_SPARTA_BIGINT,0,world);
@@ -1256,7 +1257,10 @@ bigint Custom::read_file(int mode, int colcount,
       for (i = 0; i < nchunk; i++) {
         eof = fgets(&buffer[m],MAXLINE,fp);
         if (eof == NULL) error->one(FLERR,"Unexpected end of custom attribute file");
-        m += strlen(&buffer[m]);
+        int len = strlen(&buffer[m]);
+        if (len == 0 || (buffer[m+len-1] != '\n' && !feof(fp)))
+          error->one(FLERR,"Invalid line in custom attribute file");
+        m += len;
       }
       if (buffer[m-1] != '\n') strcpy(&buffer[m++],"\n");
       m++;
@@ -1748,6 +1752,7 @@ int Custom::attribute_bracket(char *aname)
     if (aname[strlen(aname)-1] != ']')
       error->all(FLERR,"Custom command attribute name is invalid");
     ccol = atoi(ptr+1);
+    if (ccol <= 0 && ptr[1] != '*') error->all(FLERR,"Custom command attribute name is invalid");
     *ptr = '\0';
   } else ccol = 0;
 

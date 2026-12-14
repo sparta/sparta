@@ -13,6 +13,7 @@
 ------------------------------------------------------------------------- */
 
 #include "math.h"
+#include <cmath>
 #include "stdlib.h"
 #include "string.h"
 #include "read_particles.h"
@@ -320,6 +321,8 @@ void ReadParticles::read_particles(int n, int nfield, double **fields)
       if (word == NULL)
         error->one(FLERR,"Bad particle line in read_particles file");
       fields[i][m] = atof(word);
+      if (m >= 2 && !std::isfinite(fields[i][m]))
+        error->one(FLERR,"Non-finite value in read_particles file");
     }
   }
 }

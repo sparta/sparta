@@ -18,6 +18,7 @@
 #include "stdio.h"
 #include "particle.h"
 #include "kokkos_type.h"
+#include "cell_plist_kokkos.h"
 #include "Kokkos_Random.hpp"
 #include "rand_pool_wrap.h"
 
@@ -34,6 +35,11 @@ struct TagSetDPlistNewStyle{};
 
 template<int NEED_ATOMICS, int REORDER_FLAG>
 struct TagParticleSort{};
+
+template<int NEED_ATOMICS>
+struct TagParticleCount{};
+template<int REORDER_FLAG>
+struct TagParticleFillFlat{};
 
 
 // map entry used by post_weight(): source particle index, the new particle
@@ -126,6 +132,14 @@ class ParticleKokkos : public Particle {
   KOKKOS_INLINE_FUNCTION
   void operator()(TagParticleSort<NEED_ATOMICS,REORDER_FLAG>, const int&) const;
 
+  template<int NEED_ATOMICS>
+  KOKKOS_INLINE_FUNCTION
+  void operator()(TagParticleCount<NEED_ATOMICS>, const int&) const;
+
+  template<int REORDER_FLAG>
+  KOKKOS_INLINE_FUNCTION
+  void operator()(TagParticleFillFlat<REORDER_FLAG>, const int&) const;
+
   KOKKOS_INLINE_FUNCTION
   void operator()(TagParticleReorder_COPYPARTICLELIST1, const int, int&, const bool&) const;
 
@@ -175,6 +189,8 @@ class ParticleKokkos : public Particle {
   t_particle_1d d_sorted;
   DAT::t_int_1d d_sorted_id;
   DAT::t_int_1d d_offsets_part;
+  DAT::t_int_1d d_slot;         // flat sort: index of each particle in its cell
+  DAT::t_int_1d d_pcell;        // flat sort: cell of each particle, contiguous
   int nParticlesWksp;
   DAT::tdual_int_scalar k_reorder_pass;
   DAT::t_int_scalar d_reorder_pass;
@@ -185,7 +201,7 @@ class ParticleKokkos : public Particle {
   int collide_rot,vibstyle;
   double boltz;
 
-  DAT::t_int_2d_big d_plist;
+  CellPList d_plist;
   DAT::t_int_1d d_cellcount;
 
   DAT::t_int_2d_lr d_lists;
@@ -226,6 +242,12 @@ int ParticleKokkos::add_particle_kokkos(t_particle_1d particles, int index, int 
   tmp.evib = evib;
   enum{PKEEP,PINSERT,PDONE,PDISCARD,PENTRY,PEXIT,PSURF};  // same as .cpp file
   tmp.flag = PKEEP;
+
+  // base Particle::add_particle() relies on Particle::grow() zeroing
+  //   new slots, so init the remaining members to the same values
+
+  tmp.dtremain = 0.0;
+  tmp.weight = 0.0;
 
   int realloc = 0;
 
@@ -291,7 +313,7 @@ double ParticleKokkos::erot(int isp, double temp_thermal, rand_type &erandom) co
  if (d_species[isp].rotdof < 2) return 0.0;
 
  if (d_species[isp].rotdof == 2)
-   eng = -log(erandom.drand()) * boltz * temp_thermal;
+   eng = -log(drand_open(erandom)) * boltz * temp_thermal;
  else {
    a = 0.5*d_species[isp].rotdof-1.0;
    // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -324,12 +346,12 @@ double ParticleKokkos::evib(int isp, double temp_thermal, rand_type &erandom) co
 
   eng = 0.0;
   if (vibstyle == DISCRETE && d_species[isp].vibdof == 2) {
-    int ivib = static_cast<int> (-log(erandom.drand()) * temp_thermal /
+    int ivib = static_cast<int> (-log(drand_open(erandom)) * temp_thermal /
                                  d_species[isp].vibtemp[0]);
     eng = ivib * boltz * d_species[isp].vibtemp[0];
   } else if (vibstyle == SMOOTH || d_species[isp].vibdof >= 2) {
     if (d_species[isp].vibdof == 2)
-      eng = -log(erandom.drand()) * boltz * temp_thermal;
+      eng = -log(drand_open(erandom)) * boltz * temp_thermal;
     else if (d_species[isp].vibdof > 2) {
       a = 0.5*d_species[isp].vibdof-1.;
       // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
