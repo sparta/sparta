@@ -1146,7 +1146,11 @@ double ComputeReduce::area_per_surf()
 {
   double area_mine,area_all,tmp;
 
+  // axisymmetric: a line's area is the band it sweeps around y = 0,
+  //   as compute surf uses to normalize its fluxes
+
   int dimension = domain->dimension;
+  int axisymmetric = domain->axisymmetric;
   Surf::Line *lines = surf->lines;
   Surf::Line *mylines = surf->mylines;
   Surf::Tri *tris = surf->tris;
@@ -1171,12 +1175,15 @@ double ComputeReduce::area_per_surf()
       if (!distributed) {
         if (subsetID && !(lines[me+i*nprocs].mask & surfgroupbit)) continue;
         if (mode == SUMAREA || mode == AVEAREA)
-          areasurf[i] = surf->line_size(&lines[me+i*nprocs]);
+          areasurf[i] = axisymmetric ?
+            surf->axi_line_size(&lines[me+i*nprocs]) :
+            surf->line_size(&lines[me+i*nprocs]);
         else areasurf[i] = 1.0;
       } else {
         if (subsetID && !(mylines[i].mask & surfgroupbit)) continue;
         if (mode == SUMAREA || mode == AVEAREA)
-          areasurf[i] = surf->line_size(&mylines[i]);
+          areasurf[i] = axisymmetric ? surf->axi_line_size(&mylines[i]) :
+            surf->line_size(&mylines[i]);
         else areasurf[i] = 1.0;
       }
     } else {
