@@ -170,8 +170,8 @@ class Particle : protected Pointers {
   bigint size_restart_big();
   int pack_restart(char *);
   void pack_restart(char *, int, int);
-  int unpack_restart(char *);
-  void unpack_restart(char *, int &, int, int);
+  int unpack_restart(char *, bigint);
+  void unpack_restart(char *, bigint, int &, int, int);
 
   int find_custom(char *);
   void error_custom();

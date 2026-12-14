@@ -79,6 +79,7 @@ ComputeDtGrid::ComputeDtGrid(SPARTA *sparta, int narg, char **arg) :
     if (id_tau[strlen(id_tau)-1] != ']')
       error->all(FLERR,"Invalid tau in compute dt/grid command");
     tau_index = atoi(ptr+1);
+    if (tau_index <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid index in compute dt/grid command");
     *ptr = '\0';
   } else tau_index = 0;
 
@@ -129,6 +130,7 @@ ComputeDtGrid::ComputeDtGrid(SPARTA *sparta, int narg, char **arg) :
     if (id_temp[strlen(id_temp)-1] != ']')
       error->all(FLERR,"Invalid temp in compute dt/grid command");
     temp_index = atoi(ptr+1);
+    if (temp_index <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid index in compute dt/grid command");
     *ptr = '\0';
   } else temp_index = 0;
 
@@ -179,6 +181,7 @@ ComputeDtGrid::ComputeDtGrid(SPARTA *sparta, int narg, char **arg) :
     if (id_usq[strlen(id_usq)-1] != ']')
       error->all(FLERR,"Invalid usq in compute dt/grid command");
     usq_index = atoi(ptr+1);
+    if (usq_index <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid index in compute dt/grid command");
     *ptr = '\0';
   } else usq_index = 0;
 
@@ -229,6 +232,7 @@ ComputeDtGrid::ComputeDtGrid(SPARTA *sparta, int narg, char **arg) :
     if (id_vsq[strlen(id_vsq)-1] != ']')
       error->all(FLERR,"Invalid vsq in compute dt/grid command");
     vsq_index = atoi(ptr+1);
+    if (vsq_index <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid index in compute dt/grid command");
     *ptr = '\0';
   } else vsq_index = 0;
 
@@ -279,6 +283,7 @@ ComputeDtGrid::ComputeDtGrid(SPARTA *sparta, int narg, char **arg) :
     if (id_wsq[strlen(id_wsq)-1] != ']')
       error->all(FLERR,"Invalid wsq in compute dt/grid command");
     wsq_index = atoi(ptr+1);
+    if (wsq_index <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid index in compute dt/grid command");
     *ptr = '\0';
   } else wsq_index = 0;
 

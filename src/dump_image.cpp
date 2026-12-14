@@ -351,7 +351,8 @@ DumpImage::DumpImage(SPARTA *sparta, int narg, char **arg) :
       if (iarg+3 > narg) error->all(FLERR,"Illegal dump image command");
       int width = atoi(arg[iarg+1]);
       int height = atoi(arg[iarg+2]);
-      if (width <= 0 || height <= 0)
+      if (width <= 0 || height <= 0 ||
+          width > MAXSMALLINT/24 || height > MAXSMALLINT/24)
         error->all(FLERR,"Illegal dump image command");
       if (image->fsaa) {
         image->width = width*2;
@@ -2105,7 +2106,7 @@ int DumpImage::modify_param(int narg, char **arg)
     else if (arg[4][0] == 'd') factor = 3;
     else error->all(FLERR,"Illegal dump_modify command");
     int nentry = atoi(arg[6]);
-    if (nentry < 1) error->all(FLERR,"Illegal dump_modify command");
+    if (nentry < 1 || nentry > narg) error->all(FLERR,"Illegal dump_modify command");
     int n = 7 + factor*nentry;
     if (narg < n) error->all(FLERR,"Illegal dump_modify command");
     int flag = image->map_reset(which,n-2,&arg[2]);

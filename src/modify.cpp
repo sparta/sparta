@@ -48,6 +48,7 @@ Modify::Modify(SPARTA *sparta) : Pointers(sparta)
 
   nfix_restart_global = 0;
   id_restart_global = style_restart_global = state_restart_global = NULL;
+  size_restart_global = NULL;
   used_restart_global = NULL;
   list_start_of_step = list_end_of_step = NULL;
 
@@ -408,7 +409,7 @@ void Modify::add_fix(int narg, char **arg)
   for (int i = 0; i < nfix_restart_global; i++) {
     if (strcmp(id_restart_global[i],fix[ifix]->id) == 0 &&
         strcmp(style_restart_global[i],fix[ifix]->style) == 0) {
-      fix[ifix]->restart(state_restart_global[i]);
+      fix[ifix]->restart(state_restart_global[i],size_restart_global[i]);
       used_restart_global[i] = 1;
       if (comm->me == 0) {
         if (screen)
@@ -794,12 +795,14 @@ void Modify::read_restart(FILE *fp)
   id_restart_global = new char*[n];
   style_restart_global = new char*[n];
   state_restart_global = new char*[n];
+  size_restart_global = new int[n];
   used_restart_global = new int[n];
 
+  int nbytes;
   for (int i = 0; i < n; i++) {
-    id_restart_global[i] = read_restart_chunk(fp);
-    style_restart_global[i] = read_restart_chunk(fp);
-    state_restart_global[i] = read_restart_chunk(fp);
+    id_restart_global[i] = read_restart_chunk(fp,nbytes);
+    style_restart_global[i] = read_restart_chunk(fp,nbytes);
+    state_restart_global[i] = read_restart_chunk(fp,size_restart_global[i]);
     used_restart_global[i] = 0;
     nfix_restart_global = i+1;
   }
@@ -822,15 +825,19 @@ int Modify::read_restart_int(FILE *fp)
 
 /* ----------------------------------------------------------------------
    proc 0 reads an int byte count N and N bytes from restart file
-   bcast to all procs, return them in a new char array
+   bcast to all procs, return them in a new char array and N in nbytes
+   the array is always NUL terminated, so the fix ID and style strings are
+     valid strings even if the file does not contain a terminating NUL
 ------------------------------------------------------------------------- */
 
-char *Modify::read_restart_chunk(FILE *fp)
+char *Modify::read_restart_chunk(FILE *fp, int &nbytes)
 {
   int n = read_restart_int(fp);
-  if (n < 0) error->all(FLERR,"Invalid fix info in restart file");
-  char *buf = new char[n > 0 ? n : 1];
-  buf[0] = '\0';
+  if (n < 0 || n == MAXSMALLINT)
+    error->all(FLERR,"Invalid fix info in restart file");
+  char *buf = new char[n+1];
+  buf[n] = '\0';
+  nbytes = n;
   if (comm->me == 0 && n > 0) {
     if ((int) fread(buf,sizeof(char),n,fp) != n)
       error->one(FLERR,"Unexpected end of restart file");
@@ -878,10 +885,12 @@ void Modify::restart_deallocate(int flag)
   delete [] id_restart_global;
   delete [] style_restart_global;
   delete [] state_restart_global;
+  delete [] size_restart_global;
   delete [] used_restart_global;
 
   nfix_restart_global = 0;
   id_restart_global = style_restart_global = state_restart_global = NULL;
+  size_restart_global = NULL;
   used_restart_global = NULL;
 }
 

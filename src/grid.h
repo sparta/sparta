@@ -287,7 +287,7 @@ class Grid : protected Pointers {
   bigint size_restart();
   bigint size_restart(int);
   bigint pack_restart(char *);
-  bigint unpack_restart(char *);
+  bigint unpack_restart(char *, bigint);
 
   virtual bigint memory_usage();
 
@@ -323,6 +323,7 @@ class Grid : protected Pointers {
   virtual void reallocate_custom(int, int);
   virtual void remove_custom(int);
   virtual void copy_custom(int, int);
+  virtual void zero_custom(int);
 
   void write_restart_custom(FILE *);
   void read_restart_custom(FILE *);

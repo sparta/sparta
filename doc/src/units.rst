@@ -69,6 +69,9 @@ The units command also sets a default timestep size; see the
 * For style *cgs* this is dt = 1.0 sec.
 * For style *si* this is dt = 1.0 sec.
 
+This resets any timestep previously set by the :doc:`timestep <timestep>`
+command, so the *units* command should come before it.
+
 **Restrictions:**
 
 This command must be used before the simulation box is defined by a

@@ -236,6 +236,16 @@ for iz in range(nzspike):
         tris.append((len(pts)-4,len(pts)-3,len(pts)-2))  # pts 1,2,3
         tris.append((len(pts)-4,len(pts)-2,len(pts)-1))  # pts 1,3,4
 
+# format floats as Python 2 str() did (12 significant digits): coordinates of
+# a point shared by neighboring lines/tris are computed along different
+# arithmetic paths and differ in the last bits; full-precision Python 3
+# output leaves those edges unmatched (read_surf watertight check fails)
+
+def fstr(x):
+  s = "%.12g" % x
+  if s.lstrip("-").isdigit(): s += ".0"
+  return s
+
 # write out surf file
 
 print("Writing %s with %d points, %d tris" % (datafile,len(pts),len(tris)))
@@ -249,7 +259,7 @@ print(len(tris),"triangles", file=fp)
 print(file=fp)
 print("Points\n", file=fp)
 for i,pt in enumerate(pts):
-  print(i+1,pt[0],pt[1],pt[2], file=fp)
+  print(i+1,fstr(pt[0]),fstr(pt[1]),fstr(pt[2]), file=fp)
 print(file=fp)
 print("Triangles\n", file=fp)
 for i,tri in enumerate(tris):

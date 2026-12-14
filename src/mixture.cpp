@@ -235,6 +235,24 @@ void Mixture::init()
     error->all(FLERR,str);
   }
 
+  // if every species has an explicit fraction, they should sum to 1.0,
+  //   else init_fraction() assigns the remainder to the last species
+
+  if (nspecies) {
+    double sum = 0.0;
+    int nimplicit = 0;
+    for (int i = 0; i < nspecies; i++) {
+      if (fraction_flag[i]) sum += fraction_user[i];
+      else nimplicit++;
+    }
+    if (nimplicit == 0 && sum < 1.0 - SMALL) {
+      char str[128];
+      snprintf(str,128,"Mixture %s fractions sum to less than 1.0, "
+               "remainder is assigned to its last species",id);
+      error->warning(FLERR,str);
+    }
+  }
+
   // vscale = factor to scale Gaussian unit variance by
   //          to get thermal distribution of velocities
   // per-species value since includes species mass

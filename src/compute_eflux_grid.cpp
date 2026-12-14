@@ -82,7 +82,7 @@ ComputeEFluxGrid::ComputeEFluxGrid(SPARTA *sparta, int narg, char **arg) :
       set_map(ivalue,mVxVyVy);
       set_map(ivalue,mVxVzVz);
     } else if (strcmp(arg[iarg],"heaty") == 0) {
-      value[ivalue] = HEATX;
+      value[ivalue] = HEATY;
       set_map(ivalue,MASSSUM);
       set_map(ivalue,mVy);
       set_map(ivalue,mVx);
@@ -96,7 +96,7 @@ ComputeEFluxGrid::ComputeEFluxGrid(SPARTA *sparta, int narg, char **arg) :
       set_map(ivalue,mVyVxVx);
       set_map(ivalue,mVyVzVz);
     } else if (strcmp(arg[iarg],"heatz") == 0) {
-      value[ivalue] = HEATX;
+      value[ivalue] = HEATZ;
       set_map(ivalue,MASSSUM);
       set_map(ivalue,mVz);
       set_map(ivalue,mVx);

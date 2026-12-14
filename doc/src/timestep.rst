@@ -24,6 +24,9 @@ timestep command
 
 Set the timestep size for subsequent simulations.
 
+Simulation time already elapsed is not changed by this command; only
+steps run afterwards advance time by the new timestep size.
+
 **Restrictions:** none
 
 **Related commands:**

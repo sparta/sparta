@@ -80,7 +80,7 @@ class ReadRestart : protected Pointers {
   void read_surfs_single_file();
   void read_surfs_multi_file_less_procs(char *);
   void read_surfs_multi_file_more_procs(char *);
-  void unpack_surfs(int, char *);
+  void unpack_surfs(int, char *, bigint);
   void add_line(surfint, int, int, int, double *, double *);
   void add_tri(surfint, int, int, int, double *, double *, double *);
   void add_custom(surfint, double *);

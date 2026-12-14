@@ -124,7 +124,10 @@ an example of a constant external field.  The *mag* argument sets the
 magnitude of the field.  The (ex,ey,ez) components specify the
 direction the field acts in.  The components do not need to be a unit
 vector; the code converts them into a unit vector internally.  Note
-that a z-component cannot be used for 2d simulations.
+that a z-component cannot be used for 2d simulations, and a
+y-component cannot be used for axisymmetric simulations.  The same
+restrictions apply to the field components computed by the fix used
+by the *particle* and *grid* settings.
 
 The *particle* setting is for a field that is computed on a per
 particle basis, depending on the position or other attributes of each
@@ -455,6 +458,10 @@ algorithm, since only it tallies them.
 The *optmove yes* option cannot be used when surfaces are defined, the
 grid is not uniform, or when fix adapt is enabled, otherwise an error
 will result.
+
+The *optmove* setting is stored in restart files, so a restarted
+simulation uses the same move algorithm unless this keyword is used
+again to change it.
 
 The optimized move supports :doc:`axisymmetric <dimension>` models.  One
 remap of the end-of-step position into the axisymmetric plane replaces

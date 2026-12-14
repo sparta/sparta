@@ -298,9 +298,18 @@ integers, depending on how SPARTA was compiled.  When specifying the
 format string and SPARTA will convert this to the corresponding 8-byte
 form it it is needed when outputting those values.  However, when
 specifying the *line* option or *format M string* option for those
-values, you should specify a format string appropriate for an 8-byte
-signed integer, e.g. one with "%ld", if SPARTA was compiled with the
--DSPARTA\_BIGBIG option for 8-byte IDs.
+values, a "%d"-style format without a length modifier is also converted
+to the 8-byte form, or you can specify a format string appropriate for
+an 8-byte signed integer, e.g. one with "%ld", if SPARTA was compiled
+with the -DSPARTA\_BIGBIG option for 8-byte IDs.
+
+Each format is checked when the dump is initialized.  It may contain
+literal text and at most one conversion, which must match the type of
+the column: an integer conversion (d, i, u, x, X, o) for integer
+columns, a floating-point conversion (e, E, f, F, g, G, a, A) for
+floating-point columns, and "%s" for string columns.  A mismatched
+conversion, a "\*" width, "%n", or more than one conversion is an
+error.
 
 
 ----------

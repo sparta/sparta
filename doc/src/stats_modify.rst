@@ -69,8 +69,18 @@ integers.  When specifying the *format int* option you can use a
 "%d"-style format identifier in the format string and SPARTA will
 convert this to the corresponding 8-byte form when it is applied to
 those keywords.  However, when specifying the *line* option or *format
-M string* option for *step* and *natoms*\ , you should specify a format
-string appropriate for an 8-byte signed integer, e.g. one with "%ld".
+M string* option for *step* and *natoms*\ , a "%d"-style format
+without a length modifier is also converted to the 8-byte form, or you
+can specify a format string appropriate for an 8-byte signed integer,
+e.g. one with "%ld".
+
+Each format is checked when a run starts.  It may contain literal text
+and at most one conversion, which must match the type of the value:
+an integer conversion (d, i, u, x, X, o) for integer values and a
+floating-point conversion (e, E, f, F, g, G, a, A) for floating-point
+values.  A format with a mismatched conversion, a "\*" width, "%n", or
+more than one conversion is an error, and a format must be at most 29
+characters long.
 
 The *every* keyword allows a variable to be specified which will
 determine the timesteps on which statistical output is generated.  It

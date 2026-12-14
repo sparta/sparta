@@ -69,6 +69,7 @@ FixSurfTemp::FixSurfTemp(SPARTA *sparta, int narg, char **arg) :
       if (id_qw[strlen(id_qw)-1] != ']')
         error->all(FLERR,"Invalid source in fix surf/temp command");
       qwindex = atoi(ptr+1);
+      if (qwindex <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid source in fix surf/temp command");
       *ptr = '\0';
     } else qwindex = 0;
 
@@ -97,6 +98,7 @@ FixSurfTemp::FixSurfTemp(SPARTA *sparta, int narg, char **arg) :
       if (id_qw[strlen(id_qw)-1] != ']')
         error->all(FLERR,"Invalid source in fix surf/temp command");
       qwindex = atoi(ptr+1);
+      if (qwindex <= 0 && ptr[1] != '*') error->all(FLERR,"Invalid source in fix surf/temp command");
       *ptr = '\0';
     } else qwindex = 0;
 

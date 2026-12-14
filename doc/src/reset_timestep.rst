@@ -27,6 +27,9 @@ normally comes after the timestep has been set by reading a restart
 file via the :doc:`read\_restart <read_restart>` command, or a previous
 simulation advanced the timestep.
 
+The simulation time is not changed by this command; time advances from
+its current value as steps are run after the reset.
+
 The :doc:`create\_box <create_box>` command sets the timestep to 0; the
 :doc:`read\_restart <read_restart>` command sets the timestep to the
 value it had when the restart file was written.

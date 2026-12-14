@@ -36,7 +36,7 @@ class FixFieldForcingGrid : public Fix {
   void post_run();
   virtual void grid_changed();
   void write_restart(FILE *);
-  void restart(char *);
+  void restart(char *, int);
   double memory_usage();
 
  protected:

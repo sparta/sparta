@@ -15,7 +15,7 @@ g = gnu()                      start up GnuPlot
 g.stop()                       shut down GnuPlot process
 
 g.plot(a)                      plot vector A against linear index
-g.plot(a,b)      	       plot B against A
+g.plot(a,b)                    plot B against A
 g.plot(a,b,c,d,...)            plot B against A, D against C, etc
 g.mplot(M,N,S,"file",a,b,...)  multiple plots saved to file0000.eps, etc
 
@@ -29,9 +29,9 @@ g.mplot(M,N,S,"file",a,b,...)  multiple plots saved to file0000.eps, etc
 
 g("plot 'file.dat' using 2:3 with lines")      execute string in GnuPlot
 
-g.enter()          	                enter GnuPlot shell
+g.enter()                               enter GnuPlot shell
 gnuplot> plot sin(x) with lines         type commands directly to GnuPlot
-gnuplot> exit, quit           	        exit GnuPlot shell
+gnuplot> exit, quit                     exit GnuPlot shell
 
 g.export("data",range(100),a,...)       create file with columns of numbers
 
