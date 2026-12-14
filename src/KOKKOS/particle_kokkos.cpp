@@ -332,6 +332,7 @@ void ParticleKokkos::sort_kokkos()
     if (grid_kk->d_plist.flat || ngrid > int(d_plist.d_dense.extent(0)) ||
         maxcellcount > int(d_plist.d_dense.extent(1))) {
       d_plist = {};
+      if (!dense_fits((bigint) ngrid*maxcellcount)) error->one(FLERR,DENSE_PLIST_ERROR);
       grid_kk->d_plist.realloc_dense(ngrid,maxcellcount);
       d_plist = grid_kk->d_plist;
     }
@@ -374,6 +375,7 @@ void ParticleKokkos::sort_kokkos()
               static_cast<int> (maxcellcount*CELLCOUNT_GROWTH));
 
         d_plist = {};
+        if (!dense_fits((bigint) ngrid*maxcellcount)) error->one(FLERR,DENSE_PLIST_ERROR);
         grid_kk->d_plist.realloc_dense(ngrid,maxcellcount);
         d_plist = grid_kk->d_plist;
 

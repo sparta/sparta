@@ -29,6 +29,25 @@ typedef DAT::t_bigint_1d t_plist_offset_1d;
 typedef DAT::t_int_1d t_plist_offset_1d;
 #endif
 
+// the dense layout indexes with 32-bit arithmetic except under
+//   SPARTA_BIGBIG, see KKBigView in kokkos_type.h, so in the default build
+//   a dense array must hold at most 2^31-1 entries; the callers stop with
+//   DENSE_PLIST_ERROR rather than let its offsets wrap
+
+inline bool dense_fits(bigint n)
+{
+#ifdef SPARTA_BIGBIG
+  (void) n;
+  return true;
+#else
+  return n <= MAXSMALLINT;
+#endif
+}
+
+#define DENSE_PLIST_ERROR "Per-processor particle list or collision scratch " \
+  "in the dense layout needs more than 2^31 entries; use package kokkos " \
+  "plist flat or sliced, or build with -DSPARTA_BIGBIG"
+
 /* ----------------------------------------------------------------------
    per-cell particle list, and per-cell scratch shaped like it
 

@@ -412,6 +412,7 @@ class CollideVSSKokkos : public CollideVSS {
   int find_nn_subcell(rand_type &, int, int, int, int, int) const;
 
   void grow_subcell_views();
+  void check_dense(bigint);
   int subcell_bound(int) const;
 
   // VSS specific
