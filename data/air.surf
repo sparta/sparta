@@ -17,17 +17,22 @@ R S 0.5 0.0
 
 
 # N + O --> NO
-O --> NO
-E S 0.25 1.043e-18
+# This block is commented out: together with the O2 and N2 blocks above
+# it makes the total probability for O and N 1.5 (1.25 without NO), and
+# SPARTA stops with "Surface reaction probability for a species > 1.0".
+# Its O/N --> NULL lines also remain active when NO is not a species.
+# To use it, scale all O and N probabilities so that each sums to 1.
+#O --> NO
+#E S 0.25 1.043e-18
 
-N --> NO
-E S 0.25 1.043e-18
+#N --> NO
+#E S 0.25 1.043e-18
 
-O --> NULL
-R S 0.25 0.0
+#O --> NULL
+#R S 0.25 0.0
 
-N --> NULL
-R S 0.25 0.0
+#N --> NULL
+#R S 0.25 0.0
 
 
 #ions recombination

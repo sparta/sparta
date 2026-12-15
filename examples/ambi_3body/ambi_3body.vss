@@ -1,6 +1,6 @@
 # VSS collision model parameters (subset of air.vss)
 
-# diameter (mass)
+# diameter (distance)
 # omega (unitless)
 # tref (temperature)
 # alpha (unitless)

@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 4 MPI task(s)
 ################################################################################
 # thermal gas in a 3d box with collisions and reactions
@@ -20,14 +20,14 @@ boundary	    rr rr rr
 create_box  	    0 0.0001 0 0.0001 0 0.0001
 Created orthogonal box = (0 0 0) to (0.0001 0.0001 0.0001)
 create_grid 	    10 10 10
-WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/runner/work/sparta/sparta/src/grid.cpp:473)
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/runner/work/sparta/sparta/src/grid.cpp:498)
 Created 1000 child grid cells
-  CPU time = 0.00205981 secs
-  create/ghost percent = 94.305 5.69498
+  CPU time = 0.000672473 secs
+  create/ghost percent = 93.3547 6.64532
 balance_grid        rcb part
 Balance grid migrated 740 cells
-  CPU time = 0.00114597 secs
-  reassign/sort/migrate/ghost percent = 49.0399 0.678202 20.0193 30.2626
+  CPU time = 0.000553016 secs
+  reassign/sort/migrate/ghost percent = 59.2348 0.303065 19.5378 20.9243
 
 species		    air.species N2 N
 mixture		    air N2 N vstream 0.0 0.0 0.0 temp 20000.0
@@ -42,7 +42,7 @@ react               tce air.tce
 
 create_particles    air n 10000 twopass
 Created 10000 particles
-  CPU time = 0.00177956 secs
+  CPU time = 0.000998536 secs
 
 # per-grid-cell tallies of gas collisions and reactions
 
@@ -65,66 +65,69 @@ Memory usage per proc in Mbytes:
   particles (ave,min,max) = 1.5625 1.5625 1.5625
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
   surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0.0896454 0.0896454 0.0896454
   total     (ave,min,max) = 3.16594 3.16594 3.16594
 Step Np Natt Ncoll Nreact c_temp c_sumcc c_sumcr 
        0    10000        0        0        0    19847.392            0            0 
-     100    10187      998      269        0    18979.069          269            0 
-     200    10362     1020      239        2     18220.89          237            2 
-     300    10529     1067      259        2    17415.447          257            2 
-     400    10658     1079      260        0    16700.368          260            0 
-     500    10778     1097      246        1    15978.454          245            1 
-Loop time of 0.292439 on 4 procs for 500 steps with 10778 particles
-Performance: 1709.759 timesteps/s, 18.428 Mparticle-step/s
+     100    10183      998      240        3    18882.536          237            3 
+     200    10356     1030      261        2    18161.622          259            2 
+     300    10522     1035      236        2    17264.534          234            2 
+     400    10664     1074      256        0    16593.426          256            0 
+     500    10786     1104      260        0    16164.146          260            0 
+Loop time of 0.171402 on 4 procs for 500 steps with 10786 particles
+Performance: 2917.121 timesteps/s, 31.464 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.20483    | 0.20772    | 0.21009    |   0.4 | 71.03
-Coll    | 0.026371   | 0.02658    | 0.02671    |   0.1 |  9.09
-Sort    | 0.0047512  | 0.004797   | 0.0048304  |   0.0 |  1.64
-Comm    | 0.040441   | 0.041421   | 0.041872   |   0.3 | 14.16
+Move    | 0.11532    | 0.11682    | 0.12024    |   0.6 | 68.16
+Coll    | 0.012157   | 0.012196   | 0.012275   |   0.0 |  7.12
+Sort    | 0.0012343  | 0.0012574  | 0.0012802  |   0.0 |  0.73
+Comm    | 0.031219   | 0.031388   | 0.031559   |   0.1 | 18.31
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.00024169 | 0.00036943 | 0.00074573 |   0.0 |  0.13
-Other   |            | 0.01155    |            |       |  3.95
+Output  | 0.00015131 | 0.00021534 | 0.00039418 |   0.0 |  0.13
+MPI Sync| 0.0062027  | 0.0094812  | 0.010905   |   2.0 |  5.53
+Other   |            | 4.423e-05  |            |       |  0.03
 
-Particle moves    = 5212700 (5.21M)
-Cells touched     = 24150571 (24.2M)
-Particle comms    = 1312904 (1.31M)
-Boundary collides = 2072594 (2.07M)
+Particle moves    = 5211506 (5.21M)
+Cells touched     = 24377257 (24.4M)
+Particle comms    = 1310848 (1.31M)
+Boundary collides = 2066112 (2.07M)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 514360 (0.514M)
-Collide occurs    = 129535 (0.13M)
-Reactions         = 778 (0.778K)
+Collide attempts  = 514131 (0.514M)
+Collide occurs    = 128778 (0.129M)
+Reactions         = 786 (0.786K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 4.45623e+06
-Particle-moves/step: 10425.4
-Cell-touches/particle/step: 4.63303
-Particle comm iterations/step: 2.994
-Particle fraction communicated: 0.251866
-Particle fraction colliding with boundary: 0.397605
+Particle-moves/CPUsec/proc: 7.6013e+06
+Particle-moves/step: 10423
+Cell-touches/particle/step: 4.67758
+Particle comm iterations/step: 2.992
+Particle fraction communicated: 0.25153
+Particle fraction colliding with boundary: 0.396452
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 0.0986744
-Collisions/particle/step: 0.0248499
-Reactions/particle/step: 0.000149251
+Collision-attempts/particle/step: 0.0986531
+Collisions/particle/step: 0.0247103
+Reactions/particle/step: 0.00015082
 
 Gas reaction tallies:
   style tce #-of-reactions 45
-  reaction N2 + N2 --> N + N + N2: 577
-  reaction N2 + N --> N + N + N: 201
+  reaction N2 + N2 --> N + N + N2: 580
+  reaction N2 + N --> N + N + N: 206
 
-Particles: 2694.5 ave 2767 max 2647 min
-Histogram: 1 1 0 0 1 0 0 0 0 1
+Particles: 2696.5 ave 2735 max 2616 min
+Histogram: 1 0 0 0 0 0 0 1 0 2
 Cells:      250 ave 250 max 250 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
-GhostCell: 172.5 ave 240 max 110 min
-Histogram: 1 0 0 0 2 0 0 0 0 1
-EmptyCell: 62.5 ave 130 max 0 min
-Histogram: 1 0 0 0 2 0 0 0 0 1
+GhostCell: 110 ave 110 max 110 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+WARNING: Summed TCE reaction probability exceeded 1.0 during this run, e.g. at reaction N2 + N --> N + N + N: the Arrhenius rates exceed the collision rate at some collision energies, so this reaction and any listed after it for the same reactants are under-sampled; this is independent of timestep and fnum (/home/runner/work/sparta/sparta/src/react_tce.cpp:87)
