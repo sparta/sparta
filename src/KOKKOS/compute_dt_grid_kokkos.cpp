@@ -94,7 +94,7 @@ void ComputeDtGridKokkos::compute_per_grid_kokkos()
       ctau->invoked_flag |= INVOKED_PER_GRID;
     }
     if (ctau->post_process_grid_flag)
-      computeKKBase->post_process_grid_kokkos(tau_index,1,DAT::t_float_2d_lr(),NULL,DAT::t_float_1d_strided());
+      computeKKBase->post_process_grid_kokkos(tau_index,1,DAT::t_float_2d_lr_big(),NULL,DAT::t_float_1d_strided_big());
 
     if (tau_index == 0 || ctau->post_process_grid_flag)
       copy_source(d_tau_vector,computeKKBase->d_vector_grid,nglocal);
@@ -130,7 +130,7 @@ void ComputeDtGridKokkos::compute_per_grid_kokkos()
       ctemp->invoked_flag |= INVOKED_PER_GRID;
     }
     if (ctemp->post_process_grid_flag)
-      computeKKBase->post_process_grid_kokkos(temp_index,1,DAT::t_float_2d_lr(),NULL,DAT::t_float_1d_strided());
+      computeKKBase->post_process_grid_kokkos(temp_index,1,DAT::t_float_2d_lr_big(),NULL,DAT::t_float_1d_strided_big());
 
     if (temp_index == 0 || ctemp->post_process_grid_flag)
       copy_source(d_temp_vector,computeKKBase->d_vector_grid,nglocal);
@@ -166,7 +166,7 @@ void ComputeDtGridKokkos::compute_per_grid_kokkos()
       cusq->invoked_flag |= INVOKED_PER_GRID;
     }
     if (cusq->post_process_grid_flag)
-      computeKKBase->post_process_grid_kokkos(usq_index,1,DAT::t_float_2d_lr(),NULL,DAT::t_float_1d_strided());
+      computeKKBase->post_process_grid_kokkos(usq_index,1,DAT::t_float_2d_lr_big(),NULL,DAT::t_float_1d_strided_big());
 
     if (usq_index == 0 || cusq->post_process_grid_flag)
       copy_source(d_usq_vector,computeKKBase->d_vector_grid,nglocal);
@@ -202,7 +202,7 @@ void ComputeDtGridKokkos::compute_per_grid_kokkos()
       cvsq->invoked_flag |= INVOKED_PER_GRID;
     }
     if (cvsq->post_process_grid_flag)
-      computeKKBase->post_process_grid_kokkos(vsq_index,1,DAT::t_float_2d_lr(),NULL,DAT::t_float_1d_strided());
+      computeKKBase->post_process_grid_kokkos(vsq_index,1,DAT::t_float_2d_lr_big(),NULL,DAT::t_float_1d_strided_big());
 
     if (vsq_index == 0 || cvsq->post_process_grid_flag)
       copy_source(d_vsq_vector,computeKKBase->d_vector_grid,nglocal);
@@ -238,7 +238,7 @@ void ComputeDtGridKokkos::compute_per_grid_kokkos()
       cwsq->invoked_flag |= INVOKED_PER_GRID;
     }
     if (cwsq->post_process_grid_flag)
-      computeKKBase->post_process_grid_kokkos(wsq_index,1,DAT::t_float_2d_lr(),NULL,DAT::t_float_1d_strided());
+      computeKKBase->post_process_grid_kokkos(wsq_index,1,DAT::t_float_2d_lr_big(),NULL,DAT::t_float_1d_strided_big());
 
     if (wsq_index == 0 || cwsq->post_process_grid_flag)
       copy_source(d_wsq_vector,computeKKBase->d_vector_grid,nglocal);

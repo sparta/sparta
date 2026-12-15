@@ -40,7 +40,7 @@ class FixFieldGridKokkos : public FixFieldGrid, public KokkosBase {
   void compute_field() override;
 
  private:
-  DAT::tdual_float_2d_lr k_array_grid;
+  DAT::tdual_float_2d_lr_big k_array_grid;
 };
 
 }

@@ -229,11 +229,14 @@ void CreateParticlesKokkos::create_local(bigint np)
 
   Kokkos::View<int*, DeviceType> d_keep("cand_keep", ncands);
   Kokkos::View<int*, DeviceType> d_isp("cand_isp", ncands);
-  Kokkos::View<double*[3], DeviceType> d_x("cand_x", ncands);
+  // ncands x 3 can exceed 2^31 when most particles are created at once
+  KKBigViewFixedLast<double,1,3,DeviceType::array_layout,DeviceType::memory_space>
+    d_x("cand_x", ncands);
   Kokkos::View<double*, DeviceType> d_erot("cand_erot", ncands);
   Kokkos::View<double*, DeviceType> d_evib("cand_evib", ncands);
   Kokkos::View<int*, DeviceType> d_id("cand_id", ncands);
-  Kokkos::View<double*[3], DeviceType> d_v("cand_v", ncands);
+  KKBigViewFixedLast<double,1,3,DeviceType::array_layout,DeviceType::memory_space>
+    d_v("cand_v", ncands);
   auto h_keep = Kokkos::create_mirror_view(d_keep);
   auto h_isp = Kokkos::create_mirror_view(d_isp);
   auto h_x = Kokkos::create_mirror_view(d_x);
@@ -247,7 +250,7 @@ void CreateParticlesKokkos::create_local(bigint np)
   const int ncands_custom = nfix_update_custom ? ncands : 0;
   Kokkos::View<double*, Kokkos::HostSpace>
     h_tempscale("cand_tempscale", ncands_custom);
-  Kokkos::View<double*[3], Kokkos::HostSpace>
+  KKBigViewFixedLast<double,1,3,Kokkos::LayoutRight,Kokkos::HostSpace>
     h_vstream_custom("cand_vstream_custom", ncands_custom);
 
   for (int icell = 0; icell < nglocal; icell++) {

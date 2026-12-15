@@ -224,7 +224,7 @@ MI300X/MI300A GPUs:
 
 .. parsed-literal::
 
-   cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake   -DKokkos_ARCH_VEGA90A=OFF -DKokkos_ARCH_AMD_GFX942=ON   /path/to/sparta/cmake
+   cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake   -DKokkos_ARCH_AMD_GFX90A=OFF -DKokkos_ARCH_AMD_GFX942=ON   /path/to/sparta/cmake
    make
 
 **For Intel GPUs using SYCL:**

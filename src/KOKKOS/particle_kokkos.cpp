@@ -331,6 +331,7 @@ void ParticleKokkos::sort_kokkos()
     if (grid_kk->d_plist.flat || ngrid > int(d_plist.d_dense.extent(0)) ||
         maxcellcount > int(d_plist.d_dense.extent(1))) {
       d_plist = {};
+      if (!dense_fits((bigint) ngrid*maxcellcount)) error->one(FLERR,DENSE_PLIST_ERROR);
       grid_kk->d_plist.realloc_dense(ngrid,maxcellcount);
       d_plist = grid_kk->d_plist;
     }
@@ -373,6 +374,7 @@ void ParticleKokkos::sort_kokkos()
               static_cast<int> (maxcellcount*CELLCOUNT_GROWTH));
 
         d_plist = {};
+        if (!dense_fits((bigint) ngrid*maxcellcount)) error->one(FLERR,DENSE_PLIST_ERROR);
         grid_kk->d_plist.realloc_dense(ngrid,maxcellcount);
         d_plist = grid_kk->d_plist;
 
@@ -474,7 +476,7 @@ void ParticleKokkos::sort_kokkos()
         for (int m = 0; m < ncustom_iarray; m++) {
           auto d_src = k_eiarray.view_host()[m].k_view.view_device();
           const int ncol = d_src.extent(1);
-          DAT::t_int_2d d_tmp(Kokkos::view_alloc("reorder:custom_iarray",
+          DAT::t_int_2d_big d_tmp(Kokkos::view_alloc("reorder:custom_iarray",
                                                  Kokkos::WithoutInitializing),l_nlocal,ncol);
           Kokkos::parallel_for(l_nlocal, KOKKOS_LAMBDA(int i) {
             for (int k = 0; k < ncol; k++) d_tmp(i,k) = d_src(l_sorted_id[i],k);
@@ -496,7 +498,7 @@ void ParticleKokkos::sort_kokkos()
         for (int m = 0; m < ncustom_darray; m++) {
           auto d_src = k_edarray.view_host()[m].k_view.view_device();
           const int ncol = d_src.extent(1);
-          DAT::t_float_2d d_tmp(Kokkos::view_alloc("reorder:custom_darray",
+          DAT::t_float_2d_big d_tmp(Kokkos::view_alloc("reorder:custom_darray",
                                                    Kokkos::WithoutInitializing),l_nlocal,ncol);
           Kokkos::parallel_for(l_nlocal, KOKKOS_LAMBDA(int i) {
             for (int k = 0; k < ncol; k++) d_tmp(i,k) = d_src(l_sorted_id[i],k);
@@ -905,7 +907,7 @@ void ParticleKokkos::post_weight()
       for (int m = 0; m < ncustom_iarray; m++) {
         auto d_src = k_eiarray.view_host()[m].k_view.view_device();
         const int ncol = d_src.extent(1);
-        DAT::t_int_2d d_tmp(Kokkos::view_alloc("post_weight:custom_iarray",
+        DAT::t_int_2d_big d_tmp(Kokkos::view_alloc("post_weight:custom_iarray",
                                                Kokkos::WithoutInitializing),nlocal,ncol);
         Kokkos::parallel_for(nlocal, KOKKOS_LAMBDA(int i) {
           for (int k = 0; k < ncol; k++) d_tmp(i,k) = d_src(d_map[i].i,k);
@@ -927,7 +929,7 @@ void ParticleKokkos::post_weight()
       for (int m = 0; m < ncustom_darray; m++) {
         auto d_src = k_edarray.view_host()[m].k_view.view_device();
         const int ncol = d_src.extent(1);
-        DAT::t_float_2d d_tmp(Kokkos::view_alloc("post_weight:custom_darray",
+        DAT::t_float_2d_big d_tmp(Kokkos::view_alloc("post_weight:custom_darray",
                                                  Kokkos::WithoutInitializing),nlocal,ncol);
         Kokkos::parallel_for(nlocal, KOKKOS_LAMBDA(int i) {
           for (int k = 0; k < ncol; k++) d_tmp(i,k) = d_src(d_map[i].i,k);
@@ -1384,7 +1386,7 @@ void ParticleKokkos::post_weight_device()
     for (int m = 0; m < ncustom_iarray; m++) {
       auto d_src = k_eiarray.view_host()[m].k_view.view_device();
       const int ncol = d_src.extent(1);
-      DAT::t_int_2d d_tmp("post_weight:cust_ia",nnew,ncol);
+      DAT::t_int_2d_big d_tmp("post_weight:cust_ia",nnew,ncol);
       Kokkos::parallel_for(nold, KOKKOS_LAMBDA(const int i) {
         for (int k = 0; k < d_count[i]; k++)
           for (int c = 0; c < ncol; c++) d_tmp(d_offset[i]+k,c) = d_src(i,c);
@@ -1402,7 +1404,7 @@ void ParticleKokkos::post_weight_device()
     for (int m = 0; m < ncustom_darray; m++) {
       auto d_src = k_edarray.view_host()[m].k_view.view_device();
       const int ncol = d_src.extent(1);
-      DAT::t_float_2d d_tmp("post_weight:cust_da",nnew,ncol);
+      DAT::t_float_2d_big d_tmp("post_weight:cust_da",nnew,ncol);
       Kokkos::parallel_for(nold, KOKKOS_LAMBDA(const int i) {
         for (int k = 0; k < d_count[i]; k++)
           for (int c = 0; c < ncol; c++) d_tmp(d_offset[i]+k,c) = d_src(i,c);

@@ -378,7 +378,7 @@ NOTE: To build with Kokkos support for AMD GPUs, ROCm software version
 The kokkos\_hip.cmake preset targets AMD MI250X GPUs (GFX90A). Common AMD
 GPU models and their Kokkos arch flags are:
 
-* MI250X/MI250/MI210      ->  -DKokkos\_ARCH\_VEGA90A=ON (default in kokkos\_hip.cmake)
+* MI250X/MI250/MI210      ->  -DKokkos\_ARCH\_AMD\_GFX90A=ON (default in kokkos\_hip.cmake)
 * MI300X/MI300A           ->  -DKokkos\_ARCH\_AMD\_GFX942=ON
 * RX 7900 XTX (RDNA3)    ->  -DKokkos\_ARCH\_AMD\_GFX1100=ON
 
@@ -399,7 +399,7 @@ Build for MI300X GPUs (override the default MI250X arch):
 
    mkdir build
    cd build
-   cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake   -DKokkos_ARCH_VEGA90A=OFF -DKokkos_ARCH_AMD_GFX942=ON   /path/to/sparta/cmake
+   cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake   -DKokkos_ARCH_AMD_GFX90A=OFF -DKokkos_ARCH_AMD_GFX942=ON   /path/to/sparta/cmake
    make -j 4
 
 For AMD MI300A APU systems using Cray MPICH (e.g. El Capitan):
@@ -726,6 +726,8 @@ As described above, the CMake option Kokkos\_ARCH\_\ *TYPE*\ =ON enables compile
 +------------------+-----------------+---------------------------------------------------------+
 | ARMV9\_GRACE     | HOST            | ARMv9 NVIDIA Grace CPU                                  |
 +------------------+-----------------+---------------------------------------------------------+
+| ARMV9\_VERA      | HOST            | ARMv9 NVIDIA Vera CPU                                   |
++------------------+-----------------+---------------------------------------------------------+
 | SNB              | HOST            | Intel Sandy/Ivy Bridge CPUs                             |
 +------------------+-----------------+---------------------------------------------------------+
 | HSW              | HOST            | Intel Haswell CPUs                                      |
@@ -739,8 +741,6 @@ As described above, the CMake option Kokkos\_ARCH\_\ *TYPE*\ =ON enables compile
 | SKL              | HOST            | Intel Skylake Client CPUs                               |
 +------------------+-----------------+---------------------------------------------------------+
 | SKX              | HOST            | Intel Skylake Xeon Server CPUs (AVX512)                 |
-+------------------+-----------------+---------------------------------------------------------+
-| KNC              | HOST            | Intel Knights Corner Xeon Phi                           |
 +------------------+-----------------+---------------------------------------------------------+
 | KNL              | HOST            | Intel Knights Landing Xeon Phi                          |
 +------------------+-----------------+---------------------------------------------------------+
@@ -796,6 +796,8 @@ As described above, the CMake option Kokkos\_ARCH\_\ *TYPE*\ =ON enables compile
 +------------------+-----------------+---------------------------------------------------------+
 | BLACKWELL103     | GPU             | NVIDIA Blackwell generation CC 10.3                     |
 +------------------+-----------------+---------------------------------------------------------+
+| RUBIN107         | GPU             | NVIDIA Rubin generation CC 10.7                         |
++------------------+-----------------+---------------------------------------------------------+
 | BLACKWELL120     | GPU             | NVIDIA Blackwell generation CC 12.0                     |
 +------------------+-----------------+---------------------------------------------------------+
 | BLACKWELL121     | GPU             | NVIDIA Blackwell generation CC 12.1                     |
@@ -844,10 +846,12 @@ As described above, the CMake option Kokkos\_ARCH\_\ *TYPE*\ =ON enables compile
 +------------------+-----------------+---------------------------------------------------------+
 | INTEL\_DG2       | GPU             | Intel GPU DG2                                           |
 +------------------+-----------------+---------------------------------------------------------+
+| INTEL\_BMG       | GPU             | Intel GPU Battlemage                                    |
++------------------+-----------------+---------------------------------------------------------+
 |                  |                 |                                                         |
 +------------------+-----------------+---------------------------------------------------------+
 
-This list was last updated for version 5.2.2 of the Kokkos library.
+This list was last updated for version 5.3.1 of the Kokkos library.
 
 The CMake option Kokkos\_ENABLE\_CUDA\_\ *OPTION* enables additional
 options for CUDA. For example, the CMake option

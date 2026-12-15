@@ -357,7 +357,7 @@ int ComputeReduceKokkos::setup_values(int m)
     KokkosBase *ckk = dynamic_cast<KokkosBase*>(c);
     if (!ckk) return 0;
 
-    DAT::t_float_1d_strided d_src;
+    DAT::t_float_1d_strided_big d_src;
 
     if (flavor[m] == PARTICLE) {
 
@@ -419,8 +419,8 @@ int ComputeReduceKokkos::setup_values(int m)
       //   post_process_grid(aidx,1,NULL,NULL,NULL,1)
 
       if (c->post_process_grid_flag)
-        ckk->post_process_grid_kokkos(aidx,1,DAT::t_float_2d_lr(),NULL,
-                                      DAT::t_float_1d_strided());
+        ckk->post_process_grid_kokkos(aidx,1,DAT::t_float_2d_lr_big(),NULL,
+                                      DAT::t_float_1d_strided_big());
 
       // a post-processing compute writes its answer to d_vector_grid
       //   regardless of aidx, matching the host's cvec/carray choice
@@ -463,7 +463,7 @@ int ComputeReduceKokkos::setup_values(int m)
     KokkosBase *fkk = dynamic_cast<KokkosBase*>(fix);
     if (!fkk) return 0;
 
-    DAT::t_float_1d_strided d_src;
+    DAT::t_float_1d_strided_big d_src;
 
     if (flavor[m] == PARTICLE) {
       if (aidx == 0) {
@@ -606,7 +606,7 @@ int ComputeReduceKokkos::setup_values(int m)
      d_values, so taking the local copy afterwards is mandatory
 ------------------------------------------------------------------------- */
 
-void ComputeReduceKokkos::gather_float(DAT::t_float_1d_strided d_src)
+void ComputeReduceKokkos::gather_float(DAT::t_float_1d_strided_big d_src)
 {
   if (nelements == 0) return;
   auto l_values = d_values;
@@ -632,7 +632,7 @@ void ComputeReduceKokkos::gather_int_vec(DAT::t_int_1d d_src)
 
 /* ---------------------------------------------------------------------- */
 
-void ComputeReduceKokkos::gather_int_array(DAT::t_int_2d_lr d_src, int acol)
+void ComputeReduceKokkos::gather_int_array(DAT::t_int_2d_lr_big d_src, int acol)
 {
   if (nelements == 0) return;
   auto l_values = d_values;
