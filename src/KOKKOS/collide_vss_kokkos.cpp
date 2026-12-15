@@ -651,7 +651,12 @@ void CollideVSSKokkos::collisions()
 #ifndef SPARTA_KOKKOS_EXACT
     particle_kk->compress_migrate(ndelete,dellist);
 #else
+    // the collision kernel left the particles claimed on the device; compress
+    //   on current host data and claim the result, as CommKokkos does for its
+    //   EXACT compress.  copy_custom() handles the custom attributes itself
+    particle_kk->sync(Host,PARTICLE_MASK);
     particle->compress_reactions(ndelete,dellist);
+    particle_kk->modify(Host,PARTICLE_MASK);
 #endif
   }
   if (react) {
