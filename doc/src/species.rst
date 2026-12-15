@@ -72,7 +72,7 @@ by whitespace:
 
 .. parsed-literal::
 
-   species-ID prop1 prop2 ... prop9 prop10
+   species-ID prop1 prop2 ... prop9
 
 The species-ID is a string that will be matched against the requested
 species-ID, as described above.  The properties are as follows:

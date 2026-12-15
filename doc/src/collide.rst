@@ -125,7 +125,7 @@ sphere) interactions, which converts the VSS model into a VHS model.
 The *file* argument is for a collision data file which contains
 definitions of VSS model parameters for some number of species.
 Example files are included in the data directory of the SPARTA
-distribution, with a "\*.css" suffix.  The file can contain species not
+distribution, with a "\*.vss" suffix.  The file can contain species not
 used by this simulation; they will simply be ignored.  All species
 currently defined by the simulation must be present in the file.
 
