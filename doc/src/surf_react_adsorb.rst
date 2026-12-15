@@ -39,7 +39,7 @@ surf\_react adsorb/kk command
        surf = surface elements = triangles in 3d, lines in 2d
 
 * temp = temperature of the surface
-  n\_sites = # of available adsorption sites per unit area (3D) or length (2D)
+  n\_sites = # of available adsorption sites per unit area (3D or 2D axisymmetric) or length (2D)
 * adsp1,adsp2,... = list of species that can adsorb on surface
 
 
@@ -107,8 +107,14 @@ When a particle adsorbs on the surface, a gas particle is deleted and
 the number of adsorbed particles of that particular species is
 incremented.  When a particle desorbs from the surface, a new gas
 particle is created and the surface count is decremented.  The exact
-location of the adsorbed particles is not stored; they are assumed to
+location of the adsorbed particles is not stored; they are assumed to be
 uniformly distributed across the surface element.
+
+For a 2d axisymmetric model, the area of a line element or box face is
+the area of the surface it sweeps out when revolved around the :math:`y = 0`
+axis, the same area that the :doc:`compute surf <compute_surf>` and
+:doc:`fix emit/face <fix_emit_face>` commands use.  Desorbed particles
+are placed uniformly over that revolved area.
 
 One of three options is specified by the *model* keyword: *gs* or *ps*
 or *gs/ps*\ .  This specifies one of two types of reactions to perform,

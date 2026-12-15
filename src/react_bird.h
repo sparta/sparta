@@ -89,7 +89,10 @@ class ReactBird : public React {
   void readfile(char *);
   int readone(char *, char *, int &, int &);
   void check_duplicate();
+  double rotational_share(double, double, double &);
+  void check_rotational_share();
   int tce_bounds_checked;      // 1 if check_tce_bounds() already ran
+  int rotshare_checked;        // 1 if check_rotational_share() already ran
   void check_tce_bounds();
   void print_reaction(char *, char *);
   void print_reaction(OneReaction *);

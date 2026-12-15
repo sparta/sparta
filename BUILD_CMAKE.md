@@ -86,6 +86,12 @@ before running cmake.
   * Selected compiler flags used when building object files for `spa_$SPARTA_MACHINE`.
 * SPARTA_DEFAULT_CXX_COMPILE_FLAGS
   * Default compiler flags used when building object files for `spa_$SPARTA_MACHINE`.
+    Setting it replaces the defaults (`-DSPARTA_GZIP`); to add flags, set
+    SPARTA_CXX_COMPILE_FLAGS instead.
+* SPARTA_SIZES
+  * Integer sizes, as described in `src/spatype.h`: small, big (the default)
+    or bigbig, for more than ~2 billion grid cells; the same as
+    `-DSPARTA_SMALL`, `-DSPARTA_BIG` or `-DSPARTA_BIGBIG` in a make build.
 * SPARTA_LIST_PKGS
   * Print the SPARTA packages and exit.
 * SPARTA_LIST_TPLS
@@ -127,7 +133,12 @@ cmake -DBUILD_<NAME>_TPL=[ON|OFF] /path/to/sparta/cmake
 
 ### Specifying build flags via the command line
 ```bash
-cmake -DSPARTA_DEFAULT_CXX_COMPILE_FLAGS=<FLAGS> /path/to/sparta/cmake
+cmake -DSPARTA_CXX_COMPILE_FLAGS=<FLAGS> /path/to/sparta/cmake
+```
+
+### Selecting 64-bit grid cell and surface IDs (BIGBIG)
+```bash
+cmake -DSPARTA_SIZES=bigbig /path/to/sparta/cmake
 ```
 
 ### Specifying multiple ctest configurations via the command line

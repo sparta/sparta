@@ -23,12 +23,12 @@ create_box          0.0 0.001 0.0 0.001 0.0 0.001
 Created orthogonal box = (0 0 0) to (0.001 0.001 0.001)
 create_grid         10 10 10
 Created 1000 child grid cells
-  CPU time = 0.00107257 secs
-  create/ghost percent = 69.551 30.449
+  CPU time = 0.000841834 secs
+  create/ghost percent = 78.0341 21.9659
 balance_grid        rcb cell
 Balance grid migrated 0 cells
-  CPU time = 0.000265259 secs
-  reassign/sort/migrate/ghost percent = 54.892 2.45119 7.53716 35.1196
+  CPU time = 0.000253868 secs
+  reassign/sort/migrate/ghost percent = 59.1524 0.755117 7.15963 32.9329
 
 global              nrho 1.0e22 fnum 1.0e8
 
@@ -52,7 +52,7 @@ react               tce ambi_3body.tce
 
 create_particles    gas n 0 twopass
 Created 100000 particles
-  CPU time = 0.0367914 secs
+  CPU time = 0.0266845 secs
 
 timestep            1.0e-9
 
@@ -61,7 +61,7 @@ stats_style         step cpu np nattempt ncoll nreact                     c_c[1]
 stats               50
 
 run                 500
-WARNING: Single-group ambipolar collisions are inefficient; grouping electrons separately (e.g. collide ... species) is recommended (/tmp/claude-0/-home-user-sparta/6123e18b-95dc-57b3-8d79-a474c7818aa8/scratchpad/v7/r3/F-mpi/src/collide.cpp:386)
+WARNING: Single-group ambipolar collisions are inefficient; grouping electrons separately (e.g. collide ... species) is recommended (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/collide.cpp:393)
 Memory usage per proc in Mbytes:
   particles (ave,min,max) = 14 14 14
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
@@ -70,48 +70,48 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 15.5138 15.5138 15.5138
 Step CPU Np Natt Ncoll Nreact c_c[1] c_c[2] c_c[3] c_c[4] 
        0            0   100000        0        0        0        50060        29971        19969            0 
-      50    1.5989513   100499   221358    15138        9        49561        30969        19969            0 
-     100    3.5160322   100974   222952    15337        8        49086        31919        19969            0 
-     150    5.2600973   101443   224931    15419       12        48617        32857        19969            0 
-     200    7.5230748   101881   226552    15426       16        48179        33733        19969            0 
-     250    9.5015973   102337   228072    15355       11        47723        34645        19969            0 
-     300    11.348969   102771   230036    15086        6        47289        35513        19969            0 
-     350    13.217492   103230   231486    15266        8        46830        36431        19969            0 
-     400    15.239257   103683   233476    15078        5        46377        37337        19969            0 
-     450    17.204526   104127   234979    15315        8        45933        38225        19969            0 
-     500    19.223107   104561   236442    15140        6        45499        39093        19969            0 
-Loop time of 19.2232 on 1 procs for 500 steps with 104561 particles
-Performance: 26.010 timesteps/s, 2.720 Mparticle-step/s
+      50    1.1919153   100474   221374    15134        9        49586        30919        19969            0 
+     100    2.4099868   100922   222995    15345        9        49138        31815        19969            0 
+     150    3.7734213   101327   224636    15491       10        48733        32625        19969            0 
+     200     5.028564   101708   225778    15070       13        48352        33387        19969            0 
+     250    6.2309651   102145   227525    15276       10        47915        34261        19969            0 
+     300    7.5309387   102583   228856    15138       11        47477        35137        19969            0 
+     350    8.7618496   103001   230888    15171        8        47059        35973        19969            0 
+     400    9.8846173   103439   232289    15349       12        46621        36849        19969            0 
+     450    11.060504   103851   233841    15232       11        46209        37673        19969            0 
+     500     12.25435   104266   235367    15457        9        45794        38503        19969            0 
+Loop time of 12.2545 on 1 procs for 500 steps with 104266 particles
+Performance: 40.801 timesteps/s, 4.254 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.94913    | 0.94913    | 0.94913    |   0.0 |  4.94
-Coll    | 17.77      | 17.77      | 17.77      |   0.0 | 92.44
-Sort    | 0.48948    | 0.48948    | 0.48948    |   0.0 |  2.55
-Comm    | 0.0017179  | 0.0017179  | 0.0017179  |   0.0 |  0.01
+Move    | 0.68834    | 0.68834    | 0.68834    |   0.0 |  5.62
+Coll    | 11.293     | 11.293     | 11.293     |   0.0 | 92.15
+Sort    | 0.26434    | 0.26434    | 0.26434    |   0.0 |  2.16
+Comm    | 0.0012267  | 0.0012267  | 0.0012267  |   0.0 |  0.01
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.010563   | 0.010563   | 0.010563   |   0.0 |  0.05
-MPI Sync| 0.0020425  | 0.0020425  | 0.0020425  |   0.0 |  0.01
-Other   |            | 0.0003287  |            |       |  0.00
+Output  | 0.0059514  | 0.0059514  | 0.0059514  |   0.0 |  0.05
+MPI Sync| 0.0014803  | 0.0014803  | 0.0014803  |   0.0 |  0.01
+Other   |            | 0.0002631  |            |       |  0.00
 
-Particle moves    = 51156818 (51.2M)
-Cells touched     = 56145895 (56.1M)
+Particle moves    = 51076390 (51.1M)
+Cells touched     = 56056808 (56.1M)
 Particle comms    = 0 (0K)
 Boundary collides = 0 (0K)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 114087372 (114M)
-Collide occurs    = 7630993 (7.63M)
-Reactions         = 4573 (4.57K)
+Collide attempts  = 113777997 (114M)
+Collide occurs    = 7633291 (7.63M)
+Reactions         = 4282 (4.28K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 2.66121e+06
-Particle-moves/step: 102314
-Cell-touches/particle/step: 1.09753
+Particle-moves/CPUsec/proc: 4.16797e+06
+Particle-moves/step: 102153
+Cell-touches/particle/step: 1.09751
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
 Particle fraction colliding with boundary: 0
@@ -119,16 +119,16 @@ Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 2.23015
-Collisions/particle/step: 0.149169
-Reactions/particle/step: 8.93918e-05
+Collision-attempts/particle/step: 2.2276
+Collisions/particle/step: 0.149449
+Reactions/particle/step: 8.38352e-05
 
 Gas reaction tallies:
   style tce #-of-reactions 2
-  reaction O2 + O2+ --> O + O2+ + O: 4567
-  reaction O + O --> O2 + O2+: 6
+  reaction O2 + O2+ --> O + O2+ + O: 4274
+  reaction O + O --> O2 + O2+: 8
 
-Particles: 104561 ave 104561 max 104561 min
+Particles: 104266 ave 104266 max 104266 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Cells:      1000 ave 1000 max 1000 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -136,4 +136,4 @@ GhostCell: 0 ave 0 max 0 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 EmptyCell: 0 ave 0 max 0 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
-WARNING: Summed TCE reaction probability exceeded 1.0 during this run, e.g. at reaction O + O --> O2 + O2+: the Arrhenius rates exceed the collision rate at some collision energies, so this reaction and any listed after it for the same reactants are under-sampled; this is independent of timestep and fnum (/tmp/claude-0/-home-user-sparta/6123e18b-95dc-57b3-8d79-a474c7818aa8/scratchpad/v7/r3/F-mpi/src/react_tce.cpp:87)
+WARNING: TCE reaction probability exceeded 1.0 during this run, e.g. at reaction O + O --> O2 + O2+: the Arrhenius rates exceed the collision rate at some collision energies, where the reactions of those reactants are under-sampled in proportion to their probabilities; this is independent of timestep and fnum (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/react_tce.cpp:105)

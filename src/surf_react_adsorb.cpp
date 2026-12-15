@@ -403,8 +403,19 @@ void SurfReactAdsorb::create_per_face_state()
 
     face_norm[iface][0] = face_norm[iface][1] = face_norm[iface][2] = 0.0;
     if (domain->dimension == 2) {
-      if (iface < 2) face_area[iface] = domain->prd[1];
-      else if (iface < 4) face_area[iface] = domain->prd[0];
+      // axisymmetric: x faces are annuli, y faces are cylinders
+      //   around the y = 0 axis, as in fix emit/face
+
+      double *lo = domain->boxlo;
+      double *hi = domain->boxhi;
+      if (domain->axisymmetric) {
+        if (iface < 2) face_area[iface] = MY_PI*(hi[1]*hi[1]-lo[1]*lo[1]);
+        else if (iface == 2) face_area[iface] = 2.0*MY_PI*lo[1]*domain->prd[0];
+        else if (iface == 3) face_area[iface] = 2.0*MY_PI*hi[1]*domain->prd[0];
+      } else {
+        if (iface < 2) face_area[iface] = domain->prd[1];
+        else if (iface < 4) face_area[iface] = domain->prd[0];
+      }
       if (iface == 0) face_norm[iface][0] = 1.0;
       else if (iface == 1) face_norm[iface][0] = -1.0;
       else if (iface == 2) face_norm[iface][1] = 1.0;
@@ -573,7 +584,8 @@ void SurfReactAdsorb::init()
       for (int isurf = me; isurf < nslocal; isurf += nprocs) {
         isr = lines[isurf].isr;
         if (isr >= 0 && surf->sr[isr] == this) {
-          area[m] = surf->line_size(&lines[isurf]);
+          if (domain->axisymmetric) area[m] = surf->axi_line_size(&lines[isurf]);
+          else area[m] = surf->line_size(&lines[isurf]);
           weight[m] = 1.0;
         }
         m++;
@@ -596,7 +608,9 @@ void SurfReactAdsorb::init()
       for (int isurf = 0; isurf < nsown; isurf++) {
         isr = mylines[isurf].isr;
         if (isr < 0 || surf->sr[isr] != this) continue;
-        area[isurf] = surf->line_size(&mylines[isurf]);
+        if (domain->axisymmetric)
+          area[isurf] = surf->axi_line_size(&mylines[isurf]);
+        else area[isurf] = surf->line_size(&mylines[isurf]);
         weight[isurf] = 1.0;
       }
     } else {
@@ -3546,6 +3560,13 @@ void SurfReactAdsorb::random_point(int isurf, double *x)
     double rand1 = random->uniform();
     double rand2 = random->uniform();
 
+    // axisymmetric: points on an x face are uniform over the annulus,
+    //   so the radius y is sampled with density proportional to y
+
+    if (domain->axisymmetric && (isurf == XLO || isurf == XHI) && hi[1] != lo[1])
+      rand1 = (sqrt(lo[1]*lo[1] + rand1*(hi[1]*hi[1]-lo[1]*lo[1])) - lo[1]) /
+        (hi[1]-lo[1]);
+
     switch (isurf) {
     case XLO:
       {
@@ -3606,6 +3627,13 @@ void SurfReactAdsorb::random_point(int isurf, double *x)
 
       p1 = lines[isurf].p1;
       p2 = lines[isurf].p2;
+
+      // axisymmetric: uniform over the band the line sweeps (density
+      //   proportional to the radius), as fix emit/surf samples it
+
+      if (domain->axisymmetric && p1[1] != p2[1])
+        rand = (sqrt(p1[1]*p1[1] + rand*(p2[1]*p2[1]-p1[1]*p1[1])) - p1[1]) /
+          (p2[1]-p1[1]);
 
       x[0] = p1[0] + rand * (p2[0] - p1[0]);
       x[1] = p1[1] + rand * (p2[1] - p1[1]);

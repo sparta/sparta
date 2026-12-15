@@ -42,7 +42,7 @@ class ReactBirdKokkos : public ReactBird {
   double extract_tally(int);
   void backup();
   void restore();
-  void check_prob_warn(int);
+  void check_prob_warn(int, int);
   virtual void end_of_run();
 
   // device flag set by attempt_kk() for an invalid summed react_prob
@@ -50,9 +50,15 @@ class ReactBirdKokkos : public ReactBird {
   // CollideVSSKokkos::init() aliases it to a slot of its per-pass scalars
   //   and passes the read-back value to check_prob_warn() each step
   // prob_warn_flag accumulates the flags, end_of_run() warns once per run
+  // d_prob_big = nlist - (lowest reaction index with a probability > 1,
+  //   or at which the pair's summed probability exceeded 1), 0 if none,
+  //   set with atomic_max, aliased and read back the same way,
+  //   prob_big_index accumulates the lowest index
 
   DAT::t_int_scalar d_prob_warn;
+  DAT::t_int_scalar d_prob_big;
   int prob_warn_flag;
+  int prob_big_index;
 
   // tallies for reactions
 
@@ -120,6 +126,26 @@ class ReactBirdKokkos : public ReactBird {
   RandPoolWrap rand_pool;
   typedef RandWrap rand_type;
 #endif
+
+  // device version of ReactBird::rotational_share()
+
+  KOKKOS_INLINE_FUNCTION
+  double rotational_share_kk(double z, double ave_rotdof, double &u,
+                             rand_type &rand_gen) const
+  {
+    if (z <= 0.0) return 0.0;
+    if (z >= ave_rotdof) return z/ave_rotdof;
+    const double b = ave_rotdof - z;
+    if (z == 1.0) {
+      if (u < 0.0) u = rand_gen.drand();
+      return 1.0 - pow(u,1.0/b);
+    }
+    if (b == 1.0) {
+      if (u < 0.0) u = rand_gen.drand();
+      return pow(u,1.0/z);
+    }
+    return z/ave_rotdof;
+  }
 };
 
 }

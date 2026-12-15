@@ -573,6 +573,17 @@ script and escaping newlines. For example:
 The SPARTA\_DEFAULT\_CXX\_COMPILE\_FLAGS option passes flags to the compiler when
 building object files.  Note that if you change any -D setting in this section,
 you should do a full re-compile, after typing "make clean".
+Its default is -DSPARTA\_GZIP, and setting it replaces that default; to
+add flags and keep the defaults, set SPARTA\_CXX\_COMPILE\_FLAGS instead.
+
+The integer sizes described below are selected with the SPARTA\_SIZES
+option, which is small, big (the default) or bigbig and adds the matching
+-DSPARTA\_SMALL, -DSPARTA\_BIG or -DSPARTA\_BIGBIG flag:
+
+
+.. parsed-literal::
+
+   cmake -DSPARTA_SIZES=bigbig /path/to/sparta/cmake
 
 The SPARTA\_DEFAULT\_CXX\_COMPILE\_FLAGS option is typically used to include options
 that turn on ifdefs within the SPARTA code.  The options that are currently recognized are:
@@ -615,7 +626,8 @@ only use either of these options if the build complains that unordered
 maps are not recognized.
 
 Use at most one of the -DSPARTA\_SMALL, -DSPARTA\_BIG, -DSPARTA\_BIGBIG
-settings.  The default is -DSPARTA\_BIG.  These refer to use of 4-byte
+settings, selected with the SPARTA\_SIZES option described above.  The
+default is -DSPARTA\_BIG.  These refer to use of 4-byte
 (small) vs 8-byte (big) integers within SPARTA, as described in
 src/spatype.h.  The only reason to use the BIGBIG setting is if you
 have a regular grid with more than ~2 billion grid cells or a

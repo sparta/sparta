@@ -3,7 +3,7 @@
 # Script:  grid_refine.py
 # Purpose: create a refined hierarchical grid around
 #          a SPARTA surf file, based on closeness to surf
-# Author:  Steve Plimpton (Sandia), sjplimp at gmail.gov
+# Author:  Steve Plimpton (Sandia), sjplimp at gmail.com
 # Syntax:  grid_refine.py switch args ...
 #          -s surffile = SPARTA surf file (no default)
 #          -b xlo xhi ylo yhi zlo zhi = simulation box bounds
@@ -28,6 +28,8 @@
 #          -f Fx Fy Fz = vector of flow direction (def = 0 0 0)
 #            if specified, only surfs with normal against flow are refined
 #          -o outfile = SPARTA grid file (def = gdata.tmp)
+# Env:     SPARTA_PYTHON_TOOLS = path to SPARTA's tools/pizza directory
+#            (def = pizza directory next to this script)
 
 # NOTE: could enforce that cells without surfs will be no more
 #         than 1 level different than neighbors
@@ -37,7 +39,8 @@ from __future__ import print_function
 
 import os,sys
 from math import sqrt
-path = os.environ["SPARTA_PYTHON_TOOLS"]
+path = os.environ.get("SPARTA_PYTHON_TOOLS",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)),"pizza"))
 sys.path.append(path)
 from sdata import sdata
 from cut2d import cliptest as clip2d
@@ -282,7 +285,7 @@ if dim == 3:
 
 # generate grid, one level at a time
 # queue = list of parent cells to process, remove from front, add to end
-#   each entry: id (as list), bbox, surf-list of intersections, nny, nny, nnz
+#   each entry: id (as list), bbox, surf-list of intersections, nnx, nny, nnz
 #   calculate each new child surf-list from parent surf-list
 # plist = list of parent cell IDs (as strings)
 #   only used to count parent cells at end
@@ -291,6 +294,15 @@ if dim == 3:
 
 nbits_coarse = id_bits(nx*ny*nz)
 nbits_level = id_bits(mx*my*mz)
+
+# limits enforced by SPARTA read_grid command, checked as each level is created
+# MAXLEVEL = max # of grid levels (MAXLEVEL in src/grid.cpp)
+# MAXBITS = max # of bits in a cell ID
+#   cell IDs are 32-bit unsigned ints by default (SPARTA_BIG),
+#   64-bit unsigned ints if SPARTA is built with -DSPARTA_BIGBIG
+
+MAXLEVEL = 32
+MAXBITS = 64
 
 bbox = (boxxlo,boxxhi,boxylo,boxyhi,boxzlo,boxzhi)
 queue = [([0],bbox,slist,nx,ny,nz)]
@@ -333,7 +345,14 @@ while len(queue):
             for m in slistnew:
               if cellsize/sizes[m] > delta: adaptflag = 1
 
-        nlevels = max(nlevels,len(id))
+        if len(id) > nlevels:
+          nlevels = len(id)
+          nbits = nbits_coarse + (nlevels-1)*nbits_level
+          if nlevels > MAXLEVEL:
+            error("Grid exceeds %d levels allowed by SPARTA" % MAXLEVEL)
+          if nbits > MAXBITS:
+            error("Grid cell IDs at level %d require %d bits, " % \
+                  (nlevels,nbits) + "SPARTA allows at most %d bits" % MAXBITS)
         newid = id + [index]
 
         if adaptflag:
@@ -346,6 +365,14 @@ while len(queue):
           clist.append(id2number(newid))
 
         index += 1
+
+# warn if cell IDs need 64-bit cellint
+
+nbitsmax = nbits_coarse + (nlevels-1)*nbits_level
+
+if nbitsmax > 32:
+  print("WARNING: Grid cell IDs require %d bits, " % nbitsmax + \
+        "SPARTA must be built with -DSPARTA_BIGBIG to read this grid file")
 
 # write out SPARTA grid file
 
@@ -369,8 +396,6 @@ for i in range(len(clist)): print(clist[i], file=fp)
 fp.close()
 
 # final stats
-
-nbitsmax = nbits_coarse + (nlevels-1)*nbits_level
 
 print(len(plist),"parent cells")
 print(len(clist),"child cells")

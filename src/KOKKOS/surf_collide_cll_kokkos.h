@@ -286,7 +286,7 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
       double v_mag = sqrt(vperp*vperp + vtan1*vtan1 + vtan2*vtan2);
 
       double P = 0;
-      while (rand_gen.drand() > P) {
+      while (drand_open(rand_gen) > P) {
         phi_f = MathConst::MY_2PI*rand_gen.drand();
         psi_f = acos(1-rand_gen.drand());
         cos_beta =  cos(psi_i)*cos(psi_f) +

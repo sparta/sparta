@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 4 MPI task(s)
 ################################################################################
 # thermal gas in a 3d box with collisions and reactions
@@ -20,14 +20,14 @@ boundary	    rr rr rr
 create_box  	    0 0.0001 0 0.0001 0 0.0001
 Created orthogonal box = (0 0 0) to (0.0001 0.0001 0.0001)
 create_grid 	    10 10 10
-WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/runner/work/sparta/sparta/src/grid.cpp:473)
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/grid.cpp:497)
 Created 1000 child grid cells
-  CPU time = 0.00205981 secs
-  create/ghost percent = 94.305 5.69498
+  CPU time = 0.00080112 secs
+  create/ghost percent = 91.0267 8.97331
 balance_grid        rcb part
 Balance grid migrated 740 cells
-  CPU time = 0.00114597 secs
-  reassign/sort/migrate/ghost percent = 49.0399 0.678202 20.0193 30.2626
+  CPU time = 0.000537673 secs
+  reassign/sort/migrate/ghost percent = 49.5268 0.380901 21.4822 28.6101
 
 species		    air.species N2 N
 mixture		    air N2 N vstream 0.0 0.0 0.0 temp 20000.0
@@ -42,7 +42,7 @@ react               tce air.tce
 
 create_particles    air n 10000 twopass
 Created 10000 particles
-  CPU time = 0.00177956 secs
+  CPU time = 0.00115238 secs
 
 # per-grid-cell tallies of gas collisions and reactions
 
@@ -65,66 +65,68 @@ Memory usage per proc in Mbytes:
   particles (ave,min,max) = 1.5625 1.5625 1.5625
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
   surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0.0896454 0.0896454 0.0896454
   total     (ave,min,max) = 3.16594 3.16594 3.16594
 Step Np Natt Ncoll Nreact c_temp c_sumcc c_sumcr 
        0    10000        0        0        0    19847.392            0            0 
-     100    10187      998      269        0    18979.069          269            0 
-     200    10362     1020      239        2     18220.89          237            2 
-     300    10529     1067      259        2    17415.447          257            2 
-     400    10658     1079      260        0    16700.368          260            0 
-     500    10778     1097      246        1    15978.454          245            1 
-Loop time of 0.292439 on 4 procs for 500 steps with 10778 particles
-Performance: 1709.759 timesteps/s, 18.428 Mparticle-step/s
+     100    10228     1002      233        2    18819.726          231            2 
+     200    10447     1035      270        3    17614.911          267            3 
+     300    10624     1054      242        3    16766.646          239            3 
+     400    10770     1090      244        0    16107.753          244            0 
+     500    10888     1119      260        2    15703.751          258            2 
+Loop time of 0.220943 on 4 procs for 500 steps with 10888 particles
+Performance: 2263.028 timesteps/s, 24.640 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.20483    | 0.20772    | 0.21009    |   0.4 | 71.03
-Coll    | 0.026371   | 0.02658    | 0.02671    |   0.1 |  9.09
-Sort    | 0.0047512  | 0.004797   | 0.0048304  |   0.0 |  1.64
-Comm    | 0.040441   | 0.041421   | 0.041872   |   0.3 | 14.16
+Move    | 0.14625    | 0.1488     | 0.15218    |   0.6 | 67.35
+Coll    | 0.016019   | 0.016175   | 0.016541   |   0.2 |  7.32
+Sort    | 0.0015996  | 0.0016599  | 0.0017553  |   0.2 |  0.75
+Comm    | 0.035222   | 0.035931   | 0.036628   |   0.3 | 16.26
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.00024169 | 0.00036943 | 0.00074573 |   0.0 |  0.13
-Other   |            | 0.01155    |            |       |  3.95
+Output  | 0.00017954 | 0.00032783 | 0.00076526 |   0.0 |  0.15
+MPI Sync| 0.013425   | 0.01799    | 0.021165   |   2.2 |  8.14
+Other   |            | 6.222e-05  |            |       |  0.03
 
-Particle moves    = 5212700 (5.21M)
-Cells touched     = 24150571 (24.2M)
-Particle comms    = 1312904 (1.31M)
-Boundary collides = 2072594 (2.07M)
+Particle moves    = 5251299 (5.25M)
+Cells touched     = 24430254 (24.4M)
+Particle comms    = 1311244 (1.31M)
+Boundary collides = 2068281 (2.07M)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 514360 (0.514M)
-Collide occurs    = 129535 (0.13M)
-Reactions         = 778 (0.778K)
+Collide attempts  = 522045 (0.522M)
+Collide occurs    = 129494 (0.129M)
+Reactions         = 888 (0.888K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 4.45623e+06
-Particle-moves/step: 10425.4
-Cell-touches/particle/step: 4.63303
-Particle comm iterations/step: 2.994
-Particle fraction communicated: 0.251866
-Particle fraction colliding with boundary: 0.397605
+Particle-moves/CPUsec/proc: 5.94192e+06
+Particle-moves/step: 10502.6
+Cell-touches/particle/step: 4.65223
+Particle comm iterations/step: 2.996
+Particle fraction communicated: 0.249699
+Particle fraction colliding with boundary: 0.393861
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 0.0986744
-Collisions/particle/step: 0.0248499
-Reactions/particle/step: 0.000149251
+Collision-attempts/particle/step: 0.0994125
+Collisions/particle/step: 0.0246594
+Reactions/particle/step: 0.000169101
 
 Gas reaction tallies:
   style tce #-of-reactions 45
-  reaction N2 + N2 --> N + N + N2: 577
-  reaction N2 + N --> N + N + N: 201
+  reaction N2 + N2 --> N + N + N2: 715
+  reaction N2 + N --> N + N + N: 173
 
-Particles: 2694.5 ave 2767 max 2647 min
-Histogram: 1 1 0 0 1 0 0 0 0 1
+Particles: 2722 ave 2737 max 2703 min
+Histogram: 1 0 0 0 1 0 0 0 1 1
 Cells:      250 ave 250 max 250 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
-GhostCell: 172.5 ave 240 max 110 min
-Histogram: 1 0 0 0 2 0 0 0 0 1
-EmptyCell: 62.5 ave 130 max 0 min
-Histogram: 1 0 0 0 2 0 0 0 0 1
+GhostCell: 110 ave 110 max 110 min
+Histogram: 4 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 4 0 0 0 0 0 0 0 0 0

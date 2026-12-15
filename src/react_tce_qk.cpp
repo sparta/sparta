@@ -15,10 +15,12 @@
 #include "math.h"
 #include "string.h"
 #include "stdlib.h"
+#include <string>
 #include "react_tce_qk.h"
 #include "update.h"
 #include "collide.h"
 #include "random_knuth.h"
+#include "comm.h"
 #include "memory.h"
 #include "error.h"
 
@@ -30,7 +32,45 @@ enum{ARRHENIUS,QUANTUM};                                // other files
 /* ---------------------------------------------------------------------- */
 
 ReactTCEQK::ReactTCEQK(SPARTA *sparta, int narg, char **arg) :
-  ReactBird(sparta, narg, arg) {}
+  ReactBird(sparta, narg, arg)
+{
+  prob_neg_flag = 0;
+  prob_big_index = -1;
+}
+
+/* ----------------------------------------------------------------------
+   warn once, over all procs, if a TCE reaction probability was negative
+     or exceeded 1 during the run, same as ReactTCE::end_of_run()
+   called by Finish on all procs at the end of each run
+------------------------------------------------------------------------- */
+
+void ReactTCEQK::end_of_run()
+{
+  int negflag;
+  MPI_Allreduce(&prob_neg_flag,&negflag,1,MPI_INT,MPI_MAX,world);
+
+  int mine = (prob_big_index >= 0) ? prob_big_index : nlist;
+  int bigindex;
+  MPI_Allreduce(&mine,&bigindex,1,MPI_INT,MPI_MIN,world);
+
+  if (comm->me == 0) {
+    if (negflag)
+      error->warning(FLERR,"Negative TCE reaction probability occurred "
+                     "during this run, check reaction file coefficients");
+    if (bigindex < nlist) {
+      std::string mesg = "TCE reaction probability exceeded 1.0 "
+        "during this run, e.g. at reaction " +
+        std::string(rlist[bigindex].id) + ": the Arrhenius rates "
+        "exceed the collision rate at some collision energies, where the "
+        "TCE reactions of those reactants are under-sampled in proportion "
+        "to their probabilities; this is independent of timestep and fnum";
+      error->warning(FLERR,mesg.c_str());
+    }
+  }
+
+  prob_neg_flag = 0;
+  prob_big_index = -1;
+}
 
 /* ---------------------------------------------------------------------- */
 
@@ -40,6 +80,9 @@ void ReactTCEQK::init()
     error->all(FLERR,"React tce/qk can only be used with collide vss");
 
   ReactBird::init();
+
+  prob_neg_flag = 0;
+  prob_big_index = -1;
 
   // do not allow recombination reactions for now
 
@@ -72,6 +115,10 @@ void ReactTCEQK::init()
   // warn if temperature exponent of any TCE reaction is out of bounds
 
   check_tce_bounds();
+
+  // warn if partial energy cannot give the exact share for some reaction
+
+  check_rotational_share();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -80,11 +127,6 @@ int ReactTCEQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
                         double pre_etrans, double pre_erot, double pre_evib,
                         double &post_etotal, int &kspecies)
 {
-  double pre_etotal;
-  double e_excess;
-  double ecc;
-  int reaction;
-
   int isp = ip->ispecies;
   int jsp = jp->ispecies;
 
@@ -92,46 +134,75 @@ int ReactTCEQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
   if (n == 0) return 0;
   int *list = reactions[isp][jsp].list;
 
-  // single random number and cumulative probability of the TCE reactions
-  //   for these 2 species, so that each is sampled with its own probability,
-  //   independent of the order the reactions are listed, as in ReactTCE
+  double pre_etotal = pre_etrans + pre_erot + pre_evib;
 
-  double react_prob = 0.0;
+  // TCE (ARRHENIUS) reactions of these 2 species share one random number
+  //   and a cumulative sum of their probabilities, each capped at 1,
+  //   so each is sampled with its own probability independent of the
+  //   order the reactions are listed, as in ReactTCE
+  // QK reactions are attempted in list order with their own random numbers
+  // if the summed TCE probability exceeds 1, the TCE reactions are
+  //   selected in proportion to their probabilities: the threshold is
+  //   random_prob * total; total is only needed, and computed, once the
+  //   cumulative sum first exceeds random_prob, so collisions that do not
+  //   react with a TCE reaction cost no extra work and, when the sum does
+  //   not exceed 1, selection is the same as without the cap
+  // ushare = random number of rotational_share(), drawn at most once
+  //   per collision, so a TCE probability evaluated twice is the same
+
   double random_prob = random->uniform();
-
-  // loop over possible reactions for these 2 species
+  double tce_cum = 0.0;
+  double scale = -1.0;          // max(1,total TCE probability), < 0 = unknown
+  double ushare = -1.0;
 
   for (int i = 0; i < n; i++) {
     OneReaction *r = &rlist[list[i]];
+    if (!energetic(r,pre_etotal)) continue;
 
-    // ignore energetically impossible reactions
+    if (r->style == ARRHENIUS) {
+      double p = tce_prob(ip,jp,r,pre_etrans,pre_erot,ushare);
+      if (p < 0.0) prob_neg_flag = 1;
+      int capped = 0;
+      if (p > 1.0) {
+        p = 1.0;
+        capped = 1;
+      }
+      double before = tce_cum;
+      tce_cum += p;
 
-    pre_etotal = pre_etrans + pre_erot + pre_evib;
+      if (scale < 0.0 && tce_cum > random_prob) {
+        double total = tce_cum;
+        for (int j = i+1; j < n; j++) {
+          OneReaction *rj = &rlist[list[j]];
+          if (rj->style != ARRHENIUS || !energetic(rj,pre_etotal)) continue;
+          double pj = tce_prob(ip,jp,rj,pre_etrans,pre_erot,ushare);
+          if (pj > 1.0) pj = 1.0;
+          total += pj;
+        }
+        scale = (total > 1.0) ? total : 1.0;
+        if (total > 1.0 && (prob_big_index < 0 || list[i] < prob_big_index))
+          prob_big_index = list[i];
+      }
+      if ((capped || (before <= 1.0 && tce_cum > 1.0)) &&
+          (prob_big_index < 0 || list[i] < prob_big_index))
+        prob_big_index = list[i];
 
-    ecc = pre_etotal;
+      if (scale > 0.0 && tce_cum > random_prob*scale) {
+        ip->ispecies = r->products[0];
+        jp->ispecies = r->products[1];
+        post_etotal = pre_etotal + r->coeff[4];
+        if (r->nproduct > 2) kspecies = r->products[2];
+        else kspecies = -1;
+        tally_reactions[list[i]]++;
+        return list[i] + 1;
+      }
 
-    // cover cases where coeff[1] != -coeff[4], same as ReactTCE::attempt()
-
-    if (r->coeff[1] > -r->coeff[4]) e_excess = ecc - r->coeff[1];
-    else e_excess = ecc + r->coeff[4];
-    if (e_excess <= 0.0) continue;
-
-    // compute probability of reaction
-
-    if (r->style == ARRHENIUS)
-      reaction = attempt_tce(ip,jp,r,
-                             pre_etrans,pre_erot,pre_evib,
-                             react_prob,random_prob,post_etotal,kspecies);
-    else if (r->style == QUANTUM)
-      reaction = attempt_qk(ip,jp,r,
-                            pre_etrans,pre_erot,
-                            pre_evib,post_etotal,kspecies);
-
-    // return reaction from 1 to N
-
-    if (reaction) {
-      tally_reactions[list[i]]++;
-      return list[i] + 1;
+    } else if (r->style == QUANTUM) {
+      if (attempt_qk(ip,jp,r,pre_etrans,pre_erot,pre_evib,
+                     post_etotal,kspecies)) {
+        tally_reactions[list[i]]++;
+        return list[i] + 1;
+      }
     }
   }
 
@@ -140,33 +211,46 @@ int ReactTCEQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
   return 0;
 }
 
+/* ----------------------------------------------------------------------
+   top-level screen of energetically impossible reactions, using the
+     total collision energy, as ReactTCE::attempt() does
+------------------------------------------------------------------------- */
+
+int ReactTCEQK::energetic(OneReaction *r, double pre_etotal)
+{
+  double e_excess;
+  if (r->coeff[1] > -r->coeff[4]) e_excess = pre_etotal - r->coeff[1];
+  else e_excess = pre_etotal + r->coeff[4];
+  return (e_excess > 0.0);
+}
+
 /* ---------------------------------------------------------------------- */
 
-int ReactTCEQK::attempt_tce(Particle::OnePart *ip, Particle::OnePart *jp,
-                            OneReaction *r,
-                            double pre_etrans, double pre_erot, double pre_evib,
-                            double &react_prob, double random_prob,
-                            double &post_etotal, int &kspecies)
+double ReactTCEQK::tce_prob(Particle::OnePart *ip, Particle::OnePart *jp,
+                            OneReaction *r, double pre_etrans,
+                            double pre_erot, double &ushare)
 {
+  // TCE probability of reaction r for this collision, uncapped,
+  //   0.0 if energetically impossible; no side effects other than
+  //   drawing ushare once, see ReactTCEQK::attempt()
+
   Particle::Species *species = particle->species;
   int isp = ip->ispecies;
   int jsp = jp->ispecies;
 
   double pre_ave_rotdof = (species[isp].rotdof + species[jsp].rotdof)/2.;
 
-  // react_prob and random_prob are shared by all reactions of this species pair
-
-  double pre_etotal = pre_etrans + pre_erot + pre_evib;
+  // share of the pair's rotational energy, see ReactBird::rotational_share()
 
   double ecc = pre_etrans;
-  if (pre_ave_rotdof > 0.1) ecc += pre_erot*r->coeff[0]/pre_ave_rotdof;
+  if (pre_ave_rotdof > 0.1)
+    ecc += pre_erot*rotational_share(r->coeff[0],pre_ave_rotdof,ushare);
 
   double e_excess;
   if (r->coeff[1] > -r->coeff[4]) e_excess = ecc - r->coeff[1];
   else e_excess = ecc + r->coeff[4];
-  if (e_excess <= 0.0) return 0;
+  if (e_excess <= 0.0) return 0.0;
 
-  // compute probability of reaction
   // same TCE expression as ReactTCE::attempt() with z = coeff[0],
   //   consistent with coeff normalization in ReactBird::init()
 
@@ -175,33 +259,17 @@ int ReactTCEQK::attempt_tce(Particle::OnePart *ip, Particle::OnePart *jp,
   switch (r->type) {
   case DISSOCIATION:
   case EXCHANGE:
-    {
-      react_prob += r->coeff[2] * tgamma(z+2.5-r->coeff[5]) /
-        MAX(1.0e-6,tgamma(z+r->coeff[3]+1.5)) *
-        pow(ecc-r->coeff[1],r->coeff[3]-1+r->coeff[5]) *
-        pow(1.0-r->coeff[1]/ecc,z+1.5-r->coeff[5]);
-      break;
-    }
+    return r->coeff[2] * tgamma(z+2.5-r->coeff[5]) /
+      MAX(1.0e-6,tgamma(z+r->coeff[3]+1.5)) *
+      pow(ecc-r->coeff[1],r->coeff[3]-1+r->coeff[5]) *
+      pow(1.0-r->coeff[1]/ecc,z+1.5-r->coeff[5]);
 
   default:
     error->one(FLERR,"Unknown outcome in reaction");
     break;
   }
 
-  // test against random number to see if this reaction occurs
-
-  if (react_prob > random_prob) {
-    ip->ispecies = r->products[0];
-    jp->ispecies = r->products[1];
-
-    post_etotal = pre_etotal + r->coeff[4];
-    if (r->nproduct > 2) kspecies = r->products[2];
-    else kspecies = -1;
-
-    return 1;
-  }
-
-  return 0;
+  return 0.0;
 }
 
 /* ---------------------------------------------------------------------- */

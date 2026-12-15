@@ -49,6 +49,7 @@ barye
 Battlemage
 Beckerle
 benchmarking
+bigbig
 bigint
 bilinear
 bisectioning
