@@ -107,6 +107,9 @@ divided by the summed area of all elements.  Note that both of these
 options are designed to work with flux values (e.g. mass per area per
 time) produced by the :doc:`compute surf <compute_surf>` command with
 its default *norm* = yes option.
+For a 2d axisymmetric model, the area of a line segment is the area of
+the surface it sweeps out when revolved around the y = 0 axis, the same
+area the :doc:`compute surf <compute_surf>` command divides by.
 
 
 ----------
