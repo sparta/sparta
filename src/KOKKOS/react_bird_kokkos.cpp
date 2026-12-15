@@ -20,6 +20,7 @@
 #include "collide.h"
 #include "update.h"
 #include "particle.h"
+#include <string>
 #include "comm.h"
 #include "modify.h"
 #include "fix.h"
@@ -56,7 +57,9 @@ ReactBirdKokkos::ReactBirdKokkos(SPARTA *sparta, int narg, char **arg) :
   d_tally_reactions = k_tally_reactions.view_device();
 
   d_prob_warn = DAT::t_int_scalar("react_bird:prob_warn");
+  d_prob_big = DAT::t_int_scalar("react_bird:prob_big");
   prob_warn_flag = 0;
+  prob_big_index = -1;
 
   random_backup = NULL;
 }
@@ -109,7 +112,9 @@ void ReactBirdKokkos::init()
   // warn once per run about an invalid reaction probability
 
   Kokkos::deep_copy(d_prob_warn,0);
+  Kokkos::deep_copy(d_prob_big,0);
   prob_warn_flag = 0;
+  prob_big_index = -1;
 
   deallocate_views_of_views();
 
@@ -196,18 +201,23 @@ double ReactBirdKokkos::extract_tally(int m)
 
 /* ---------------------------------------------------------------------- */
 
-void ReactBirdKokkos::check_prob_warn(int flag)
+void ReactBirdKokkos::check_prob_warn(int flag, int bigvalue)
 {
   // only record it here, end_of_run() warns once over all procs,
   //   same as ReactTCE::end_of_run()
+  // bigvalue = nlist - lowest flagged reaction index, 0 if none
 
   prob_warn_flag |= flag;
+  if (bigvalue > 0) {
+    int index = nlist - bigvalue;
+    if (prob_big_index < 0 || index < prob_big_index) prob_big_index = index;
+  }
 }
 
 /* ----------------------------------------------------------------------
    warn once, over all procs, if any invalid TCE reaction probability
      occurred during the run, same text as ReactTCE::end_of_run()
-   the device flag does not record which reaction, so none is named
+   names the lowest flagged reaction index over all procs
    called by Finish on all procs at the end of each run
 ------------------------------------------------------------------------- */
 
@@ -216,19 +226,31 @@ void ReactBirdKokkos::end_of_run()
   int flagall;
   MPI_Allreduce(&prob_warn_flag,&flagall,1,MPI_INT,MPI_BOR,world);
 
+  // report the lowest-index reaction flagged by any proc
+
+  int mine = (prob_big_index >= 0) ? prob_big_index : nlist;
+  int bigindex;
+  MPI_Allreduce(&mine,&bigindex,1,MPI_INT,MPI_MIN,world);
+
   if (comm->me == 0) {
     if (flagall & 1)
       error->warning(FLERR,"Negative TCE reaction probability occurred "
                      "during this run, check reaction file coefficients");
-    if (flagall & 2)
-      error->warning(FLERR,"Summed TCE reaction probability exceeded 1.0 "
-                     "during this run: the Arrhenius rates exceed the "
-                     "collision rate at some collision energies, so some "
-                     "reactions are under-sampled; this is independent of "
-                     "timestep and fnum");
+    if (flagall & 2) {
+      std::string mesg = "TCE reaction probability exceeded 1.0 "
+        "during this run";
+      if (bigindex < nlist)
+        mesg += ", e.g. at reaction " + std::string(rlist[bigindex].id);
+      mesg += ": the Arrhenius rates exceed the collision rate at some "
+        "collision energies, where the reactions of those reactants are "
+        "under-sampled in proportion to their probabilities; this is "
+        "independent of timestep and fnum";
+      error->warning(FLERR,mesg.c_str());
+    }
   }
 
   prob_warn_flag = 0;
+  prob_big_index = -1;
 }
 
 /* ---------------------------------------------------------------------- */

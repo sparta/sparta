@@ -30,13 +30,19 @@ class ReactTCEQK : public ReactBird {
  public:
   ReactTCEQK(class SPARTA *, int, char **);
   void init();
+  void end_of_run();
   int attempt(Particle::OnePart *, Particle::OnePart *,
               double, double, double, double &, int &);
 
  private:
-  int attempt_tce(Particle::OnePart *, Particle::OnePart *, OneReaction *,
-                  double, double, double, double &, double,
-                  double &, int &);
+  int prob_neg_flag;       // 1 if a TCE probability < 0 occurred on this proc
+  int prob_big_index;      // lowest rlist index of a TCE reaction whose
+                           //   probability exceeded 1, or at which the summed
+                           //   TCE probability of its pair exceeded 1, -1 if none
+
+  int energetic(OneReaction *, double);
+  double tce_prob(Particle::OnePart *, Particle::OnePart *, OneReaction *,
+                  double, double, double &);
   int attempt_qk(Particle::OnePart *, Particle::OnePart *, OneReaction *,
                  double, double, double, double &, int &);
 };

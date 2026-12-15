@@ -29,6 +29,7 @@ namespace SPARTA_NS {
 class ReactTCE : public ReactBird {
  public:
   ReactTCE(class SPARTA *, int, char **);
+  ~ReactTCE();
   void init();
   void end_of_run();
   int attempt(Particle::OnePart *, Particle::OnePart *,
@@ -50,9 +51,12 @@ class ReactTCE : public ReactBird {
  protected:
   int prob_neg_flag;       // 1 if a react_prob < 0 occurred on this proc
                            //   during the current run
-  int prob_big_index;      // rlist index of the first reaction whose summed
-                           //   react_prob exceeded 1 on this proc during
-                           //   the current run, -1 if none
+  int prob_big_index;      // lowest rlist index of a reaction whose own
+                           //   probability exceeded 1, or at which the summed
+                           //   probability of its pair exceeded 1, on this
+                           //   proc during the current run, -1 if none
+  double *cumprob;         // cumulative capped probabilities of a pair's
+                           //   reactions, length nlist
 };
 
 }

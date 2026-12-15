@@ -79,7 +79,17 @@ Bird is used, and only the sum of the relative translational energy
 between the particles and a fraction of the rotational energy is
 used. The participating internal degrees of freedom are either set to
 1 (dissociation reactions), or 0 (recombination, exchange, ionization
-reactions).
+reactions).  The fraction is random, with a
+:math:`\mathrm{Beta}(z, z_{rot} - z)` distribution, where :math:`z` is
+the C1 coefficient of the reaction and :math:`z_{rot}` is the average
+number of rotational degrees of freedom of the two colliding species
+(in units of 2).  Its mean is :math:`z/z_{rot}`, and it makes the
+participating rotational energy distributed as the TCE model assumes,
+so the reaction rate reproduces its Arrhenius rate for molecule-molecule
+as well as atom-molecule collisions.  This is done for :math:`z = 1` or
+:math:`z_{rot} - z = 1`, which covers the reaction files distributed
+with SPARTA; for any other :math:`z < z_{rot}` the fixed fraction
+:math:`z/z_{rot}` is used and SPARTA warns that the rate is not exact.
 
 Conversely, if the *partial\_energy* keyword is set to *no*\ , then the
 total energy model is used, i.e. the sum of the relative translational

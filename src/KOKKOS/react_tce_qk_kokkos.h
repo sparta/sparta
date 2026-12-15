@@ -39,11 +39,66 @@ class ReactTCEQKKokkos : public ReactBirdKokkos {
   enum{ARRHENIUS,QUANTUM};                                // reaction styles
 
 /* ----------------------------------------------------------------------
+   TCE probability of ARRHENIUS reaction r for this collision, uncapped,
+     0.0 if energetically impossible, mirrors ReactTCEQK::tce_prob()
+   draws at most the one random number ushare of rotational_share_kk(),
+     shared by all reactions of the collision, so a second evaluation
+     gives the same value
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+double tce_prob_kk(const OneReactionKokkos *r, double pre_etrans,
+                   double pre_erot, double pre_ave_rotdof, double &ushare,
+                   rand_type &rand_gen) const
+{
+  double ecc = pre_etrans;
+  if (pre_ave_rotdof > 0.1)
+    ecc += pre_erot*rotational_share_kk(r->d_coeff[0],pre_ave_rotdof,
+                                        ushare,rand_gen);
+  double e_excess;
+  if (r->d_coeff[1] > -r->d_coeff[4]) e_excess = ecc - r->d_coeff[1];
+  else e_excess = ecc + r->d_coeff[4];
+  if (e_excess <= 0.0) return 0.0;
+
+  switch (r->type) {
+  case DISSOCIATION:
+  case EXCHANGE:
+    {
+      const double z = r->d_coeff[0];
+      const double eta = r->d_coeff[3];
+      const double omega = r->d_coeff[5];
+      return r->d_coeff[2] *
+        tgamma(z+2.5-omega) / MAX(1.0e-6,tgamma(z+eta+1.5)) *
+        pow(ecc-r->d_coeff[1],eta-1.0+omega) *
+        pow(1.0-r->d_coeff[1]/ecc,z+1.5-omega);
+    }
+  default:
+    Kokkos::abort("ReactTCEQKKokkos: Unknown outcome in reaction\n");
+    break;
+  }
+  return 0.0;
+}
+
+/* ----------------------------------------------------------------------
+   top-level screen of energetically impossible reactions (total energy),
+     mirrors ReactTCEQK::energetic()
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+int energetic_kk(const OneReactionKokkos *r, double pre_etotal) const
+{
+  if (r->d_coeff[1] > -r->d_coeff[4]) return (pre_etotal - r->d_coeff[1] > 0.0);
+  return (pre_etotal + r->d_coeff[4] > 0.0);
+}
+
+/* ----------------------------------------------------------------------
    hybrid TCE/QK reaction attempt, device version
-   mirrors ReactTCEQK::attempt(): per reaction, ARRHENIUS style uses the simple
-   TCE probability, QUANTUM style uses the QK model; the ARRHENIUS reactions
-   share one random number and a cumulative probability (as ReactTCEQK::attempt()
-   does), each QUANTUM reaction draws its own random number
+   mirrors ReactTCEQK::attempt(): the ARRHENIUS reactions share one random
+     number and a cumulative sum of their probabilities, each capped at 1,
+     selected in proportion if the sum exceeds 1; each QUANTUM reaction is
+     attempted in list order with its own random numbers
+   a TCE probability < 0 or > 1 is flagged for the once-per-run host
+     warning as in ReactTCEKokkos, the atomics run only for such a reaction
 ------------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
@@ -62,63 +117,76 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
 
   const double pre_ave_rotdof = (d_species[isp].rotdof + d_species[jsp].rotdof)/2.0;
   const double omega = d_omega(isp,jsp);
+  const double pre_etotal = pre_etrans + pre_erot + pre_evib;
 
   rand_type rand_gen = rand_pool.get_state();
 
-  // single random number and cumulative probability of the TCE reactions
+  // single random number and capped cumulative probability of the TCE
+  //   reactions; scale = max(1,total TCE probability), computed only once
+  //   the cumulative sum first exceeds the random number, < 0 = unknown
 
-  double tce_prob = 0.0;
+  double tce_cum = 0.0;
   const double tce_random_prob = rand_gen.drand();
+  double scale = -1.0;
+  double ushare = -1.0;
 
   for (int i = 0; i < n; i++) {
     OneReactionKokkos *r = &d_rlist[d_list[i]];
 
-    const double pre_etotal = pre_etrans + pre_erot + pre_evib;
-
     // top-level energetic-possibility screen (uses total energy)
 
-    double ecc = pre_etotal;
-    if (r->d_coeff[1] > -r->d_coeff[4]) {
-      if (ecc - r->d_coeff[1] <= 0.0) continue;
-    } else {
-      if (ecc + r->d_coeff[4] <= 0.0) continue;
-    }
+    if (!energetic_kk(r,pre_etotal)) continue;
 
     int fired = 0;
 
-    // QK reactions draw their own random number
+    if (r->style == ARRHENIUS) {
+      double p = tce_prob_kk(r,pre_etrans,pre_erot,pre_ave_rotdof,ushare,rand_gen);
+      if (p < 0.0) Kokkos::atomic_or(&d_prob_warn(),1);
+      int capped = 0;
+      if (p > 1.0) {
+        p = 1.0;
+        capped = 1;
+      }
+      const double before = tce_cum;
+      tce_cum += p;
 
-    const double random_prob = (r->style == ARRHENIUS) ? 0.0 : rand_gen.drand();
-
-    double react_prob = 0.0;
-    double ecc2 = pre_etrans;
-    if (pre_ave_rotdof > 0.1) ecc2 += pre_erot*r->d_coeff[0]/pre_ave_rotdof;
-    double e_excess;
-    if (r->d_coeff[1] > -r->d_coeff[4]) e_excess = ecc2 - r->d_coeff[1];
-    else e_excess = ecc2 + r->d_coeff[4];
-
-    if (e_excess > 0.0) {
-      if (r->style == ARRHENIUS) {                 // attempt_tce
-        switch (r->type) {
-        case DISSOCIATION:
-        case EXCHANGE:
-          {
-            const double z = r->d_coeff[0];
-            const double eta = r->d_coeff[3];
-            const double omega = r->d_coeff[5];
-            tce_prob += r->d_coeff[2] *
-              tgamma(z+2.5-omega) / MAX(1.0e-6,tgamma(z+eta+1.5)) *
-              pow(ecc2-r->d_coeff[1],eta-1.0+omega) *
-              pow(1.0-r->d_coeff[1]/ecc2,z+1.5-omega);
-          }
-          break;
-        default:
-          Kokkos::abort("ReactTCEQKKokkos: Unknown outcome in reaction\n");
-          break;
+      if (scale < 0.0 && tce_cum > tce_random_prob) {
+        double total = tce_cum;
+        for (int j = i+1; j < n; j++) {
+          const OneReactionKokkos *rj = &d_rlist[d_list[j]];
+          if (rj->style != ARRHENIUS || !energetic_kk(rj,pre_etotal)) continue;
+          double pj = tce_prob_kk(rj,pre_etrans,pre_erot,pre_ave_rotdof,
+                                  ushare,rand_gen);
+          if (pj > 1.0) pj = 1.0;
+          total += pj;
         }
-        if (tce_prob > tce_random_prob) fired = 1;
+        scale = (total > 1.0) ? total : 1.0;
+        if (total > 1.0) {
+          Kokkos::atomic_or(&d_prob_warn(),2);
+          Kokkos::atomic_max(&d_prob_big(),nlist - d_list[i]);
+        }
+      }
+      if (capped || (before <= 1.0 && tce_cum > 1.0)) {
+        Kokkos::atomic_or(&d_prob_warn(),2);
+        Kokkos::atomic_max(&d_prob_big(),nlist - d_list[i]);
+      }
 
-      } else {                                     // attempt_qk
+      if (scale > 0.0 && tce_cum > tce_random_prob*scale) fired = 1;
+
+    } else {
+
+      // QK reactions draw their own random number
+
+      const double random_prob = rand_gen.drand();
+
+      double react_prob = 0.0;
+      double ecc2 = pre_etrans;
+      if (pre_ave_rotdof > 0.1) ecc2 += pre_erot*r->d_coeff[0]/pre_ave_rotdof;
+      double e_excess;
+      if (r->d_coeff[1] > -r->d_coeff[4]) e_excess = ecc2 - r->d_coeff[1];
+      else e_excess = ecc2 + r->d_coeff[4];
+
+      if (e_excess > 0.0) {
 
         // QK model uses vibrational state of the molecule
         // use R1 (dissociating species) if it vibrates, else the other reactant

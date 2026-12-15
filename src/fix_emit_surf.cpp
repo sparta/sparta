@@ -891,6 +891,7 @@ void FixEmitSurf::perform_task_onepass()
           p = &particle->particles[particle->nlocal-1];
           p->flag = PSURF + 1 + isurf;
           p->dtremain = dt * random->uniform();
+          if (grid->cellweightflag) p->weight = grid->cinfo[pcell].weight;
 
           if (nsurf_tally)
             for (int k = 0; k < nsurf_tally; k++)
@@ -1009,6 +1010,7 @@ void FixEmitSurf::perform_task_onepass()
         p = &particle->particles[particle->nlocal-1];
         p->flag = PSURF + 1 + isurf;
         p->dtremain = dt * random->uniform();
+        if (grid->cellweightflag) p->weight = grid->cinfo[pcell].weight;
 
         if (nsurf_tally)
           for (int k = 0; k < nsurf_tally; k++)
@@ -1214,6 +1216,7 @@ void FixEmitSurf::perform_task_twopass()
           p = &particle->particles[particle->nlocal-1];
           p->flag = PSURF + 1 + isurf;
           p->dtremain = dt * random->uniform();
+          if (grid->cellweightflag) p->weight = grid->cinfo[pcell].weight;
 
           if (nsurf_tally)
             for (int k = 0; k < nsurf_tally; k++)
@@ -1319,6 +1322,7 @@ void FixEmitSurf::perform_task_twopass()
         p = &particle->particles[particle->nlocal-1];
         p->flag = PSURF + 1 + isurf;
         p->dtremain = dt * random->uniform();
+        if (grid->cellweightflag) p->weight = grid->cinfo[pcell].weight;
 
         if (nsurf_tally)
           for (int k = 0; k < nsurf_tally; k++)

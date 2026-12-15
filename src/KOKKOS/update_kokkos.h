@@ -206,9 +206,20 @@ class UpdateKokkos : public Update {
 
   // dispatch a surface collision to the model at surf_collide index n
   //   the nine-way switch is what the host's virtual call becomes on device
+  //
+  // kept out of line on HIP.  Inlining the surf collide models (and the surf
+  //   react models they call) into the move loop triggers an AMDGPU codegen
+  //   bug (ROCm 6.4.x, gfx908 and gfx942): lanes leaving the multi-exit move
+  //   loop are routed into the wrong branch and run code that is unreachable
+  //   in the optimized IR, e.g. the "Surf_collide tsurf <= 0.0" guard, even in
+  //   runs with no surfaces.  llc alone reproduces it.  One noinline here
+  //   keeps all style code out of the loop.  Revisit on newer ROCm.
 
   template<int REACT, int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
+#if defined(KOKKOS_ENABLE_HIP)
+  __attribute__((noinline))
+#endif
   Particle::OnePart* surf_collide_dispatch(const int n, Particle::OnePart *&ip,
                                            double &dtremain, const int isurf,
                                            const double *norm, const int isr,

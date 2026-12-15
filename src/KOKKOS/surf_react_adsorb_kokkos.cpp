@@ -27,6 +27,7 @@
 #include "particle.h"
 #include "error.h"
 #include "particle_kokkos.h"
+#include "kokkos.h"
 #include "sparta_masks.h"
 
 using namespace SPARTA_NS;
@@ -525,7 +526,7 @@ void SurfReactAdsorbKokkos::tally_update()
   //   tally_update(); make the host particle list current first so
   //   add_particle() appends to up-to-date data
 
-  if (psflag && sync_step) particle_kk->sync(Host,PARTICLE_MASK);
+  if (psflag && sync_step) particle_kk->sync(Host,PARTICLE_MASK|CUSTOM_MASK);
 
   // device -> host: reaction counts (consumed by the base every step)
 
@@ -557,7 +558,17 @@ void SurfReactAdsorbKokkos::tally_update()
   //   update_state_face()/update_state_surf() re-zero host species_delta
   //   (and update_state_surf clears mark)
 
+  // Particle::add_particle() in the PS chemistry can grow the particle
+  //   arrays.  ParticleKokkos::grow() resizes on the device, which leaves the
+  //   host a fresh uninitialized mirror unless auto_sync refreshes it, and
+  //   add_particle() then appends to that; the modify(Host) below would push
+  //   it over every device particle.  Run the host code under auto_sync, as
+  //   ModifyKokkos does for a non-Kokkos fix, so grow() keeps the host current
+
+  const int prev_auto_sync = sparta->kokkos->auto_sync;
+  if (psflag && sync_step) sparta->kokkos->auto_sync = 1;
   SurfReactAdsorb::tally_update();
+  sparta->kokkos->auto_sync = prev_auto_sync;
 
   // update_state_face()/update_state_surf() above rewrite the per-surf custom
   //   arrays (surf->edvec_local, surf_react_adsorb.cpp:612-613) on the host.
@@ -578,7 +589,9 @@ void SurfReactAdsorbKokkos::tally_update()
 
   // PS chemistry may have appended particles on the host
 
-  if (psflag && sync_step) particle_kk->modify(Host,PARTICLE_MASK);
+  //   and add_particle() zeroed their custom attributes there
+
+  if (psflag && sync_step) particle_kk->modify(Host,PARTICLE_MASK|CUSTOM_MASK);
 
   // mirror re-zeroed host deltas (+ mark) back to device (only on a sync step)
 

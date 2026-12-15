@@ -851,6 +851,11 @@ void ParticleKokkos::post_weight()
           //   so always leave room for at least the particle added below
           size_t newmax = k_map.extent(0)*1.5;
           if (newmax <= (size_t) nlocal) newmax = nlocal + 1;
+          // claim the host first: the map was last synced, so with equal
+          //   counters DualView::resize() resizes on the device and hands the
+          //   host a fresh mirror, discarding every deletion and clone this
+          //   loop has written into h_map so far
+          k_map.modify_host();
           k_map.resize(newmax);
           // resize reallocates, so the previously bound host view now points
           //   at the freed buffer -- rebind before writing through it

@@ -269,7 +269,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
     // theta_f calculation
 
-    while (rand_gen.drand() > P) {
+    while (drand_open(rand_gen) > P) {
       theta_f = MathConst::MY_PI2 * rand_gen.drand();
       P = pow(cos( theta_f - theta_peak ),cos_theta_pow) * sin(theta_f);
       if (double_flag) {
@@ -289,7 +289,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
     // phi_f calculations
 
     P = 0.0;
-    while (rand_gen.drand() > P) {
+    while (drand_open(rand_gen) > P) {
       phi_f = phi_peak + MathConst::MY_PI * (2*rand_gen.drand() - 1);
       P = pow(cos( 0.5*(phi_f - phi_peak) ),cos_phi_pow);
     }
@@ -320,7 +320,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
     double v_f_mag;
     P = 0.0;
-    while (rand_gen.drand() > P) {
+    while (drand_open(rand_gen) > P) {
       v_f_mag = v_f_max + 3 * var_alpha * ( 2 * rand_gen.drand() - 1 );
       P = v_f_mag*v_f_mag*v_f_mag/(f_max) *
         exp(-(v_f_mag - v_f_avg)*(v_f_mag - v_f_avg)/(var_alpha_sq));

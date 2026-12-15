@@ -28,9 +28,12 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# Define jobs: changes, mpi, vtk, mpi-stubs, mpi-kokkos-exact, bigbig and doc
+# Define jobs: changes, mpi, vtk, mpi-stubs, kokkos-stubs, mpi-kokkos-exact,
+# bigbig and doc
 # Each jobs runs on ubuntu-24.04 and uses the cmake build system. All jobs
-# enable the FFT package (PKG_FFT). All jobs except for bigbig run ctest.
+# enable the FFT package (PKG_FFT). All jobs except for bigbig and
+# kokkos-stubs run ctest; kokkos-stubs only compiles KOKKOS against the
+# MPI STUBS, a combination no other job builds.
 # The vtk job builds with the VTK package and runs only the examples/vtk
 # tests, so the other jobs need not install VTK.
 # The mpi-kokkos-exact job runs the regression tests under KOKKOS
@@ -344,6 +347,60 @@ jobs:
     #  with:
     #    name: 'mpi-stubs-Artifacts'
     #    path: 'build/examples/'
+  kokkos-stubs:
+    # Compile only: the KOKKOS package against the MPI STUBS.  No other job
+    # builds this combination: mpi-stubs has no KOKKOS, and the KOKKOS jobs
+    # use a real MPI, which defines names the STUBS do not (MPI_BOR and
+    # MPI_STATUSES_IGNORE each broke this build unnoticed).  The STUBS have
+    # no MPI compiler wrapper, so the compilers are set over the preset's
+    # mpicc/mpicxx.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Cache ccache
+      uses: actions/cache@v6
+      with:
+        path: ${{ github.workspace }}/.ccache
+        key: ccache-kokkos-stubs-${{ github.sha }}
+        restore-keys: ccache-kokkos-stubs-
+
+    - name: Install Dependencies
+      run: |
+        sudo DEBIAN_FRONTEND=noninteractive apt-get update
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y python3-dev ccache
+
+    - name: Configure
+      run: |
+        mkdir build
+        cd build
+        cmake -C ../cmake/presets/kokkos_mpi_only.cmake \
+          -DBUILD_MPI=OFF \
+          -DPKG_MPI_STUBS=ON \
+          -DCMAKE_C_COMPILER=gcc \
+          -DCMAKE_CXX_COMPILER=g++ \
+          -DKokkos_ENABLE_SERIAL=ON \
+          -DKokkos_ENABLE_OPENMP=OFF \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DPKG_FFT=ON \
+          -DPKG_PYTHON=ON \
+          ../cmake
+
+    - name: Build
+      run: |
+        cd build
+        ccache -z -M 1G
+        make -j4
+        ccache -s
+        ccache --evict-older-than 14d
+
   mpi-kokkos-exact:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -500,7 +557,7 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DPKG_FFT=ON \
           -DPKG_PYTHON=ON \
-          -DSPARTA_DEFAULT_CXX_COMPILE_FLAGS='-DSPARTA_BIGBIG' \
+          -DSPARTA_SIZES=bigbig \
           ../cmake
 
     - name: Build

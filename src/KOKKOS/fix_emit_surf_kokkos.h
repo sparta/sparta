@@ -89,6 +89,7 @@ class FixEmitSurfKokkos : public FixEmitSurf {
 
  private:
   int nsurf_tally,nlocal_before,nlocal_surf,region_flag;
+  int cellweightflag;
   double npcurrent;       // matches the non-Kokkos double (VARIABLE npmode)
   int plist_descending;   // 1 if the host walks d_plist high index -> low
   double boltz,temp_thermal_mix;
