@@ -13,6 +13,8 @@
 ------------------------------------------------------------------------- */
 
 #include "cell_plist_kokkos.h"
+
+#include <limits>
 #include "memory_kokkos.h"
 
 using namespace SPARTA_NS;
@@ -36,9 +38,9 @@ void CellPList::realloc_dense(int n, int w)
 {
   flat = 0;
   d_flat = DAT::t_int_1d();
-  d_offset = DAT::t_int_1d();
+  d_offset = t_plist_offset_1d();
   ncell = nchunk = nslot = 0;
-  d_dense = DAT::t_int_2d();
+  d_dense = DAT::t_int_2d_big();
   MemKK::realloc_kokkos(d_dense,"particle:plist",n,w);
 }
 
@@ -59,14 +61,14 @@ void CellPList::build_flat(DAT::t_int_1d d_count, int n, double extra,
                            int cshift_in)
 {
   flat = 1;
-  d_dense = DAT::t_int_2d();
+  d_dense = DAT::t_int_2d_big();
   cshift = cshift_in;
   ncell = n;
   const int csize = 1 << cshift;
   nchunk = (n + csize - 1) >> cshift;
 
   if (int(d_offset.extent(0)) < nchunk+1) {
-    d_offset = DAT::t_int_1d();
+    d_offset = t_plist_offset_1d();
     MemKK::realloc_kokkos(d_offset,"particle:plist_offset",nchunk+1);
   }
 
@@ -78,13 +80,14 @@ void CellPList::build_flat(DAT::t_int_1d d_count, int n, double extra,
   const int l_nchunk = nchunk;
 
   // region of chunk b = C * fullest capacity among its cells
-  // scan in 64 bit, so overflow of the int offsets is caught, not wrapped
+  // scan in 64 bit, so overflow of the offsets is caught, not wrapped:
+  //   they are ints, except under SPARTA_BIGBIG, see crs_size_type
 
   bigint total = 0;
   Kokkos::parallel_scan("CellPList::build_flat",
     Kokkos::RangePolicy<DeviceType>(0,nchunk+1),
     KOKKOS_LAMBDA(const int b, bigint &sum, const bool final) {
-      if (final) l_offset(b) = static_cast<int> (sum);
+      if (final) l_offset(b) = static_cast<crs_size_type> (sum);
       if (b < l_nchunk) {
         const int lo = b << l_cshift;
         const int hi = MIN(lo + (1 << l_cshift),n);
@@ -95,17 +98,18 @@ void CellPList::build_flat(DAT::t_int_1d d_count, int n, double extra,
       }
     },total);
 
-  if (total > MAXSMALLINT) {
+  const bigint maxslot = std::numeric_limits<crs_size_type>::max();
+  if (total > maxslot) {
     nslot = -1;
     return;
   }
-  nslot = static_cast<int> (total);
+  nslot = static_cast<crs_size_type> (total);
 
-  if (int(d_flat.extent(0)) < nslot) {
+  if ((bigint) d_flat.extent(0) < nslot) {
     bigint want = (bigint) (1.1*nslot) + 1;
-    if (want > MAXSMALLINT) want = MAXSMALLINT;
+    if (want > maxslot) want = maxslot;
     d_flat = DAT::t_int_1d();
-    MemKK::realloc_kokkos(d_flat,"particle:plist",(int) want);
+    MemKK::realloc_kokkos(d_flat,"particle:plist",(crs_size_type) want);
   }
 }
 
@@ -120,7 +124,7 @@ void CellPList::regrow_flat(DAT::t_int_1d d_count, double extra, int newpad)
 
   // new arrays, so build_flat() cannot reuse the old ones in place
 
-  d_offset = DAT::t_int_1d();
+  d_offset = t_plist_offset_1d();
   d_flat = DAT::t_int_1d();
   pad = newpad;
   build_flat(d_count,old.ncell,extra,old.cshift);
@@ -164,12 +168,12 @@ CellPList CellPList::clone(const char *name) const
 {
   CellPList c = *this;
   if (!flat) {
-    c.d_dense = DAT::t_int_2d(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
+    c.d_dense = DAT::t_int_2d_big(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
                               d_dense.extent(0),d_dense.extent(1));
     Kokkos::deep_copy(c.d_dense,d_dense);
   } else {
-    c.d_offset = DAT::t_int_1d(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
-                               d_offset.extent(0));
+    c.d_offset = t_plist_offset_1d(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
+                                   d_offset.extent(0));
     c.d_flat = DAT::t_int_1d(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
                              d_flat.extent(0));
     Kokkos::deep_copy(c.d_offset,d_offset);
@@ -182,9 +186,9 @@ CellPList CellPList::clone(const char *name) const
 
 void CellPList::clear()
 {
-  d_dense = DAT::t_int_2d();
+  d_dense = DAT::t_int_2d_big();
   d_flat = DAT::t_int_1d();
-  d_offset = DAT::t_int_1d();
+  d_offset = t_plist_offset_1d();
   ncell = nchunk = nslot = 0;
 }
 
@@ -193,5 +197,5 @@ void CellPList::clear()
 double CellPList::memory_usage() const
 {
   return d_dense.span()*sizeof(int) + d_flat.span()*sizeof(int) +
-    d_offset.span()*sizeof(int);
+    d_offset.span()*sizeof(crs_size_type);
 }

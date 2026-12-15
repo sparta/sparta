@@ -48,7 +48,7 @@ class FixFieldForcingGridKokkos : public FixFieldForcingGrid, public KokkosBase 
   double prd[3],boxlo[3];
 
   t_cell_1d d_cells;
-  DAT::tdual_float_2d_lr k_array_grid;
+  DAT::tdual_float_2d_lr_big k_array_grid;
 
   DAT::t_float_1d_3 d_kvecs;
   DAT::t_float_1d_3 d_prefacN_r;

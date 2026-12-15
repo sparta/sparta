@@ -265,8 +265,8 @@ void FixAveHistoKokkos::end_of_step()
         }
 
         if (compute->post_process_grid_flag) {
-          DAT::t_float_2d_lr d_etally;
-          DAT::t_float_1d_strided d_vec;
+          DAT::t_float_2d_lr_big d_etally;
+          DAT::t_float_1d_strided_big d_vec;
           computeKKBase->post_process_grid_kokkos(j,1,d_etally,NULL,d_vec);
         }
         else if (compute->post_process_isurf_grid_flag)
@@ -655,7 +655,7 @@ void FixAveHistoKokkos::bin_scalar(minmax_type& reducer, double value)
 ------------------------------------------------------------------------- */
 void FixAveHistoKokkos::bin_grid_cells(
     minmax_type& reducer,
-    DAT::t_float_1d_strided d_vec)
+    DAT::t_float_1d_strided_big d_vec)
 {
   minmax_reset();
   using Kokkos::RangePolicy;

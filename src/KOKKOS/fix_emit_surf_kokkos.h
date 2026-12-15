@@ -137,8 +137,8 @@ class FixEmitSurfKokkos : public FixEmitSurf {
   DAT::t_int_1d d_task2cand;
   DAT::t_int_1d d_cands2new;
 
-  DAT::t_float_2d d_x;
-  DAT::t_float_2d d_v;
+  DAT::t_float_2d_big d_x;
+  DAT::t_float_2d_big d_v;
   DAT::t_float_1d d_erot;
   DAT::t_float_1d d_evib;
   DAT::t_float_1d d_dtremain;

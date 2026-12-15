@@ -40,7 +40,7 @@ class FixFieldParticleKokkos : public FixFieldParticle, public KokkosBase {
   void compute_field() override;
 
  private:
-  DAT::tdual_float_2d_lr k_array_particle;
+  DAT::tdual_float_2d_lr_big k_array_particle;
 };
 
 }

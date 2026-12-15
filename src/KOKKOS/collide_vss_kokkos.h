@@ -263,7 +263,7 @@ class CollideVSSKokkos : public CollideVSS {
   //   both group kernels build their lists with addgroup_kk(), which keeps
   //   d_gcount and d_p2g in step, so no separate fill cursor is needed.
 
-  Kokkos::View<int**,DeviceType> d_gcount;   // (cell, group) -> # in group
+  DAT::t_int_2d_big d_gcount;   // (cell, group) -> # in group
 
   // near-neighbor partner history for the two groups of the current pair;
   //   the host reallocates these per pair via set_nn_group()
@@ -305,7 +305,7 @@ class CollideVSSKokkos : public CollideVSS {
 
  private:
 
-  Kokkos::View<int***,DeviceType> d_nattempt_pair;
+  DAT::t_int_3d_big d_nattempt_pair;
 
   DAT::t_int_1d d_ewhich;
   tdual_struct_tdual_int_1d_1d k_eivec;
@@ -313,16 +313,16 @@ class CollideVSSKokkos : public CollideVSS {
   tdual_struct_tdual_float_2d_1d k_edarray;
   DAT::t_int_1d d_ionambi;
   DAT::t_int_1d d_ions;
-  DAT::t_float_2d_lr d_velambi;
+  DAT::t_float_2d_lr_big d_velambi;
   CellSlots<Particle::OnePart> d_elist;
   int elist_extra;     // flat layout: extra electron slots per cell
 
   DAT::tdual_float_2d k_vremax_initial;
   DAT::t_float_2d d_vremax_initial;
-  DAT::tdual_float_3d k_vremax;
-  DAT::t_float_3d d_vremax;
-  DAT::tdual_float_3d k_remain;
-  DAT::t_float_3d d_remain;
+  DAT::tdual_float_3d_big k_vremax;
+  DAT::t_float_3d_big d_vremax;
+  DAT::tdual_float_3d_big k_remain;
+  DAT::t_float_3d_big d_remain;
 
   // int scalars = flags and view-size counters, must stay int
   // bigint scalars = per-step statistics counters, can exceed 2^31
@@ -393,10 +393,10 @@ class CollideVSSKokkos : public CollideVSS {
   //   of the widest cell, see grow_subcell_views()
 
   CellSlots<int> d_subcell_id;
-  DAT::t_int_2d d_subcell_count;
-  DAT::t_int_2d d_subcell_first;
+  DAT::t_int_2d_big d_subcell_count;
+  DAT::t_int_2d_big d_subcell_first;
   CellSlots<int> d_subcell_next;
-  DAT::t_int_2d d_subcell_ring;
+  DAT::t_int_2d_big d_subcell_ring;
 
   template < int DIM >
   KOKKOS_INLINE_FUNCTION
@@ -414,6 +414,7 @@ class CollideVSSKokkos : public CollideVSS {
   int find_nn_subcell(rand_type &, int, int, int, int, int) const;
 
   void grow_subcell_views();
+  void check_dense(bigint);
   int subcell_bound(int) const;
 
   // VSS specific
@@ -474,11 +475,11 @@ class CollideVSSKokkos : public CollideVSS {
 
   t_particle_1d d_particles_backup;
   CellPList d_plist_backup;
-  DAT::t_float_3d d_vremax_backup;
-  DAT::t_float_3d d_remain_backup;
+  DAT::t_float_3d_big d_vremax_backup;
+  DAT::t_float_3d_big d_remain_backup;
   DAT::t_int_1d d_ionambi_backup;
-  DAT::t_float_2d_lr d_velambi_backup;
-  DAT::t_int_2d_lr d_vibmode_backup;
+  DAT::t_float_2d_lr_big d_velambi_backup;
+  DAT::t_int_2d_lr_big d_vibmode_backup;
   RanKnuth* random_backup;
 };
 

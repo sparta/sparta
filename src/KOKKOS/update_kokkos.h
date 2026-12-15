@@ -158,8 +158,8 @@ class UpdateKokkos : public Update {
 
   t_particle_1d d_particles;
 
-  DAT::t_float_2d_lr d_fieldfix_array_particle;
-  DAT::t_float_2d_lr d_fieldfix_array_grid;
+  DAT::t_float_2d_lr_big d_fieldfix_array_particle;
+  DAT::t_float_2d_lr_big d_fieldfix_array_grid;
 
   class KokkosBase* KKBaseFieldFix;
 

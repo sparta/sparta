@@ -193,8 +193,8 @@ void FixAveHistoWeightKokkos::calculate_weights()
         // post-process the same compute again) cannot overwrite the weights.
         // mirrors FixAveHistoWeight::calculate_weights()
 
-        computeKKBase->post_process_grid_kokkos(j,1,DAT::t_float_2d_lr(),
-                                                NULL,DAT::t_float_1d_strided());
+        computeKKBase->post_process_grid_kokkos(j,1,DAT::t_float_2d_lr_big(),
+                                                NULL,DAT::t_float_1d_strided_big());
         if (grid->maxlocal > maxvectorwt) {
           memoryKK->destroy_kokkos(k_vectorwt,vectorwt);
           maxvectorwt = grid->maxlocal;
@@ -437,7 +437,7 @@ void FixAveHistoWeightKokkos::bin_particles(
 ------------------------------------------------------------------------- */
 void FixAveHistoWeightKokkos::bin_grid_cells(
     minmax_type& reducer,
-    DAT::t_float_1d_strided d_vec)
+    DAT::t_float_1d_strided_big d_vec)
 {
   minmax_reset();
   using Kokkos::RangePolicy;

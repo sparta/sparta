@@ -40,9 +40,9 @@ class ComputeTvibGridKokkos : public ComputeTvibGrid, public KokkosBase {
   ~ComputeTvibGridKokkos();
   void compute_per_grid();
   void compute_per_grid_kokkos();
-  int query_tally_grid_kokkos(DAT::t_float_2d_lr &);
-  void post_process_grid_kokkos(int, int, DAT::t_float_2d_lr, int *,
-                                DAT::t_float_1d_strided);
+  int query_tally_grid_kokkos(DAT::t_float_2d_lr_big &);
+  void post_process_grid_kokkos(int, int, DAT::t_float_2d_lr_big, int *,
+                                DAT::t_float_1d_strided_big);
   void reallocate();
 
   template<int NEED_ATOMICS>
@@ -61,15 +61,15 @@ class ComputeTvibGridKokkos : public ComputeTvibGrid, public KokkosBase {
   int nstride,count,evib,nsp,imode,index;
   double boltz;
 
-  DAT::tdual_float_2d_lr k_tally;
-  DAT::t_float_2d_lr d_tally;
+  DAT::tdual_float_2d_lr_big k_tally;
+  DAT::t_float_2d_lr_big d_tally;
 
   int need_dup;
-  Kokkos::Experimental::ScatterView<F_FLOAT**, typename DAT::t_float_2d_lr::array_layout,DeviceType,Kokkos::Experimental::ScatterSum,Kokkos::Experimental::ScatterDuplicated> dup_tally;
-  Kokkos::Experimental::ScatterView<F_FLOAT**, typename DAT::t_float_2d_lr::array_layout,DeviceType,Kokkos::Experimental::ScatterSum,Kokkos::Experimental::ScatterNonDuplicated> ndup_tally;
+  Kokkos::Experimental::ScatterView<F_FLOAT**, typename DAT::t_float_2d_lr_big::array_layout,DeviceType,Kokkos::Experimental::ScatterSum,Kokkos::Experimental::ScatterDuplicated> dup_tally;
+  Kokkos::Experimental::ScatterView<F_FLOAT**, typename DAT::t_float_2d_lr_big::array_layout,DeviceType,Kokkos::Experimental::ScatterSum,Kokkos::Experimental::ScatterNonDuplicated> ndup_tally;
 
-  DAT::t_float_2d_lr d_etally;
-  DAT::t_float_1d_strided d_vec;
+  DAT::t_float_2d_lr_big d_etally;
+  DAT::t_float_1d_strided_big d_vec;
 
   t_cinfo_1d d_cinfo;
   t_particle_1d d_particles;

@@ -264,6 +264,21 @@ particles per processor (2\^31), which should not normally be a
 restriction since such a problem would have a huge per-processor
 memory and would run very slowly in terms of CPU secs/timestep.
 
+For the KOKKOS package, the BIGBIG setting also matters for large
+per-processor problems on a GPU.  Some of its arrays hold one row per
+grid cell or per particle with many columns, e.g. the per-cell
+particle lists used for collisions or per-grid compute output with
+many values.  These can hold more than 2\^31 elements even when the
+number of particles and grid cells per processor does not.  With the
+BIGBIG setting, the KOKKOS package indexes these arrays with 8-byte
+integers, so they can exceed 2\^31 elements; with the default BIG
+setting it uses 4-byte integers, which is faster, and such an array
+must stay below 2\^31 elements per processor.  For the per-cell
+particle lists and the collision arrays shaped like them, SPARTA stops
+with an error if they would exceed that; the flat and sliced layouts
+of the :doc:`package kokkos plist <package>` command need far less
+memory for them when per-cell particle counts vary a lot.
+
 The -DSPARTA\_LONGLONG\_TO\_LONG setting may be needed if your system or
 MPI version does not recognize "long long" data types.  In this case a
 "long" data type is likely already 64-bits, in which case this setting
@@ -628,6 +643,21 @@ particles per processor (2\^31), which should not normally be a
 restriction since such a problem would have a huge per-processor
 memory and would run very slowly in terms of CPU secs/timestep.
 
+For the KOKKOS package, the BIGBIG setting also matters for large
+per-processor problems on a GPU.  Some of its arrays hold one row per
+grid cell or per particle with many columns, e.g. the per-cell
+particle lists used for collisions or per-grid compute output with
+many values.  These can hold more than 2\^31 elements even when the
+number of particles and grid cells per processor does not.  With the
+BIGBIG setting, the KOKKOS package indexes these arrays with 8-byte
+integers, so they can exceed 2\^31 elements; with the default BIG
+setting it uses 4-byte integers, which is faster, and such an array
+must stay below 2\^31 elements per processor.  For the per-cell
+particle lists and the collision arrays shaped like them, SPARTA stops
+with an error if they would exceed that; the flat and sliced layouts
+of the :doc:`package kokkos plist <package>` command need far less
+memory for them when per-cell particle counts vary a lot.
+
 The -DSPARTA\_LONGLONG\_TO\_LONG setting may be needed if your system or
 MPI version does not recognize "long long" data types.  In this case a
 "long" data type is likely already 64-bits, in which case this setting
@@ -897,7 +927,7 @@ Example: build for AMD MI300X GPUs:
 
    mkdir build
    cd build
-   cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake       -DKokkos_ARCH_VEGA90A=OFF -DKokkos_ARCH_AMD_GFX942=ON       /path/to/sparta/cmake
+   cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake       -DKokkos_ARCH_AMD_GFX90A=OFF -DKokkos_ARCH_AMD_GFX942=ON       /path/to/sparta/cmake
    make -j 4
 
 After building, run SPARTA with the KOKKOS package using the -k, -sf,

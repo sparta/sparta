@@ -46,7 +46,7 @@ namespace SPARTA_NS {
   void operator()(TagComputePropertyGrid_ComputePerGrid_array, const int&) const;
 
   DAT::tdual_float_1d k_vector_grid;
-  DAT::tdual_float_2d_lr k_array_grid;
+  DAT::tdual_float_2d_lr_big k_array_grid;
 
  private:
   t_cell_1d d_cells;

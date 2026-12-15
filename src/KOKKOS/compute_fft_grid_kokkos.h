@@ -70,7 +70,7 @@ class ComputeFFTGridKokkos : public ComputeFFTGrid, public KokkosBase {
                         //           in buffer received from FFT decomp via
                         //           irregular comm
 
-  DAT::tdual_float_2d_lr k_array_grid;
+  DAT::tdual_float_2d_lr_big k_array_grid;
   DAT::tdual_float_1d k_vector_grid;
 
   FFT2dKokkos<DeviceType> *fft2dKK;

@@ -149,7 +149,7 @@ void ComputeLambdaGridKokkos::compute_per_grid_kokkos()
 
       if (post_process[m]) {
         const int ntally_col = numap[m];
-        DAT::t_float_2d_lr l_ctally;
+        DAT::t_float_2d_lr_big l_ctally;
         auto l_umap = d_umap;
         auto l_uomap = d_uomap;
         cKKBase->query_tally_grid_kokkos(l_ctally);
@@ -232,7 +232,7 @@ void ComputeLambdaGridKokkos::compute_per_grid_kokkos()
     }
 
     if (ctemp->post_process_grid_flag)
-      ctempKKBase->post_process_grid_kokkos(tempindex,1,DAT::t_float_2d_lr(),NULL,DAT::t_float_1d_strided());
+      ctempKKBase->post_process_grid_kokkos(tempindex,1,DAT::t_float_2d_lr_big(),NULL,DAT::t_float_1d_strided_big());
 
     if (tempindex == 0 || ctemp->post_process_grid_flag)
       Kokkos::deep_copy(d_temp,ctempKKBase->d_vector_grid);

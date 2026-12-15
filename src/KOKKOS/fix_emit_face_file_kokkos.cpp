@@ -339,7 +339,7 @@ void FixEmitFaceFileKokkos::perform_task()
   //   see Bird 1994, p 259, eq 12.5
 
   if (d_x.extent(0) < ncands || d_x.extent(1) < l_dimension)
-    d_x = DAT::t_float_2d("emit/face/file:x", ncands, l_dimension);
+    d_x = DAT::t_float_2d_big("emit/face/file:x", ncands, l_dimension);
 
   if (d_task.extent(0) < ncands) {
     d_beta_un  = DAT::t_float_1d("emit/face/file:beta_un", ncands);

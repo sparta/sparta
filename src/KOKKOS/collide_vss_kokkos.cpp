@@ -876,6 +876,7 @@ template < int NEARCP, int GASTALLY > void CollideVSSKokkos::collisions_one(COLL
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (!d_plist.flat && d_plist.d_dense.extent(1) < maxcellcount_extra) {
       d_plist = {};
+      check_dense((bigint) nglocal*maxcellcount_extra);
       grid_kk->d_plist.grow_dense(nglocal,maxcellcount_extra);
       d_plist = grid_kk->d_plist;
       if (NEARCP)
@@ -1006,6 +1007,7 @@ template < int NEARCP, int GASTALLY > void CollideVSSKokkos::collisions_one(COLL
       if (!d_plist.flat) {
         if (d_plist.d_dense.extent(1) < maxcellcount) {
           d_plist = {};
+          check_dense((bigint) nglocal*maxcellcount);
           grid_kk->d_plist.grow_dense(nglocal,maxcellcount);
           d_plist = grid_kk->d_plist;
         }
@@ -1288,6 +1290,7 @@ void CollideVSSKokkos::grow_subcell_views()
   d_subcell_next.resize_like(d_plist,nglocal,"collide:subcell_next");
 
   const int maxsub = subcell_bound(max_plist_capacity(d_plist,nglocal));
+  check_dense((bigint) nglocal*maxsub);
 
   if (int(d_subcell_count.extent(0)) < nglocal ||
       int(d_subcell_count.extent(1)) < maxsub) {
@@ -1295,6 +1298,16 @@ void CollideVSSKokkos::grow_subcell_views()
     MemKK::realloc_kokkos(d_subcell_first,"collide:subcell_first",nglocal,maxsub);
     MemKK::realloc_kokkos(d_subcell_ring,"collide:subcell_ring",nglocal,maxsub);
   }
+}
+
+/* ----------------------------------------------------------------------
+   stop before a dense array of n entries outgrows 32-bit indexing,
+   see dense_fits() in cell_plist_kokkos.h
+------------------------------------------------------------------------- */
+
+void CollideVSSKokkos::check_dense(bigint n)
+{
+  if (!dense_fits(n)) error->one(FLERR,DENSE_PLIST_ERROR);
 }
 
 /* ----------------------------------------------------------------------
@@ -1383,6 +1396,7 @@ template < int DIM, int GASTALLY > void CollideVSSKokkos::collisions_one_subcell
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (!d_plist.flat && d_plist.d_dense.extent(1) < maxcellcount_extra) {
       d_plist = {};
+      check_dense((bigint) nglocal*maxcellcount_extra);
       grid_kk->d_plist.grow_dense(nglocal,maxcellcount_extra);
       d_plist = grid_kk->d_plist;
       grow_subcell_views();
@@ -1513,6 +1527,7 @@ template < int DIM, int GASTALLY > void CollideVSSKokkos::collisions_one_subcell
       if (!d_plist.flat) {
         if (d_plist.d_dense.extent(1) < maxcellcount) {
           d_plist = {};
+          check_dense((bigint) nglocal*maxcellcount);
           grid_kk->d_plist.grow_dense(nglocal,maxcellcount);
           d_plist = grid_kk->d_plist;
         }
@@ -2067,6 +2082,8 @@ int CollideVSSKokkos::find_nn_subcell(rand_type &rand_gen, int i, int np, int ic
 
 void CollideVSSKokkos::grow_group_lists()
 {
+  if (!d_plist.flat)
+    check_dense((bigint) nglocal*ngroups*d_plist.d_dense.extent(1));
   d_glist.resize_like(d_plist,nglocal,ngroups,"collide:glist");
   d_p2g.resize_like(d_plist,nglocal,"collide:p2g");
   if (nearcp) {
@@ -2151,6 +2168,7 @@ void CollideVSSKokkos::collisions_group(COLLIDE_REDUCE &reduce)
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (!d_plist.flat && d_plist.d_dense.extent(1) < maxcellcount_extra) {
       d_plist = {};
+      check_dense((bigint) nglocal*maxcellcount_extra);
       grid_kk->d_plist.grow_dense(nglocal,maxcellcount_extra);
       d_plist = grid_kk->d_plist;
       grow_group_lists();
@@ -2261,6 +2279,7 @@ void CollideVSSKokkos::collisions_group(COLLIDE_REDUCE &reduce)
       if (!d_plist.flat) {
         if (d_plist.d_dense.extent(1) < maxcellcount) {
           d_plist = {};
+          check_dense((bigint) nglocal*maxcellcount);
           grid_kk->d_plist.grow_dense(nglocal,maxcellcount);
           d_plist = grid_kk->d_plist;
         }
@@ -2654,6 +2673,7 @@ void CollideVSSKokkos::collisions_group_ambipolar(COLLIDE_REDUCE &reduce)
   if (maxcellcount*extra_factor > MAXSMALLINT)
     error->one(FLERR,"Per-processor particle count is too big");
   int maxelectron_extra = maxcellcount*extra_factor;
+  if (!d_plist.flat) check_dense((bigint) nglocal*maxelectron_extra);
   d_elist.resize_like(d_plist,nglocal,"collide:elist",elist_extra,maxelectron_extra);
 
   if (react) {
@@ -2674,6 +2694,7 @@ void CollideVSSKokkos::collisions_group_ambipolar(COLLIDE_REDUCE &reduce)
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (!d_plist.flat && d_plist.d_dense.extent(1) < maxcellcount_extra) {
       d_plist = {};
+      check_dense((bigint) nglocal*maxcellcount_extra);
       grid_kk->d_plist.grow_dense(nglocal,maxcellcount_extra);
       d_plist = grid_kk->d_plist;
       grow_group_lists();
@@ -2823,11 +2844,13 @@ void CollideVSSKokkos::collisions_group_ambipolar(COLLIDE_REDUCE &reduce)
       if (!d_plist.flat) {
         if (d_plist.d_dense.extent(1) < maxcellcount) {
           d_plist = {};
+          check_dense((bigint) nglocal*maxcellcount);
           grid_kk->d_plist.grow_dense(nglocal,maxcellcount);
           d_plist = grid_kk->d_plist;
         }
       } else if (maxcellcount > maxcellcount_old) regrow_flat_plist();
       grow_group_lists();
+      if (!d_plist.flat) check_dense((bigint) nglocal*maxelectron);
       d_elist.resize_like(d_plist,nglocal,"collide:elist",elist_extra,maxelectron);
 
       auto nlocal_new = h_nlocal();
@@ -3344,6 +3367,7 @@ void CollideVSSKokkos::collisions_one_ambipolar(COLLIDE_REDUCE &reduce)
   if (maxcellcount*extra_factor > MAXSMALLINT)
     error->one(FLERR,"Per-processor particle count is too big");
   int maxelectron_extra = maxcellcount*extra_factor;
+  if (!d_plist.flat) check_dense((bigint) nglocal*maxelectron_extra);
   d_elist.resize_like(d_plist,nglocal,"collide:elist",elist_extra,maxelectron_extra);
 
   if (react) {
@@ -3364,6 +3388,7 @@ void CollideVSSKokkos::collisions_one_ambipolar(COLLIDE_REDUCE &reduce)
     int maxcellcount_extra = maxcellcount*extra_factor;
     if (!d_plist.flat && d_plist.d_dense.extent(1) < maxcellcount_extra) {
       d_plist = {};
+      check_dense((bigint) nglocal*maxcellcount_extra);
       grid_kk->d_plist.grow_dense(nglocal,maxcellcount_extra);
       d_plist = grid_kk->d_plist;
     }
@@ -3513,10 +3538,12 @@ void CollideVSSKokkos::collisions_one_ambipolar(COLLIDE_REDUCE &reduce)
       if (!d_plist.flat) {
         if (d_plist.d_dense.extent(1) < maxcellcount) {
           d_plist = {};
+          check_dense((bigint) nglocal*maxcellcount);
           grid_kk->d_plist.grow_dense(nglocal,maxcellcount);
           d_plist = grid_kk->d_plist;
         }
       } else if (maxcellcount > maxcellcount_old) regrow_flat_plist();
+      if (!d_plist.flat) check_dense((bigint) nglocal*maxelectron);
       d_elist.resize_like(d_plist,nglocal,"collide:elist",elist_extra,maxelectron);
 
       auto nlocal_new = h_nlocal();

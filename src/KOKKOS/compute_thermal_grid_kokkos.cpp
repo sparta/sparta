@@ -97,9 +97,13 @@ void ComputeThermalGridKokkos::compute_per_grid_kokkos()
     need_dup = 0;
 
   if (need_dup)
-    dup_tally = Kokkos::Experimental::create_scatter_view<typename Kokkos::Experimental::ScatterSum, typename Kokkos::Experimental::ScatterDuplicated>(d_tally);
+    // KK_SCATTER_INDEX: create_scatter_view() makes a rank-0 ScatterView from
+    //   a view with an explicit index type, so convert to the declared type
+    dup_tally = decltype(dup_tally)(d_tally);
   else
-    ndup_tally = Kokkos::Experimental::create_scatter_view<typename Kokkos::Experimental::ScatterSum, typename Kokkos::Experimental::ScatterNonDuplicated>(d_tally);
+    // KK_SCATTER_INDEX: create_scatter_view() makes a rank-0 ScatterView from
+    //   a view with an explicit index type, so convert to the declared type
+    ndup_tally = decltype(ndup_tally)(d_tally);
 
   copymode = 1;
   if (particle_kk->sorted_kk && sparta->kokkos->need_atomics && !sparta->kokkos->atomic_reduction)
@@ -136,7 +140,8 @@ void ComputeThermalGridKokkos::operator()(TagComputeThermalGrid_compute_per_grid
   const int igroup = d_s2g(imix,ispecies);
   if (igroup < 0) return;
 
-  const int icell = d_particles[i].icell;
+  // KK_SCATTER_INDEX: index the ScatterView with 64-bit arithmetic
+  const kk_scatter_index icell = d_particles[i].icell;
   if (!(d_cinfo[icell].mask & groupbit)) return;
 
   const double mass = d_species[ispecies].mass;
@@ -196,7 +201,7 @@ void ComputeThermalGridKokkos::operator()(TagComputeThermalGrid_compute_per_grid
    also return cols = ptr to list of columns in tally for this index
 ------------------------------------------------------------------------- */
 
-int ComputeThermalGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr &d_array)
+int ComputeThermalGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr_big &d_array)
 {
   d_array = d_tally;
   return 0;
@@ -219,7 +224,7 @@ int ComputeThermalGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr &d_arra
 
 void ComputeThermalGridKokkos::
 post_process_grid_kokkos(int index, int nsample,
-                  DAT::t_float_2d_lr d_etally, int *emap, DAT::t_float_1d_strided d_vec)
+                  DAT::t_float_2d_lr_big d_etally, int *emap, DAT::t_float_1d_strided_big d_vec)
 {
   index--;
   int ivalue = index % nvalue;

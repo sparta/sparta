@@ -6,15 +6,12 @@ if(PKG_KOKKOS)
   ########################################################################
   # consistency checks and Kokkos options/settings required by SPARTA
 
-  # Kokkos 5.2 still provides the legacy view implementation, which computes
-  # view offsets in 64-bit arithmetic; the newer one does not, and can index a
-  # view of more than 2^31 entries incorrectly.  Keep the legacy views until the
-  # KOKKOS package is ready for the newer ones (Kokkos 5.3 removes them), and do
-  # not let the build be talked out of it.  The legacy implementation is
-  # deprecated in 5.2, so silence the warnings about it.
-  set(Kokkos_ENABLE_IMPL_VIEW_LEGACY ON CACHE BOOL "" FORCE)
-  set(Kokkos_ENABLE_DEPRECATION_WARNINGS OFF CACHE BOOL "" FORCE)
-  mark_as_advanced(Kokkos_ENABLE_IMPL_VIEW_LEGACY Kokkos_ENABLE_DEPRECATION_WARNINGS)
+  # Kokkos 5.3 removed the legacy view implementation, which SPARTA used to
+  # force on because it computes view offsets in 64-bit arithmetic.  The views
+  # that can grow beyond 2^31 entries now request 64-bit indexing explicitly,
+  # see KKBigView in src/KOKKOS/kokkos_type.h.  Drop the setting from a cache
+  # created by an earlier SPARTA version, where it was forced on.
+  unset(Kokkos_ENABLE_IMPL_VIEW_LEGACY CACHE)
 
   # Kokkos removed Kokkos_ENABLE_CUDA_UVM in 5.2 (deprecated since 4.0); CMake
   # would otherwise accept the stale setting and silently do nothing with it
@@ -65,7 +62,7 @@ if(PKG_KOKKOS)
 
   if(BUILD_KOKKOS)
     if(USE_EXTERNAL_KOKKOS)
-      find_package(Kokkos REQUIRED CONFIG)
+      find_package(Kokkos 5.3.0 REQUIRED CONFIG)
       set(TARGET_SPARTA_BUILD_KOKKOS Kokkos::kokkos)
       get_target_property(Kokkos_INCLUDE_DIRS_RET ${TARGET_SPARTA_BUILD_KOKKOS} INTERFACE_INCLUDE_DIRECTORIES)
     else()
