@@ -23,12 +23,12 @@ create_box          0.0 0.001 0.0 0.001 0.0 0.001
 Created orthogonal box = (0 0 0) to (0.001 0.001 0.001)
 create_grid         10 10 10
 Created 1000 child grid cells
-  CPU time = 0.00107257 secs
-  create/ghost percent = 69.551 30.449
+  CPU time = 0.000742847 secs
+  create/ghost percent = 74.9348 25.0652
 balance_grid        rcb cell
 Balance grid migrated 0 cells
-  CPU time = 0.000265259 secs
-  reassign/sort/migrate/ghost percent = 54.892 2.45119 7.53716 35.1196
+  CPU time = 0.000218557 secs
+  reassign/sort/migrate/ghost percent = 56.3272 0.573763 11.2534 31.8457
 
 global              nrho 1.0e22 fnum 1.0e8
 
@@ -52,7 +52,7 @@ react               tce ambi_3body.tce
 
 create_particles    gas n 0 twopass
 Created 100000 particles
-  CPU time = 0.0367914 secs
+  CPU time = 0.01939 secs
 
 timestep            1.0e-9
 
@@ -70,48 +70,48 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 15.5138 15.5138 15.5138
 Step CPU Np Natt Ncoll Nreact c_c[1] c_c[2] c_c[3] c_c[4] 
        0            0   100000        0        0        0        50060        29971        19969            0 
-      50    1.5989513   100499   221358    15138        9        49561        30969        19969            0 
-     100    3.5160322   100974   222952    15337        8        49086        31919        19969            0 
-     150    5.2600973   101443   224931    15419       12        48617        32857        19969            0 
-     200    7.5230748   101881   226552    15426       16        48179        33733        19969            0 
-     250    9.5015973   102337   228072    15355       11        47723        34645        19969            0 
-     300    11.348969   102771   230036    15086        6        47289        35513        19969            0 
-     350    13.217492   103230   231486    15266        8        46830        36431        19969            0 
-     400    15.239257   103683   233476    15078        5        46377        37337        19969            0 
-     450    17.204526   104127   234979    15315        8        45933        38225        19969            0 
-     500    19.223107   104561   236442    15140        6        45499        39093        19969            0 
-Loop time of 19.2232 on 1 procs for 500 steps with 104561 particles
-Performance: 26.010 timesteps/s, 2.720 Mparticle-step/s
+      50   0.78115694   100455   221187    15104       11        49605        30881        19969            0 
+     100    1.6624358   100930   223048    15207        6        49130        31831        19969            0 
+     150    2.4546476   101365   224464    15289        8        48695        32701        19969            0 
+     200    3.2532224   101832   226467    15152        8        48228        33635        19969            0 
+     250    4.0535216   102266   227951    15297        8        47794        34503        19969            0 
+     300    4.8698423   102697   229398    15399        6        47363        35365        19969            0 
+     350    5.6891502   103139   231051    14892        6        46921        36249        19969            0 
+     400    6.5047751   103591   232807    15137       11        46469        37153        19969            0 
+     450    7.3779186   104032   234414    15352        9        46028        38035        19969            0 
+     500    8.2095469   104439   236077    15369        8        45621        38849        19969            0 
+Loop time of 8.2096 on 1 procs for 500 steps with 104439 particles
+Performance: 60.904 timesteps/s, 6.361 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.94913    | 0.94913    | 0.94913    |   0.0 |  4.94
-Coll    | 17.77      | 17.77      | 17.77      |   0.0 | 92.44
-Sort    | 0.48948    | 0.48948    | 0.48948    |   0.0 |  2.55
-Comm    | 0.0017179  | 0.0017179  | 0.0017179  |   0.0 |  0.01
+Move    | 0.41022    | 0.41022    | 0.41022    |   0.0 |  5.00
+Coll    | 7.6276     | 7.6276     | 7.6276     |   0.0 | 92.91
+Sort    | 0.16631    | 0.16631    | 0.16631    |   0.0 |  2.03
+Comm    | 0.00073057 | 0.00073057 | 0.00073057 |   0.0 |  0.01
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.010563   | 0.010563   | 0.010563   |   0.0 |  0.05
-MPI Sync| 0.0020425  | 0.0020425  | 0.0020425  |   0.0 |  0.01
-Other   |            | 0.0003287  |            |       |  0.00
+Output  | 0.0038585  | 0.0038585  | 0.0038585  |   0.0 |  0.05
+MPI Sync| 0.00075447 | 0.00075447 | 0.00075447 |   0.0 |  0.01
+Other   |            | 0.0001151  |            |       |  0.00
 
-Particle moves    = 51156818 (51.2M)
-Cells touched     = 56145895 (56.1M)
+Particle moves    = 51123440 (51.1M)
+Cells touched     = 56110312 (56.1M)
 Particle comms    = 0 (0K)
 Boundary collides = 0 (0K)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 114087372 (114M)
-Collide occurs    = 7630993 (7.63M)
-Reactions         = 4573 (4.57K)
+Collide attempts  = 113944550 (114M)
+Collide occurs    = 7612706 (7.61M)
+Reactions         = 4463 (4.46K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 2.66121e+06
-Particle-moves/step: 102314
-Cell-touches/particle/step: 1.09753
+Particle-moves/CPUsec/proc: 6.22728e+06
+Particle-moves/step: 102247
+Cell-touches/particle/step: 1.09755
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
 Particle fraction colliding with boundary: 0
@@ -119,16 +119,16 @@ Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 2.23015
-Collisions/particle/step: 0.149169
-Reactions/particle/step: 8.93918e-05
+Collision-attempts/particle/step: 2.22881
+Collisions/particle/step: 0.148908
+Reactions/particle/step: 8.72985e-05
 
 Gas reaction tallies:
   style tce #-of-reactions 2
-  reaction O2 + O2+ --> O + O2+ + O: 4567
-  reaction O + O --> O2 + O2+: 6
+  reaction O2 + O2+ --> O + O2+ + O: 4451
+  reaction O + O --> O2 + O2+: 12
 
-Particles: 104561 ave 104561 max 104561 min
+Particles: 104439 ave 104439 max 104439 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Cells:      1000 ave 1000 max 1000 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
