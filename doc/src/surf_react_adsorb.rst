@@ -111,7 +111,7 @@ location of the adsorbed particles is not stored; they are assumed to be
 uniformly distributed across the surface element.
 
 For a 2d axisymmetric model, the area of a line element or box face is
-the area of the surface it sweeps out when revolved around the y = 0
+the area of the surface it sweeps out when revolved around the :math:`y = 0`
 axis, the same area that the :doc:`compute surf <compute_surf>` and
 :doc:`fix emit/face <fix_emit_face>` commands use.  Desorbed particles
 are placed uniformly over that revolved area.
