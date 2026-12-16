@@ -199,7 +199,8 @@ class SurfReactAdsorb : public SurfReact {
     double v[3];            // particle velocity
     double erot;            // rotational energy
     double evib;            // vibrational energy
-    double dtremain;        // fraction of timestep
+    double dtremain;        // time to move in 1st step, in [dt,2dt)
+    surfint surfid;         // ID of surf element it desorbs from, 0 for face
   };
 
   AddParticle *mypart;      // particles this proc adds
@@ -230,7 +231,7 @@ class SurfReactAdsorb : public SurfReact {
   void init_reactions_ps();
   void readfile_ps(char *);
   void PS_react(int, int, double *);
-  void add_particle_mine(Particle::OnePart *);
+  void add_particle_mine(Particle::OnePart *, int);
   void PS_chemistry();
   void random_point(int, double*);
 

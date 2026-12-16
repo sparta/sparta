@@ -126,6 +126,18 @@ collide with the surface.  Pure-surface (PS) reactions involve only
 adsorbed/bulk reactants and do not include any gas-phase atoms or
 molecules.  They are performed once every *Nsync* timesteps based on
 the current surface coverage of the various adsorbed species.
+Gas particles created by PS reactions are added at the end of the
+timestep, as if desorbed at a random time during it.  In the next
+timestep each one moves for that remainder of the timestep plus the
+full timestep, starting from a random point on the surface element or
+box face it desorbs from.  With *Nsync* > 1 the PS reactions of
+*Nsync* timesteps are performed at once, so desorption lags by about
+*Nsync*/2 timesteps on average.  In its first move a particle desorbed
+from a surface element does not collide with that element again until
+it leaves the grid cell or collides with another surface element.  With
+distributed surfaces, see the :doc:`global surfs <global>` command,
+load balancing or grid adaptation on the timestep the particle
+desorbed removes this exclusion.
 
 For GS reactions, when a particle collides with a surface element or
 boundary, the list of all reactions possible with that species as the

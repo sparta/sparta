@@ -1,0 +1,8 @@
+####################### GS method ########################################
+
+# every O that hits the wall adsorbs, n_sites is so large that coverage
+# stays near zero and the sticking probability stays 1
+
+O(g) --> O(s)
+AA  S  1.0  1
+diffuse 300.0 1.0

@@ -1,0 +1,7 @@
+####################### PS method ########################################
+
+# first-order desorption, desorbed O leaves diffusely at the wall temperature
+
+O(s) --> O(g)
+DS  S  300.0
+diffuse 300.0 1.0

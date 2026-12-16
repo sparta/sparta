@@ -1262,6 +1262,19 @@ void SurfReactAdsorb::grid_changed()
     error->all(FLERR,"Grid changed on timestep when "
                "surf_react adsorb sync did not occur");
 
+  // particles desorbed by PS_chemistry() on this step carry the local
+  //   index of their surf in flag = PSURF + 1 + index for the next move,
+  //   but the local surf lists have changed and particles may have
+  //   migrated, so the index can name another surf
+  // reset them to PSURF: still move by dtremain, without excluding a surf
+
+  if (psflag) {
+    Particle::OnePart *particles = particle->particles;
+    int nlocal = particle->nlocal;
+    for (int i = 0; i < nlocal; i++)
+      if (particles[i].flag > PSURF) particles[i].flag = PSURF;
+  }
+
   // realloc species_delta and mark, init to zeroes
 
   memory->destroy(surf_species_delta);
@@ -1420,7 +1433,16 @@ void SurfReactAdsorb::PS_chemistry()
   //   if child cells is a split cell, find subcell via update->split()
   // if not, skip the particle, another proc will add it
   // if yes, add it to particle list using values in allpart
-  // dtremain must be set separately
+  // dtremain and flag must be set separately
+  // flag lets the next move() advance the particle by dtremain,
+  //   set in PS_react(), instead of a full timestep, as for particles
+  //   inserted by fix emit/face (PINSERT) or fix emit/surf
+  //   (PSURF + 1 + surf index)
+  // PSURF also excludes the surf element the particle desorbs from in
+  //   its first move, the local index of that surf is found by its ID
+  //   among the surfs of the grid cell, if not found use PINSERT
+  // grid_changed() drops the exclusion if load balancing or adaptation
+  //   changes the local surf lists before that move
   // grid->hash must be filled to use grid->id_find_child()
   // NOTE: does this need logic for handling split cells ?
 
@@ -1446,7 +1468,23 @@ void SurfReactAdsorb::PS_chemistry()
     }
 
     particle->add_particle(p->id,p->ispecies,icell,p->x,p->v,p->erot,p->evib);
-    particle->particles[particle->nlocal-1].dtremain = p->dtremain;
+    Particle::OnePart *ip = &particle->particles[particle->nlocal-1];
+    ip->dtremain = p->dtremain;
+    ip->flag = PINSERT;
+
+    if (p->surfid) {
+      int nsurf = cells[icell].nsurf;
+      surfint *csurfs = cells[icell].csurfs;
+      for (int m = 0; m < nsurf; m++) {
+        int jsurf = csurfs[m];
+        surfint id = (dimension == 3) ? surf->tris[jsurf].id :
+          surf->lines[jsurf].id;
+        if (id == p->surfid) {
+          ip->flag = PSURF + 1 + jsurf;
+          break;
+        }
+      }
+    }
   }
 }
 
@@ -3221,9 +3259,16 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
         // calls to add_particle(), followed by add_particle_mine()
         //   for add_particle() use dummy icell = 0, will be reset later
         //   add_particle_mine() copies new particle to mypart list,
+        //     with the ID of the surf element it desorbs from,
         //     then removes it from Particle class
         //   concatenated mypart list is processed in PS_chemistry()
         //   added particle's grid cells are identified by owning procs
+        // the particle desorbs at a random time in the current timestep,
+        //   but is added only at its end, and counted from then on, so
+        //   in its first move it catches up the rest of this timestep and
+        //   moves the full next one: dtremain = dt + uniform fraction of dt
+        // this way the time it spends in the gas, as counted at the end of
+        //   each timestep, is on average its true time of flight
 
         switch (r->type) {
 
@@ -3237,7 +3282,7 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 
             particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
             p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*random->uniform();
+            p->dtremain = update->dt*(1.0 + random->uniform());
 
             if (r->cmodel_ip != NOMODEL)
               cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
@@ -3246,7 +3291,7 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
               surf->sc[isc]->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p);
+            add_particle_mine(p,isurf);
             particle->nlocal--;
 
             break;
@@ -3262,7 +3307,7 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 
             particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
             p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*random->uniform();
+            p->dtremain = update->dt*(1.0 + random->uniform());
 
             if (r->cmodel_ip != NOMODEL)
               cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
@@ -3271,7 +3316,7 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
               surf->sc[isc]->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p);
+            add_particle_mine(p,isurf);
             particle->nlocal--;
 
             break;
@@ -3292,7 +3337,7 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 
             particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
             p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*random->uniform();
+            p->dtremain = update->dt*(1.0 + random->uniform());
 
             if (r->cmodel_ip != NOMODEL)
               cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
@@ -3301,7 +3346,7 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
               surf->sc[isc]->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p);
+            add_particle_mine(p,isurf);
             particle->nlocal--;
 
             break;
@@ -3316,9 +3361,12 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 
 /* ----------------------------------------------------------------------
    add new particle P to mypart list
+   isurf = box face or index of the surf element P desorbs from,
+     stored as the surf ID, since the proc that adds P may index
+     distributed surfs differently
 ------------------------------------------------------------------------- */
 
-void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p)
+void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p, int isurf)
 {
   if (npart == maxmypart) {
     maxmypart += DELTA_PART;
@@ -3333,6 +3381,9 @@ void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p)
   mypart[npart].erot = p->erot;
   mypart[npart].evib = p->evib;
   mypart[npart].dtremain = p->dtremain;
+  if (mode == FACE) mypart[npart].surfid = 0;
+  else if (domain->dimension == 3) mypart[npart].surfid = surf->tris[isurf].id;
+  else mypart[npart].surfid = surf->lines[isurf].id;
   npart++;
 }
 

@@ -160,8 +160,18 @@ void SurfReactAdsorbKokkos::init()
 
 void SurfReactAdsorbKokkos::grid_changed()
 {
+  // the base resets the flags of particles desorbed on this step on the
+  //   host; the callers (fix balance/adapt and the balance_grid and
+  //   adapt_grid commands) already work on host particles, the sync and
+  //   modify make sure the device sees the reset
+
+  ParticleKokkos* particle_kk = (ParticleKokkos*) particle;
+  const int resetflag = (mode == SRA_KK::SURF && distributed && psflag);
+  if (resetflag) particle_kk->sync(Host,PARTICLE_MASK);
+
   SurfReactAdsorb::grid_changed();
   ((SurfKokkos *) surf)->modify(Host,CUSTOM_MASK);
+  if (resetflag) particle_kk->modify(Host,PARTICLE_MASK);
 
   // SURF mode + distributed surfs: the base re-created species_delta/mark at
   //   the new nlocal+nghost (zeroed); resize + zero the device per-slot views
