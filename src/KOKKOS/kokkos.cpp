@@ -218,8 +218,24 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 
   react_retry_flag = 0;
   react_extra = 1.1;
+
+  // per-cell particle list layout: sliced on GPU, so a warp of threads, one
+  //   per cell, reads consecutive addresses; flat (CSR) on CPU, where each
+  //   thread sweeps its own cells and the exactly sized, contiguous lists
+  //   move the least memory.  Measured on a 4-core CPU, OpenMP backend,
+  //   ~1M particles, change in Coll+Sort time vs plist dense (median of 5,
+  //   paired runs), 1 rank x 4 threads / 4 ranks x 1 thread:
+  //
+  //                          sliced           flat
+  //     bench/in.sphere      -33% / -10%      -39% / -22%
+  //     in.collide nearcp    -10% /  -3%      -12% / -13%
+  //     bench/in.collide     noise / -3%      noise / -15%
+  //
+  //   and the particle list memory scales with the particle count.  Users
+  //   can choose another layout with "package kokkos plist".
+
   plist_flat = 1;
-  plist_cshift = 5;
+  plist_cshift = (ngpus > 0) ? 5 : 0;
 }
 
 /* ---------------------------------------------------------------------- */

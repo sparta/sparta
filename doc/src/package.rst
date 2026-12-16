@@ -148,7 +148,7 @@ list.
 All three settings give the same results; with a single thread on
 CPUs they are bitwise identical. On GPUs, *sliced* is
 typically as fast as *dense* on uniform grids, using slightly more
-memory than *flat*\ . *Flat* can be faster than *sliced* for adapted
+memory than *flat*\ . On CPUs, *flat* is typically the fastest. *Flat* can be faster than *sliced* for adapted
 grids with near-neighbor collisions (see the
 :doc:`collide\_modify <collide_modify>` nearcp option), where each thread
 scans many particles in its own cell. When reactions are defined, each
@@ -175,8 +175,9 @@ with the KOKKOS package.  See the `Making SPARTA <Section_start.html#start_3>`_ 
 **Default:**
 
 For the KOKKOS package, the option defaults are react/extra = 1.1,
-react/retry = no, gpu/aware = yes, and plist = sliced.
-For CPUs: comm = serial, and for GPUs: comm = threaded.  These settings are made automatically by the
+react/retry = no, and gpu/aware = yes.
+For CPUs: comm = serial and plist = flat, and for GPUs: comm = threaded
+and plist = sliced.  These settings are made automatically by the
 required "-k on" `command-line switch <Section_start.html#start_7>`_. You
 can change them by using the package kokkos command in your input script
 or via the "-pk kokkos" `command-line switch <Section_start.html#start_7>`_.
