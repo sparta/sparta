@@ -728,8 +728,14 @@ int Particle::add_particle(int id, int ispecies, int icell,
   p->evib = evib;
   p->flag = PKEEP;
 
-  //p->dtremain = 0.0;    not needed due to memset in grow() ??
-  //p->weight = 1.0;      not needed due to memset in grow() ??
+  // a slot freed by compress() still holds the deleted particle's values,
+  //   so set every field, to the values grow() zeroes a new slot to,
+  //   as ParticleKokkos::add_particle_kokkos() does
+  // move() reads dtremain only for flags other than PKEEP and
+  //   pre_weight() sets the weight, callers may override both
+
+  p->dtremain = 0.0;
+  p->weight = 0.0;
 
   if (ncustom) zero_custom(nlocal);
 
