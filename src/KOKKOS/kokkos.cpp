@@ -218,8 +218,8 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 
   react_retry_flag = 0;
   react_extra = 1.1;
-  plist_flat = 0;
-  plist_cshift = 0;
+  plist_flat = 1;
+  plist_cshift = 5;
 }
 
 /* ---------------------------------------------------------------------- */

@@ -128,8 +128,8 @@ all systems, which can lead to segmentation faults and would require
 using a value of *off*\ .
 
 The *plist* keyword chooses how the list of particles in each grid
-cell is stored. With *dense*\ , the lists are rows of a 2d array, each
-as long as the fullest cell plus padding, so memory scales as the
+cell is stored. With *dense*\ , every cell's list is as long as the
+fullest cell plus padding, so memory scales as the
 number of grid cells times the largest per-cell particle count. When
 particle counts per cell vary widely, as they do after grid adaptation
 refines cells near a surface, this can be many times the memory of the
@@ -139,7 +139,9 @@ particles themselves, and can exhaust GPU memory. With *flat* and
 lists are stored back to back. With *sliced*\ , consecutive cells are
 grouped in blocks of 32, each block is sized from its fullest cell,
 and the lists in a block are interleaved, so that GPU threads working
-on neighboring cells access neighboring memory. The per-cell scratch
+on neighboring cells access neighboring memory. *Dense* is stored the
+same way on GPUs, in blocks of 32 cells, and with each cell's list
+contiguous on CPUs. The per-cell scratch
 arrays used by collisions are laid out the same way as the particle
 list.
 
@@ -173,7 +175,7 @@ with the KOKKOS package.  See the `Making SPARTA <Section_start.html#start_3>`_ 
 **Default:**
 
 For the KOKKOS package, the option defaults are react/extra = 1.1,
-react/retry = no, gpu/aware = yes, and :math:`plist` = dense.
+react/retry = no, gpu/aware = yes, and plist = sliced.
 For CPUs: comm = serial, and for GPUs: comm = threaded.  These settings are made automatically by the
 required "-k on" `command-line switch <Section_start.html#start_7>`_. You
 can change them by using the package kokkos command in your input script
