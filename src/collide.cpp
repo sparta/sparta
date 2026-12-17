@@ -584,10 +584,7 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_one()
 
       if (!test_collision(icell,0,0,ipart,jpart)) continue;
 
-      if (NEARCP) {
-        nn_last_partner[i] = j+1;
-        nn_last_partner[j] = i+1;
-      }
+      if (NEARCP) nn_pair(nn_last_partner,nn_last_partner,i,j);
 
       // if recombination reaction is possible for this IJ pair
       // pick a 3rd particle to participate and set cell number density
@@ -638,7 +635,7 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_one()
         dellist[ndelete++] = plist[j];
         np--;
         plist[j] = plist[np];
-        if (NEARCP) nn_last_partner[j] = nn_last_partner[np];
+        if (NEARCP) nn_move(nn_last_partner,nn_last_partner,j,np);
         if (np < 2) break;
       }
 
@@ -947,8 +944,7 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
 
       if (!test_collision(icell,0,0,ipart,jpart)) continue;
 
-      nn_last_partner[i] = j+1;
-      nn_last_partner[j] = i+1;
+      nn_pair(nn_last_partner,nn_last_partner,i,j);
 
       // if recombination reaction is possible for this IJ pair
       // pick a 3rd particle to participate and set cell number density
@@ -999,7 +995,7 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
         dellist[ndelete++] = plist[j];
         np--;
         plist[j] = plist[np];
-        nn_last_partner[j] = nn_last_partner[np];
+        nn_move(nn_last_partner,nn_last_partner,j,np);
         subcell_unbin_one(j,np);
         if (np < 2) break;
       }
@@ -1344,10 +1340,7 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
 
         if (!test_collision(icell,igroup,jgroup,ipart,jpart)) continue;
 
-        if (NEARCP) {
-          nn_igroup[i] = j+1;
-          nn_jgroup[j] = i+1;
-        }
+        if (NEARCP) nn_pair(nn_igroup,nn_jgroup,i,j);
 
         // if recombination reaction is possible for this IJ pair
         // pick a 3rd particle to participate and set cell number density
@@ -1404,6 +1397,8 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
           delgroup(igroup,i);
           ilist = glist[igroup];
           jlist = glist[jgroup];
+          // delgroup() moved the last I group particle into slot i
+          if (NEARCP) nn_move(nn_igroup,nn_jgroup,i,*ni);
           // this line needed if jgroup=igroup and delgroup() moved J particle
           if (jgroup == igroup && j == *ni) j = i;
         }
@@ -1425,6 +1420,8 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
             delgroup(jgroup,j);
             ilist = glist[igroup];
             jlist = glist[jgroup];
+            // delgroup() moved the last J group particle into slot j
+            if (NEARCP) nn_move(nn_jgroup,nn_igroup,j,*nj);
           }
 
         } else {
@@ -1443,7 +1440,7 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
           if (pindex < np-1) glist[p2g[pindex][0]][p2g[pindex][1]] = pindex;
           np--;
 
-          if (NEARCP) nn_jgroup[j] = nn_jgroup[*nj];
+          if (NEARCP) nn_move(nn_jgroup,nn_igroup,j,*nj);
         }
 
         // if kpart created, add to plist and group list
@@ -1461,8 +1458,8 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
               nn_igroup = nn_last_partner_igroup;
               if (igroup == jgroup) nn_jgroup = nn_last_partner_igroup;
               else nn_jgroup = nn_last_partner_jgroup;
-              nn_igroup[n] = 0;
-              nn_jgroup[n] = 0;
+              if (newgroup == igroup) nn_igroup[n] = 0;
+              if (newgroup == jgroup) nn_jgroup[n] = 0;
             }
           }
 

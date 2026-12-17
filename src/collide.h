@@ -189,6 +189,43 @@ class Collide : protected Pointers {
     ngroup[igroup]++;
   }
 
+  // set I in list A and J in list B as last partners of each other,
+  //   clearing the entries of their previous partners that point back
+  //   to them, so every nonzero entry is mutual, which nn_move() and
+  //   the skip test in find_nn() and find_nn_group() rely on
+
+  static void nn_pair(int *a, int *b, int i, int j)
+  {
+    int oi = a[i];
+    if (oi && b[oi-1] == i+1) b[oi-1] = 0;
+    int oj = b[j];
+    if (oj && a[oj-1] == j+1) a[oj-1] = 0;
+    a[i] = j+1;
+    b[j] = i+1;
+  }
+
+  // near-neighbor last partner bookkeeping when slot TO of list A is
+  //   vacated and the particle in slot FROM of A moves into it
+  //   (FROM = TO if TO was the last slot)
+  // a = last partner array of A, b = that of the list holding the
+  //   partners, b = a for a single list
+  // clear the partner's entry that points to the departed particle,
+  //   move the moved particle's entry and repoint its partner's entry
+
+  static void nn_move(int *a, int *b, int to, int from)
+  {
+    int p = a[to];
+    if (p && b[p-1] == to+1) b[p-1] = 0;
+    if (from == to) {
+      a[to] = 0;
+      return;
+    }
+    int m = a[from];
+    if (a == b && m == to+1) m = 0;
+    a[to] = m;
+    if (m && b[m-1] == from+1) b[m-1] = to+1;
+  }
+
   inline void delgroup(int igroup, int i)
   {
     int ng = ngroup[igroup];

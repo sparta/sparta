@@ -1123,10 +1123,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOne< NEARCP, GASTALLY, ATO
 
     if (!test_collision_kokkos(icell,0,0,ipart,jpart,precoln,rand_gen)) continue;
 
-    if (NEARCP) {
-      d_nn_last_partner(icell,i) = j+1;
-      d_nn_last_partner(icell,j) = i+1;
-    }
+    if (NEARCP) nn_pair_kk(d_nn_last_partner,d_nn_last_partner,icell,i,j);
 
     // if recombination reaction is possible for this IJ pair
     // pick a 3rd particle to participate and set cell number density
@@ -1216,7 +1213,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOne< NEARCP, GASTALLY, ATO
       }
       np--;
       d_plist(icell,j) = d_plist(icell,np);
-      if (NEARCP) d_nn_last_partner(icell,j) = d_nn_last_partner(icell,np);
+      if (NEARCP) nn_move_kk(d_nn_last_partner,d_nn_last_partner,1,icell,j,np);
       if (np < 2) break;
     }
 
@@ -1655,8 +1652,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneSubcell< DIM, GASTALLY,
 
     if (!test_collision_kokkos(icell,0,0,ipart,jpart,precoln,rand_gen)) continue;
 
-    d_nn_last_partner(icell,i) = j+1;
-    d_nn_last_partner(icell,j) = i+1;
+    nn_pair_kk(d_nn_last_partner,d_nn_last_partner,icell,i,j);
 
     // if recombination reaction is possible for this IJ pair
     // pick a 3rd particle to participate and set cell number density
@@ -1737,7 +1733,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneSubcell< DIM, GASTALLY,
       }
       np--;
       d_plist(icell,j) = d_plist(icell,np);
-      d_nn_last_partner(icell,j) = d_nn_last_partner(icell,np);
+      nn_move_kk(d_nn_last_partner,d_nn_last_partner,1,icell,j,np);
       unbin_one_subcell(icell,j,np);
       if (np < 2) break;
     }
@@ -2439,9 +2435,8 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
         if (!test_collision_kokkos(icell,ig,jg,ipart,jpart,precoln,rand_gen)) continue;
 
         if (NEARCP) {
-          d_nn_igroup(icell,i) = j+1;
-          if (ig == jg) d_nn_igroup(icell,j) = i+1;
-          else d_nn_jgroup(icell,j) = i+1;
+          if (ig == jg) nn_pair_kk(d_nn_igroup,d_nn_igroup,icell,i,j);
+          else nn_pair_kk(d_nn_igroup,d_nn_jgroup,icell,i,j);
         }
 
         // if recombination is possible for this IJ pair, pick a 3rd particle
@@ -2508,10 +2503,23 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
 
         // ipart may now belong to a different group
 
+        // near-neighbor bookkeeping as in Collide::collisions_group():
+        //   clear the slot of a particle that joins the other group of the
+        //   pair, and move the last partner of the particle that delgroup()
+        //   moves into the vacated slot; ig != jg if newgroup == jg
+
         int newgroup = d_species2group[ipart->ispecies];
         if (newgroup != ig) {
           addgroup_kk(icell,newgroup,ii);
+          if (NEARCP && newgroup == jg)
+            d_nn_jgroup(icell,d_gcount(icell,jg)-1) = 0;
           delgroup_kk(icell,ig,i);
+          if (NEARCP) {
+            if (ig == jg)
+              nn_move_kk(d_nn_igroup,d_nn_igroup,1,icell,i,d_gcount(icell,ig));
+            else
+              nn_move_kk(d_nn_igroup,d_nn_jgroup,0,icell,i,d_gcount(icell,ig));
+          }
           // needed if jg == ig and delgroup moved the J particle
           if (jg == ig && j == d_gcount(icell,ig)) j = i;
         }
@@ -2522,7 +2530,15 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
           newgroup = d_species2group[jpart->ispecies];
           if (newgroup != jg) {
             addgroup_kk(icell,newgroup,jj);
+            if (NEARCP && newgroup == ig)
+              d_nn_igroup(icell,d_gcount(icell,ig)-1) = 0;
             delgroup_kk(icell,jg,j);
+            if (NEARCP) {
+              if (ig == jg)
+                nn_move_kk(d_nn_igroup,d_nn_igroup,1,icell,j,d_gcount(icell,jg));
+              else
+                nn_move_kk(d_nn_jgroup,d_nn_igroup,0,icell,j,d_gcount(icell,jg));
+            }
           }
 
         } else {
@@ -2552,8 +2568,10 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
           }
 
           if (NEARCP) {
-            if (ig == jg) d_nn_igroup(icell,j) = d_nn_igroup(icell,d_gcount(icell,jg));
-            else d_nn_jgroup(icell,j) = d_nn_jgroup(icell,d_gcount(icell,jg));
+            if (ig == jg)
+              nn_move_kk(d_nn_igroup,d_nn_igroup,1,icell,j,d_gcount(icell,jg));
+            else
+              nn_move_kk(d_nn_jgroup,d_nn_igroup,0,icell,j,d_gcount(icell,jg));
           }
         }
 
@@ -2563,15 +2581,15 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroup< NEARCP, GASTALLY, A
           newgroup = d_species2group[kpart->ispecies];
 
           if (np < d_plist.capacity(icell)) {
-            // the host clears the new particle's slot in BOTH nn arrays of
-            //   the current pair (collide.cpp:1379-1390); when ig == jg the
-            //   two alias, so one write covers it
+            // clear the new particle's slot in the nn array of its group,
+            //   as Collide::collisions_group() does; d_nn_igroup serves
+            //   both when ig == jg
 
             if (NEARCP) {
               if (newgroup == ig || newgroup == jg) {
                 const int n = d_gcount(icell,newgroup);
-                d_nn_igroup(icell,n) = 0;
-                if (ig != jg) d_nn_jgroup(icell,n) = 0;
+                if (newgroup == ig) d_nn_igroup(icell,n) = 0;
+                else d_nn_jgroup(icell,n) = 0;
               }
             }
             d_plist(icell,np) = index_kpart;
