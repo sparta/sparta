@@ -96,6 +96,8 @@ Collide::Collide(SPARTA *sparta, int, char **arg) : Pointers(sparta)
   vremax = NULL;
   vremax_initial = NULL;
   remain = NULL;
+  species2group_last = NULL;
+  nspecies_last = 0;
   rotstyle = SMOOTH;
   vibstyle = NONE;
   nearcp = 0;
@@ -158,6 +160,7 @@ Collide::~Collide()
   memory->destroy(vremax);
   memory->destroy(vremax_initial);
   memory->destroy(remain);
+  memory->destroy(species2group_last);
   memory->destroy(nn_last_partner);
   memory->destroy(nn_last_partner_igroup);
   memory->destroy(nn_last_partner_jgroup);
@@ -312,6 +315,11 @@ void Collide::init()
     vre_first = 1;
   }
 
+  // per-cell vremax and remain are per pair of groups, so also reset them
+  //   on this run if the species to group assignment changed
+
+  if (group_assignment_changed()) vre_first = 1;
+
   // set vremax_initial via values calculated by collide style
   // on every run, since they depend on the mixture's temperature and
   //   group assignments, which can change between runs
@@ -414,6 +422,35 @@ void Collide::init()
   // initialize running stats before each run
 
   ncollide_running = nattempt_running = nreact_running = 0;
+}
+
+/* ----------------------------------------------------------------------
+   return 1 if mixture->species2group differs from the previous call,
+     else 0, and store the current assignment for the next call
+   always 1 on the first call
+------------------------------------------------------------------------- */
+
+int Collide::group_assignment_changed()
+{
+  int nspecies = particle->nspecies;
+  int *species2group = mixture->species2group;
+
+  int changed = 0;
+  if (nspecies != nspecies_last || !species2group_last) changed = 1;
+  else {
+    for (int isp = 0; isp < nspecies; isp++)
+      if (species2group[isp] != species2group_last[isp]) changed = 1;
+  }
+
+  if (nspecies != nspecies_last) {
+    memory->destroy(species2group_last);
+    memory->create(species2group_last,nspecies,"collide:species2group_last");
+    nspecies_last = nspecies;
+  }
+  for (int isp = 0; isp < nspecies; isp++)
+    species2group_last[isp] = species2group[isp];
+
+  return changed;
 }
 
 /* ---------------------------------------------------------------------- */

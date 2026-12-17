@@ -110,6 +110,9 @@ class Collide : protected Pointers {
   class RanKnuth *random;     // RNG for collision generation
 
   int vre_first;      // 1 for first run after collision style is defined
+                      //   or after the species to group assignment changed
+  int *species2group_last;  // mixture->species2group at the previous init()
+  int nspecies_last;        // length of species2group_last
   int vre_start;      // 1 if reset vre params at start of each run
   int vre_every;      // reset vre params every this many steps
   bigint vre_next;    // next timestep to reset vre params on
@@ -254,6 +257,7 @@ class Collide : protected Pointers {
   void ambi_check();
 
   void grow_percell(int);
+  int group_assignment_changed();
 
   int find_nn(int, int);
   int find_nn_group(int, int *, int, int *, int *, int *, int *);

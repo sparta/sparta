@@ -79,7 +79,10 @@ reset Vremax since it will also stay roughly constant.
 If *Nevery* is specified as 0, Vremax is not reset during a run.
 Otherwise Vremax is reset on timesteps that are a multiple of
 *Nevery*\ .  Additionally, if *startflag* is set to *yes*\ , Vremax is
-reset at the start of every run.  If it is set to *no*\ , it is not.
+reset at the start of every run.  If it is set to *no*\ , it is not,
+except on the first run and on the first run after the assignment of
+species to collision groups has changed, since Vremax is stored per
+pair of groups.
 
 The *remain* keyword affects how the number of attempted collisions
 for each grid cell is calculated each timestep.  If the value is set

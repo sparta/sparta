@@ -331,6 +331,11 @@ void CollideVSSKokkos::init()
     vre_first = 1;
   }
 
+  // per-cell vremax and remain are per pair of groups, so also reset them
+  //   on this run if the species to group assignment changed
+
+  if (group_assignment_changed()) vre_first = 1;
+
   // set vremax_initial via values calculated by collide style
   // on every run, since they depend on the mixture's temperature and
   //   group assignments, which can change between runs
