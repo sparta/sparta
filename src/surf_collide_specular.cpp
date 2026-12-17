@@ -13,7 +13,9 @@
 ------------------------------------------------------------------------- */
 
 #include "math.h"
+#include "string.h"
 #include "surf_collide_specular.h"
+#include "particle.h"
 #include "surf.h"
 #include "surf_react.h"
 #include "modify.h"
@@ -76,8 +78,15 @@ collide(Particle::OnePart *&ip, double &,
   reaction = 0;
   int velreset = 0;
 
+  // isp_in,epool = species and energy of the incoming particle
+
+  int isp_in = -1;
+  double epool = 0.0;
+
   if (isr >= 0) {
     if (modify->n_surf_react) memcpy(&iorig,ip,sizeof(Particle::OnePart));
+    isp_in = ip->ispecies;
+    epool = pool_energy(ip,ip - particle->particles,NULL);
     reaction = surf->sr[isr]->react(ip,isurf,norm,jp,velreset);
     if (reaction) surf->nreact_one++;
   }
@@ -148,6 +157,22 @@ collide(Particle::OnePart *&ip, double &,
       jp = NULL;
       particle->nlocal--;
     }
+  }
+
+  // a reaction changed a species: share the incoming energy over the
+  //   products and an ambipolar electron, along the reflected direction
+
+  // only surf_react prob changes a species without resetting velocities
+  //   and has an RNG; adsorb reactions exchange energy with surface species
+
+  RanKnuth *rng = reaction ? surf->sr[isr]->rng() : NULL;
+
+  if (reaction && !velreset && rng && pool_needed(ip,jp,isp_in)) {
+    double dir[3];
+    memcpy(dir,ip->v,3*sizeof(double));
+    double len = MathExtra::len3(dir);
+    if (len > 0.0) MathExtra::scale3(1.0/len,dir);
+    pool_reshare(epool,ip,jp,norm,len > 0.0 ? dir : NULL,NULL,rng);
   }
 
   return jp;

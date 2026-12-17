@@ -13,6 +13,7 @@
 ------------------------------------------------------------------------- */
 
 #include "mpi.h"
+#include "math.h"
 #include "ctype.h"
 #include "string.h"
 #include "surf_collide.h"
@@ -23,10 +24,19 @@
 #include "memory.h"
 #include "error.h"
 #include "random_knuth.h"
+#include "particle.h"
+#include "collide.h"
+#include "modify.h"
+#include "fix.h"
+#include "fix_ambipolar.h"
+#include "math_extra.h"
+#include "math_const.h"
 
 using namespace SPARTA_NS;
+using namespace MathConst;
 
 enum{INT,DOUBLE};                        // several files
+enum{NONE,DISCRETE,SMOOTH};              // several files
 enum{NUMERIC,CUSTOM,VARIABLE,VAREQUAL,VARSURF};   // surf_collide classes
 
 /* ---------------------------------------------------------------------- */
@@ -56,6 +66,9 @@ SurfCollide::SurfCollide(SPARTA *sparta, int, char **arg) :
   allowreact = 1;
   transparent = 0;
   mirror_flag = 0;
+
+  index_vibmode = index_ionambi = index_velambi = -1;
+  pool_especies = -1;
   vector_flag = 1;
   size_vector = 2;
 
@@ -101,6 +114,7 @@ SurfCollide::~SurfCollide()
 void SurfCollide::init()
 {
   nsingle = ntotal = 0;
+  pool_init();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -320,4 +334,251 @@ double SurfCollide::compute_vector(int i)
   MPI_Allreduce(one,all,2,MPI_DOUBLE,MPI_SUM,world);
 
   return all[i];
+}
+
+/* ----------------------------------------------------------------------
+   look up the per-particle attributes the product energy pool sets
+   called by init(), fixes are already constructed
+------------------------------------------------------------------------- */
+
+void SurfCollide::pool_init()
+{
+  index_vibmode = particle->find_custom((char *) "vibmode");
+
+  pool_especies = -1;
+  for (int ifix = 0; ifix < modify->nfix; ifix++)
+    if (strcmp(modify->fix[ifix]->style,"ambipolar") == 0 ||
+        strcmp(modify->fix[ifix]->style,"ambipolar/kk") == 0)
+      pool_especies = ((FixAmbipolar *) modify->fix[ifix])->especies;
+
+  index_ionambi = index_velambi = -1;
+  if (pool_especies >= 0) {
+    index_ionambi = particle->find_custom((char *) "ionambi");
+    index_velambi = particle->find_custom((char *) "velambi");
+  }
+}
+
+/* ----------------------------------------------------------------------
+   energy of particle P (index i) in the frame moving with velocity vframe
+     (NULL = wall at rest): translational + rotational + vibrational,
+     + translational energy of its electron if P is an ambipolar ion
+------------------------------------------------------------------------- */
+
+double SurfCollide::pool_energy(Particle::OnePart *p, int i,
+                                const double *vframe)
+{
+  double vrel[3];
+  for (int k = 0; k < 3; k++) vrel[k] = p->v[k] - (vframe ? vframe[k] : 0.0);
+  double e = 0.5 * particle->species[p->ispecies].mass *
+    MathExtra::lensq3(vrel) + p->erot + p->evib;
+
+  if (index_ionambi >= 0 && particle->eivec[particle->ewhich[index_ionambi]][i]) {
+    double *ve = particle->edarray[particle->ewhich[index_velambi]][i];
+    for (int k = 0; k < 3; k++) vrel[k] = ve[k] - (vframe ? vframe[k] : 0.0);
+    e += 0.5 * particle->species[pool_especies].mass * MathExtra::lensq3(vrel);
+  }
+
+  return e;
+}
+
+/* ----------------------------------------------------------------------
+   return 1 if a surface reaction of a particle of species isp_in changed
+     a species: IP's, or a product JP of another species
+   a clone of the incoming particle (surf_react global create) adds mass,
+     so there is no energy to conserve, its products keep their state
+------------------------------------------------------------------------- */
+
+int SurfCollide::pool_needed(Particle::OnePart *ip, Particle::OnePart *jp,
+                             int isp_in)
+{
+  if (!ip) return 0;
+  if (ip->ispecies != isp_in) return 1;
+  if (jp && jp->ispecies != isp_in) return 1;
+  return 0;
+}
+
+/* ----------------------------------------------------------------------
+   share energy E over the products IP and JP (JP may be NULL) of a
+     surface reaction on a wall that exchanges no energy with the gas
+   serial Larsen-Borgnakke split at fixed total energy, as for the
+     products of a gas-phase reaction:
+     - each particle leaving the wall: translation with 2 kT mean energy
+       (shape 2), rotation (shape rotdof/2), continuous vibration
+       (shape vibdof/2), discrete vibrational levels per mode
+     - an ambipolar ion's electron: translation (shape 2)
+   discrete levels are sampled first, weighted by the density of states
+     of the continuous modes, then the continuous modes in turn
+   directions: dir = unit vector shared by IP and JP (specular, piston),
+     NULL = each particle and electron cosine-law about norm (adiabatic);
+     an electron always gets a cosine-law direction
+   velocities are relative to the frame vframe (NULL = wall at rest)
+------------------------------------------------------------------------- */
+
+void SurfCollide::pool_reshare(double e, Particle::OnePart *ip,
+                               Particle::OnePart *jp, const double *norm,
+                               const double *dir, const double *vframe,
+                               RanKnuth *rng)
+{
+  const double AdjustFactor = 0.99999999;
+  double boltz = update->boltz;
+  Particle::Species *species = particle->species;
+  Particle::OnePart *particles = particle->particles;
+
+  int rotflag = 0, vibstyle = NONE;
+  if (Pointers::collide) {
+    rotflag = (Pointers::collide->rotstyle != NONE);
+    vibstyle = Pointers::collide->vibstyle;
+  }
+
+  // products: particles 0,1 and the electrons of ambipolar ions
+
+  Particle::OnePart *plist[2] = {ip,jp};
+  int np = jp ? 2 : 1;
+
+  int eflag[2] = {0,0};
+  if (index_ionambi >= 0) {
+    int *ionambi = particle->eivec[particle->ewhich[index_ionambi]];
+    for (int k = 0; k < np; k++)
+      eflag[k] = ionambi[plist[k] - particles];
+  }
+
+  // shapes of the continuous modes
+  // ckind,cpart,cshape = kind, product, shape of each continuous mode,
+  //   in sampling order
+
+  enum{TRANS,ROT,VIB,ELEC};
+  int ckind[8],cpart[8];
+  double cshape[8];
+  int nc = 0;
+  double stotal = 0.0;
+
+  for (int k = 0; k < np; k++) {
+    int isp = plist[k]->ispecies;
+    if (rotflag && species[isp].rotdof > 0) {
+      ckind[nc] = ROT; cpart[nc] = k; cshape[nc] = 0.5*species[isp].rotdof;
+      stotal += cshape[nc++];
+    }
+    if (vibstyle == SMOOTH && species[isp].vibdof >= 2) {
+      ckind[nc] = VIB; cpart[nc] = k; cshape[nc] = 0.5*species[isp].vibdof;
+      stotal += cshape[nc++];
+    }
+    if (eflag[k]) {
+      ckind[nc] = ELEC; cpart[nc] = k; cshape[nc] = 2.0;
+      stotal += cshape[nc++];
+    }
+    ckind[nc] = TRANS; cpart[nc] = k; cshape[nc] = 2.0;
+    stotal += cshape[nc++];
+  }
+
+  // discrete vibrational levels, each weighted by (1 - level energy / E)
+  //   to the power stotal-1, the density of states of the continuous modes
+
+  for (int k = 0; k < np; k++) {
+    Particle::OnePart *p = plist[k];
+    int isp = p->ispecies;
+    p->erot = 0.0;
+    p->evib = 0.0;
+    if (vibstyle != DISCRETE || species[isp].vibdof < 2) continue;
+
+    int nmode = species[isp].vibdof == 2 ? 1 : species[isp].nvibmode;
+    int *levels = NULL;
+    if (index_vibmode >= 0)
+      levels = particle->eiarray[particle->ewhich[index_vibmode]][p - particles];
+
+    for (int imode = 0; imode < nmode; imode++) {
+      double quantum = boltz * species[isp].vibtemp[imode];
+      int maxlevel = static_cast<int> (e / quantum);
+      if (maxlevel == 0) {
+        if (levels) levels[imode] = 0;
+        continue;
+      }
+      int level;
+      double elevel;
+      do {
+        level = static_cast<int> (rng->uniform() * (maxlevel+AdjustFactor));
+        elevel = level * quantum;
+      } while (elevel > e || pow(1.0 - elevel/e,stotal-1.0) < rng->uniform());
+      if (levels) levels[imode] = level;
+      p->evib += elevel;
+      e -= elevel;
+    }
+  }
+
+  // continuous modes: Beta-distributed fraction of the remaining energy
+  //   for each mode but the last, which takes the rest
+
+  double ec[8];
+  for (int m = 0; m < nc; m++) {
+    if (m == nc-1) ec[m] = e;
+    else {
+      ec[m] = e * pool_beta(rng,cshape[m],stotal-cshape[m]);
+      e -= ec[m];
+      stotal -= cshape[m];
+    }
+  }
+
+  // set energies and velocities
+
+  for (int m = 0; m < nc; m++) {
+    Particle::OnePart *p = plist[cpart[m]];
+    if (ckind[m] == ROT) p->erot = ec[m];
+    else if (ckind[m] == VIB) p->evib = ec[m];
+    else if (ckind[m] == TRANS) {
+      double speed = sqrt(2.0*ec[m] / species[p->ispecies].mass);
+      if (dir) for (int k = 0; k < 3; k++) p->v[k] = speed*dir[k];
+      else pool_cosine(p->v,speed,norm,rng);
+      if (vframe) for (int k = 0; k < 3; k++) p->v[k] += vframe[k];
+    } else {
+      double *ve = particle->edarray[particle->ewhich[index_velambi]]
+        [p - particles];
+      double speed = sqrt(2.0*ec[m] / species[pool_especies].mass);
+      pool_cosine(ve,speed,norm,rng);
+      if (vframe) for (int k = 0; k < 3; k++) ve[k] += vframe[k];
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
+   v = velocity of magnitude speed, cosine-law direction about norm
+------------------------------------------------------------------------- */
+
+void SurfCollide::pool_cosine(double *v, double speed, const double *norm,
+                              RanKnuth *rng)
+{
+  double t1[3],t2[3],a[3] = {0.0,0.0,0.0};
+  int imin = 0;
+  if (fabs(norm[1]) < fabs(norm[imin])) imin = 1;
+  if (fabs(norm[2]) < fabs(norm[imin])) imin = 2;
+  a[imin] = 1.0;
+  MathExtra::cross3(norm,a,t1);
+  MathExtra::norm3(t1);
+  MathExtra::cross3(norm,t1,t2);
+
+  double f = rng->uniform();
+  double theta = MY_2PI * rng->uniform();
+  double vperp = speed * sqrt(1.0 - f);
+  double vtan = speed * sqrt(f);
+  for (int k = 0; k < 3; k++)
+    v[k] = vperp*norm[k] + vtan*(cos(theta)*t1[k] + sin(theta)*t2[k]);
+}
+
+/* ----------------------------------------------------------------------
+   sample x from the Beta(a,b) distribution, a,b >= 1
+------------------------------------------------------------------------- */
+
+double SurfCollide::pool_beta(RanKnuth *rng, double a, double b)
+{
+  if (a == 1.0 && b == 1.0) return rng->uniform();
+  if (a == 1.0) return 1.0 - pow(rng->uniform(),1.0/b);
+  if (b == 1.0) return pow(rng->uniform(),1.0/a);
+
+  // rejection against the maximum of the density at the mode
+
+  double xm = (a-1.0) / (a+b-2.0);
+  double x,y;
+  do {
+    x = rng->uniform();
+    y = pow(x/xm,a-1.0) * pow((1.0-x)/(1.0-xm),b-1.0);
+  } while (y < rng->uniform());
+  return x;
 }

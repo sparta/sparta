@@ -281,8 +281,9 @@ proposed by Mohammadzadeh, Rana, and Struchtrup
 `(Mohammadzadeh16) <#Mohammadzadeh16>`_. This style requires no arguments.
 The adiabatic surface is modelled by scattering particles isotropically
 whilst conserving their velocity magnitude. Therefore, no energy is
-transferred between the wall and the particles. Note, that this is only
-valid for particle collisions not for potential surface reactions.
+transferred between the wall and the particles. Velocities set by a
+surface reaction model, e.g. *adsorb*, are kept as they are; for
+reactions that change a species, see below.
 
 
 ----------
@@ -425,6 +426,42 @@ surface is moving away from the incident particle.  For example, in
 the z-dimension, if the upper box face is assigned *Vwall*\ , it is
 moving upward.  Similarly if the lower box face is assigned *Vwall*\ ,
 it is moving downward.
+
+
+----------
+
+
+The *specular*\ , *adiabatic*\ , and *piston* styles exchange no energy
+with the gas (*piston* in the frame of the moving wall).  This also
+holds for a surface reaction of :doc:`surf\_react prob <surf_react>`
+that changes the species of the incident particle or creates a
+particle of another species.  The chemical energy of the reaction (its
+optional coefficient C2) is counted as energy deposited in the surface
+by :doc:`compute surf <compute_surf>`, it is not taken from or given to
+the gas.
+
+The energy of the incident particle (translational, rotational,
+vibrational, plus the translational energy of its electron if it is an
+ambipolar ion of :doc:`fix ambipolar <fix_ambipolar>`) is shared at
+fixed total over the products and the electron of an ambipolar
+product ion, with the serial Larsen-Borgnakke method used for the
+products of gas-phase reactions.  The translation of each particle
+leaving the wall counts as 4 half degrees of freedom (mean energy 2 kT),
+rotation and continuous vibration as the degrees of freedom of the
+product species.  Discrete vibrational levels, of each mode with
+:doc:`fix vibmode <fix_vibmode>`, are sampled first.  A mode the
+product species does not have takes no energy.  The *adiabatic* style
+gives each product and electron its own cosine-law direction.  The
+*specular* and *piston* styles keep the reflected direction for the
+products and give an electron a cosine-law direction.  With the
+*piston* style, each product then leaves or is deleted according to its
+own reflected velocity, as described above.
+
+Even for an incident gas in equilibrium, the products do not leave in
+equilibrium, since the gas energy is conserved rather than exchanged
+with a wall at a given temperature.  A reaction that clones the
+incident particle (*create* of :doc:`surf\_react global <surf_react>`)
+adds mass, the clone and the incident particle keep their state.
 
 
 ----------

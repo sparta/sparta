@@ -46,6 +46,11 @@ class SurfReact : protected Pointers {
   virtual void tally_reset();
   virtual void tally_update();
   virtual void grid_changed() {}
+
+  // RNG of the reaction, NULL if none; also samples the product state of
+  //   a reaction on a wall that exchanges no energy with the gas
+
+  virtual class RanKnuth *rng() { return NULL; }
   double compute_vector(int i);
 
  protected:

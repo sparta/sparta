@@ -69,6 +69,22 @@ class SurfCollide : protected Pointers {
 
  protected:
 
+  // energy of a surface reaction's products on a wall that exchanges no
+  //   energy with the gas: specular, adiabatic, piston
+
+  int index_vibmode;            // fix vibmode attribute, -1 if none
+  int index_ionambi,index_velambi;  // fix ambipolar attributes, -1 if none
+  int pool_especies;            // ambipolar electron species, -1 if none
+
+  void pool_init();
+  double pool_energy(Particle::OnePart *, int, const double *);
+  int pool_needed(Particle::OnePart *, Particle::OnePart *, int);
+  void pool_reshare(double, Particle::OnePart *, Particle::OnePart *,
+                    const double *, const double *, const double *,
+                    class RanKnuth *);
+  void pool_cosine(double *, double, const double *, class RanKnuth *);
+  double pool_beta(class RanKnuth *, double, double);
+
   // tallies for collisions
   // ntotal = cumulative nsingle across all steps
   // one,all used in compute_vector()

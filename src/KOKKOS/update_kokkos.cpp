@@ -1916,7 +1916,9 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
             x = particle_i.x;
             v = particle_i.v;
             jpart->flag = PSURF + 1 + minsurf;
-            jpart->dtremain = dtremain;
+            // a model may give jpart its own remaining time (piston);
+            //   add_particle() leaves it 0
+            if (jpart->dtremain == 0.0) jpart->dtremain = dtremain;
             jpart->weight = particle_i.weight;
           }
 
@@ -2235,13 +2237,20 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
         }
 
       } else if (bflag == SURFACE) {
+
+        // jpart is kept even if ipart is deleted, e.g. piston: the
+        //   incoming particle leaves the box, a product returns
+
+        if (jpart) {
+          jpart->flag = PSURF;
+          // a model may give jpart its own remaining time (piston);
+          //   add_particle() leaves it 0
+          if (jpart->dtremain == 0.0) jpart->dtremain = dtremain;
+          jpart->weight = particle_i.weight;
+        }
         if (ipart == NULL) {
           particle_i.flag = PDISCARD;
           break;
-        } else if (jpart) {
-          jpart->flag = PSURF;
-          jpart->dtremain = dtremain;
-          jpart->weight = particle_i.weight;
         }
 
         if (ATOMIC_REDUCTION == 1) {

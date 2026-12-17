@@ -26,6 +26,7 @@ SurfCollideStyle(specular/kk,SurfCollideSpecularKokkos)
 #include "math_extra_kokkos.h"
 #include "Kokkos_Random.hpp"
 #include "rand_pool_wrap.h"
+#include "surf_collide_pool_kokkos.h"
 #include "kokkos_copy.h"
 #include "fix_ambipolar_kokkos.h"
 #include "fix_vibmode_kokkos.h"
@@ -72,6 +73,7 @@ class SurfCollideSpecularKokkos : public SurfCollideSpecular {
   FixVibmodeKokkos* vfix_kk;
   KKCopy<FixAmbipolarKokkos> fix_ambi_kk_copy;
   KKCopy<FixVibmodeKokkos> fix_vibmode_kk_copy;
+  SurfCollidePoolKokkos pool;
 
   // the active surf react models this model may dispatch to, partitioned by
   //   style.  Two representations, selected by SPARTA_KOKKOS_FIXED_LISTS (see
@@ -132,11 +134,20 @@ class SurfCollideSpecularKokkos : public SurfCollideSpecular {
     //   (surf_collide_diffuse.cpp:146 "if (isr >= 0)").  Without it,
     //   KK_SR_TYPE(-1) reads out of bounds and dispatches on garbage
 
+    // isp_in,epool = species and energy of the incoming particle
+
+    int sr_type = -1;
+    int m = -1;
+    int isp_in = -1;
+    double epool = 0.0;
+
     if (REACT && isr >= 0) {
       if (ambi_flag || vibmode_flag) memcpy(&iorig,ip,sizeof(Particle::OnePart));
 
-      int sr_type = KK_SR_TYPE(isr);
-      int m = KK_SR_MAP(isr);
+      sr_type = KK_SR_TYPE(isr);
+      m = KK_SR_MAP(isr);
+      isp_in = ip->ispecies;
+      epool = pool.energy(ip,ip - d_particles.data(),NULL,fix_ambi_kk_copy.obj);
 
       if (sr_type == 0) {
         reaction = KK_SR_GLOBAL(m).
@@ -224,6 +235,23 @@ class SurfCollideSpecularKokkos : public SurfCollideSpecular {
         d_particles[j_orig].flag = PDISCARD;
         jp = NULL;
       }
+    }
+
+    // a reaction changed a species: share the incoming energy over the
+    //   products and an ambipolar electron, along the reflected direction
+    // only surf_react prob changes species without resetting velocities
+
+    if (REACT && reaction && !velreset && sr_type == 1 &&
+        pool.needed(ip,jp,isp_in)) {
+      double dir[3] = {ip->v[0],ip->v[1],ip->v[2]};
+      double len = sqrt(dir[0]*dir[0] + dir[1]*dir[1] + dir[2]*dir[2]);
+      if (len > 0.0) for (int k = 0; k < 3; k++) dir[k] /= len;
+      auto rand_gen = KK_SR_PROB(m).rng_get();
+      pool.reshare(epool,ip,ip - d_particles.data(),
+                   jp,jp ? jp - d_particles.data() : -1,norm,
+                   len > 0.0 ? dir : NULL,NULL,rand_gen,
+                   fix_ambi_kk_copy.obj,fix_vibmode_kk_copy.obj);
+      KK_SR_PROB(m).rng_free(rand_gen);
     }
 
     return jp;

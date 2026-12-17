@@ -259,6 +259,7 @@ void SurfCollideAdiabaticKokkos::pre_collide()
   ParticleKokkos* particle_kk = (ParticleKokkos*) particle;
   particle_kk->sync(Device,PARTICLE_MASK|SPECIES_MASK);
   d_particles = particle_kk->k_particles.view_device();
+  pool.setup(sparta,ambi_flag ? afix_kk : NULL,vibmode_flag ? vfix_kk : NULL);
   d_species = particle_kk->k_species.view_device();
 
   Kokkos::deep_copy(d_scalars,0);
@@ -279,6 +280,7 @@ void SurfCollideAdiabaticKokkos::post_collide()
   surf->nreact_one += h_nreact_one();
 
   d_particles = {};
+  pool.cleanup();
   d_species = {};
 
   // pre_collide() runs on this KKCopy and has each active surf react model

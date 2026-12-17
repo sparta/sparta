@@ -1266,7 +1266,9 @@ template < int DIM, int SURF, int OPT > void Update::move()
 
               if (jpart) {
                 jpart->flag = PSURF + 1 + minsurf;
-                jpart->dtremain = dtremain;
+                // a model may give jpart its own remaining time (piston);
+                //   add_particle() leaves it 0
+                if (jpart->dtremain == 0.0) jpart->dtremain = dtremain;
                 jpart->weight = particles[i].weight;
                 pstop++;
                 if (pstop-pstart > maxmigrate) {
@@ -1524,18 +1526,25 @@ template < int DIM, int SURF, int OPT > void Update::move()
             }
 
           } else if (bflag == SURFACE) {
-            if (ipart == NULL) {
-              particles[i].flag = PDISCARD;
-              break;
-            } else if (jpart) {
+
+            // jpart is kept even if ipart is deleted, e.g. piston: the
+            //   incoming particle leaves the box, a product returns
+
+            if (jpart) {
               jpart->flag = PSURF;
-              jpart->dtremain = dtremain;
+              // a model may give jpart its own remaining time (piston);
+              //   add_particle() leaves it 0
+              if (jpart->dtremain == 0.0) jpart->dtremain = dtremain;
               jpart->weight = particles[i].weight;
               pstop++;
               if (pstop-pstart > maxmigrate) {
                 maxmigrate = particle->maxlocal;
                 memory->grow(mlist,maxmigrate,"particle:mlist");
               }
+            }
+            if (ipart == NULL) {
+              particles[i].flag = PDISCARD;
+              break;
             }
             nboundary_one++;
             ntouch_one--;    // decrement here since will increment below

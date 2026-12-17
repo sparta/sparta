@@ -26,6 +26,7 @@ SurfCollideStyle(piston/kk,SurfCollidePistonKokkos)
 #include "error.h"
 #include "Kokkos_Random.hpp"
 #include "rand_pool_wrap.h"
+#include "surf_collide_pool_kokkos.h"
 #include "kokkos_copy.h"
 #include "fix_ambipolar_kokkos.h"
 #include "fix_vibmode_kokkos.h"
@@ -72,6 +73,7 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
   FixVibmodeKokkos* vfix_kk;
   KKCopy<FixAmbipolarKokkos> fix_ambi_kk_copy;
   KKCopy<FixVibmodeKokkos> fix_vibmode_kk_copy;
+  SurfCollidePoolKokkos pool;
 
   // the active surf react models this model may dispatch to, partitioned by
   //   style.  Two representations, selected by SPARTA_KOKKOS_FIXED_LISTS (see
@@ -116,14 +118,44 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
     else
       Kokkos::atomic_inc(&d_nsingle());
 
+    // norm will be in single coordinate direction
+    // dim = 0,1,2 for wall (or surface) with norm parallel to x,y,z
+    // which = 0/1 for wall (or surface) with +/- normal (lo/hi wall)
+    // wall = velocity of the wall, moving away from the incident particle
+
+    int dim,which;
+
+    if (norm[0] != 0.0) {
+      dim = 0;
+      if (norm[0] < 0.0) which = 1;
+      else which = 0;
+    } else if (norm[1] != 0.0) {
+      dim = 1;
+      if (norm[1] < 0.0) which = 1;
+      else which = 0;
+    } else {
+      dim = 2;
+      if (norm[2] < 0.0) which = 1;
+      else which = 0;
+    }
+
+    double wall[3] = {0.0,0.0,0.0};
+    wall[dim] = which ? vwall : -vwall;
+
     // if surface chemistry defined, attempt reaction
     // reaction = 1 to N for which reaction took place, 0 for none
     // velreset = 1 if reaction reset post-collision velocity, else 0
+    // isp_in,epool = species and energy in the wall frame of the
+    //   incoming particle
 
     Particle::OnePart iorig;
     Particle::OnePart *jp = NULL;
     reaction = 0;
     int velreset = 0;
+    int sr_type = -1;
+    int m = -1;
+    int isp_in = -1;
+    double epool = 0.0;
 
     // isr < 0 means this surface element or box face has no reaction model,
     //   even though this surf collide instance is used somewhere that does.
@@ -135,8 +167,10 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
     if (REACT && isr >= 0) {
       if (ambi_flag || vibmode_flag) memcpy(&iorig,ip,sizeof(Particle::OnePart));
 
-      int sr_type = KK_SR_TYPE(isr);
-      int m = KK_SR_MAP(isr);
+      sr_type = KK_SR_TYPE(isr);
+      m = KK_SR_MAP(isr);
+      isp_in = ip->ispecies;
+      epool = pool.energy(ip,ip - d_particles.data(),wall,fix_ambi_kk_copy.obj);
 
       if (sr_type == 0) {
         reaction = KK_SR_GLOBAL(m).
@@ -157,82 +191,6 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
       }
     }
 
-    // ip = NULL if destroyed by chemistry: no reflection, as in the
-    //   diffuse model, but still call the surf_react() fixes below
-    // also skip reflection if reaction already reset post-collision velocity
-    // jp = particle created by chemistry, a copy of ip at the collision
-    //   point with ip's incident velocity: reflect it the same way as ip
-
-    if (ip && !velreset) {
-      // norm will be in single coordinate direction
-      // dir = 0,1,2 for wall (or surface) with norm parallel to x,y,z
-      // which = 0/1 for wall (or surface) with +/- normal (lo/hi wall)
-
-      int dim,which;
-
-      if (norm[0] != 0.0) {
-        dim = 0;
-        if (norm[0] < 0.0) which = 1;
-        else which = 0;
-      } else if (norm[1] != 0.0) {
-        dim = 1;
-        if (norm[1] < 0.0) which = 1;
-        else which = 0;
-      } else {
-        dim = 2;
-        if (norm[2] < 0.0) which = 1;
-        else which = 0;
-      }
-
-      // xwall = initial position of wall (collision pt)
-      // xorig = initial coordinate component
-      // vorig = initial velocity component
-      // vwall = user-specified wall velocity (always >= 0)
-
-      double *x = ip->x;
-      double *v = ip->v;
-      double xwall = x[dim];
-      double xorig = xwall - v[dim]*(dt - dtremain);
-      double vorig = v[dim];
-
-      // piston reflection: see eqs 12.30 and 12.31 in Bird 1994, p 288
-      // uprime = post-collision velocity component
-      // xprime = post-collision coordinate component
-      // delete particle and return if xprime is not inside box
-      // formula for dtremain works for both which = 0/1
-      //   since numerator and denominator are always same sign
-
-      double uprime,xprime;
-
-      if (which == 0) {
-        uprime = -2.0*vwall - vorig;
-        xprime = 2.0*xwall - xorig + uprime*dt;
-        if (xprime <= xwall) {
-          ip = NULL;
-          if (jp) {
-            jp->flag = PDISCARD;
-            jp = NULL;
-          }
-          return NULL;
-        }
-      } else {
-        uprime = 2.0*vwall - vorig;
-        xprime = 2.0*xwall - xorig + uprime*dt;
-        if (xprime >= xwall) {
-          ip = NULL;
-          if (jp) {
-            jp->flag = PDISCARD;
-            jp = NULL;
-          }
-          return NULL;
-        }
-      }
-
-      dtremain = (xprime - xwall) / uprime;
-      v[dim] = uprime;
-      if (jp) jp->v[dim] = uprime;
-    }
-
     // call any fixes with a surf_react() method
     // they may reset j to -1, e.g. fix ambipolar
     //   in which case newly created j is deleted
@@ -250,8 +208,98 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
       }
     }
 
+    // ip = NULL if destroyed by chemistry: no reflection, as in the
+    //   diffuse model
+    // also skip reflection if reaction already reset post-collision velocity
+    // jp = particle created by chemistry, a copy of ip at the collision
+    //   point with ip's incident velocity
+
+    if (ip && !velreset) {
+
+      // xwall = initial position of wall (collision pt)
+      // xorig = initial coordinate component
+      // vorig = initial velocity component
+
+      double xwall = ip->x[dim];
+      double vorig = ip->v[dim];
+      double xorig = xwall - vorig*(dt - dtremain);
+
+      // piston reflection: see eqs 12.30 and 12.31 in Bird 1994, p 288
+      // reflect the velocity in the wall frame: uprime = 2*wall - vorig
+      // a reaction that changed a species instead shares the incoming
+      //   energy over the products and an ambipolar electron, in the wall
+      //   frame along the reflected direction
+      // only surf_react prob changes species without resetting velocities
+
+      if (REACT && reaction && sr_type == 1 && pool.needed(ip,jp,isp_in)) {
+        double dir[3];
+        for (int k = 0; k < 3; k++) dir[k] = ip->v[k] - wall[k];
+        dir[dim] = -dir[dim];
+        double len = sqrt(dir[0]*dir[0] + dir[1]*dir[1] + dir[2]*dir[2]);
+        if (len > 0.0) for (int k = 0; k < 3; k++) dir[k] /= len;
+        auto rand_gen = KK_SR_PROB(m).rng_get();
+        pool.reshare(epool,ip,ip - d_particles.data(),
+                     jp,jp ? jp - d_particles.data() : -1,norm,
+                     len > 0.0 ? dir : NULL,wall,rand_gen,
+                     fix_ambi_kk_copy.obj,fix_vibmode_kk_copy.obj);
+        KK_SR_PROB(m).rng_free(rand_gen);
+      } else {
+        ip->v[dim] = 2.0*wall[dim] - vorig;
+        if (jp) jp->v[dim] = ip->v[dim];
+      }
+
+      // xprime = post-collision coordinate component of each particle
+      // a particle is deleted if xprime is not inside the box
+      // a product with its own reflected velocity has its own remaining
+      //   time, UpdateKokkos::move() keeps a nonzero one, also if ip is
+      //   deleted
+
+      double dtremain_i = 0.0, dtremain_j = 0.0;
+      int iin = piston_final(ip->v[dim],vorig,wall[dim],xwall,xorig,which,
+                             dtremain_i);
+      int jin = 0;
+      if (jp) jin = piston_final(jp->v[dim],vorig,wall[dim],xwall,xorig,
+                                which,dtremain_j);
+
+      if (jp && !jin) {
+        jp->flag = PDISCARD;
+        jp = NULL;
+      }
+
+      if (iin) dtremain = dtremain_i;
+      else ip = NULL;
+      if (jp) jp->dtremain = dtremain_j;
+    }
+
     return jp;
   };
+
+  /* ----------------------------------------------------------------------
+     final coordinate of a particle reflected with velocity component uprime
+       from the wall at xwall moving with w, having started the step at
+       xorig with vorig; it hits the moving wall after tc and then moves
+       with uprime, which reduces to eq 12.31 of Bird 1994 for
+       uprime = 2w - vorig
+     return 1 and the remaining time dtr if the particle is inside the box,
+       0 if not
+  ------------------------------------------------------------------------- */
+
+  KOKKOS_INLINE_FUNCTION
+  int piston_final(double uprime, double vorig, double w, double xwall,
+                   double xorig, int which, double &dtr) const
+  {
+    double xprime = 2.0*xwall - xorig + uprime*dt;
+    double du = uprime - (2.0*w - vorig);
+    if (du != 0.0) {
+      double tc = dt;
+      if (vorig != w) tc = MIN(MAX((xwall - xorig)/(vorig - w),0.0),dt);
+      xprime -= tc*du;
+    }
+    if (which == 0 && xprime <= xwall) return 0;
+    if (which == 1 && xprime >= xwall) return 0;
+    dtr = (xprime - xwall) / uprime;
+    return 1;
+  }
 };
 
 }
