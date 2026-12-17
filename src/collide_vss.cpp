@@ -107,23 +107,28 @@ void CollideVSS::init()
 double CollideVSS::vremax_init(int igroup, int jgroup)
 {
   // parent has set mixture ptr
+  // vscale and mix2group are indexed by mixture species im,
+  //   params and prefactor by particle species isp = mixture->species[im]
 
   double *vscale = mixture->vscale;
   int *mix2group = mixture->mix2group;
-  int nspecies = particle->nspecies;
+  int *mspecies = mixture->species;
+  int nspecies = mixture->nspecies;
 
   double vrmgroup = 0.0;
 
-  for (int isp = 0; isp < nspecies; isp++) {
-    if (mix2group[isp] != igroup) continue;
-    for (int jsp = 0; jsp < nspecies; jsp++) {
-      if (mix2group[jsp] != jgroup) continue;
+  for (int im = 0; im < nspecies; im++) {
+    if (mix2group[im] != igroup) continue;
+    int isp = mspecies[im];
+    for (int jm = 0; jm < nspecies; jm++) {
+      if (mix2group[jm] != jgroup) continue;
+      int jsp = mspecies[jm];
 
       double cxs = params[isp][jsp].diam*params[isp][jsp].diam*MY_PI;
       prefactor[isp][jsp] = cxs * pow(2.0*update->boltz*params[isp][jsp].tref/
         params[isp][jsp].mr,params[isp][jsp].omega-0.5) /
         tgamma(2.5-params[isp][jsp].omega);
-      double beta = MAX(vscale[isp],vscale[jsp]);
+      double beta = MAX(vscale[im],vscale[jm]);
       double vrm = 2.0 * cxs * beta;
       vrmgroup = MAX(vrmgroup,vrm);
     }
