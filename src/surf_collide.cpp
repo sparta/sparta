@@ -120,12 +120,18 @@ void SurfCollide::tally_update()
 /* ----------------------------------------------------------------------
    return 1 if Tsurf is a per-surf value, i.e. a surf-style variable
      or a custom per-surf attribute, else 0
-   set when the style parses Tsurf, so valid before init()
+   valid before init(): checks the current style of a Tsurf variable,
+     which may have been redefined since check_tsurf() last set tmode
 ------------------------------------------------------------------------- */
 
 int SurfCollide::persurf_tsurf()
 {
-  if (tmode == VARSURF || tmode == CUSTOM) return 1;
+  if (tmode == VAREQUAL || tmode == VARSURF) {
+    int ivar = input->variable->find(tname);
+    if (ivar >= 0 && input->variable->surf_style(ivar)) return 1;
+    return 0;
+  }
+  if (tmode == CUSTOM) return 1;
   return 0;
 }
 
@@ -204,6 +210,13 @@ void SurfCollide::check_tsurf()
     tindex_var = input->variable->find(tname);
     if (tindex_var < 0)
       error->all(FLERR,"Surf_collide tsurf variable name does not exist");
+
+    // the variable may have been deleted and redefined with another style
+    //   since the previous run, so set tmode from its current style
+
+    if (input->variable->equal_style(tindex_var)) tmode = VAREQUAL;
+    else if (input->variable->surf_style(tindex_var)) tmode = VARSURF;
+    else error->all(FLERR,"Surf_collide tsurf variable is invalid style");
   } else if (tmode == CUSTOM) {
     tindex_custom = surf->find_custom(tname);
     if (tindex_custom < 0)
