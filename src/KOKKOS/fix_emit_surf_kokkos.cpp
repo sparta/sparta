@@ -579,13 +579,6 @@ void FixEmitSurfKokkos::perform_task()
   particleKK->zero_custom_kokkos(nlocal_before,particleKK->nlocal);
   particleKK->modify(SPARTA_NS::Device, PARTICLE_MASK);
 
-  if (nsurf_tally) {
-    for (int m = 0; m < nsurf_tally; m++) {
-      ComputeSurfKokkos* compute_surf_kk = (ComputeSurfKokkos*)(slist_active[m]);
-      compute_surf_kk->post_surf_tally();
-    }
-  }
-
   // if using per-surf custom attributes,
   // temps/vstream already set to custom attributes in create_task
 
@@ -616,6 +609,26 @@ void FixEmitSurfKokkos::perform_task()
 
       modify->update_custom(ilocal,temp_thermal,
           temp_rot,temp_vib,vstream);
+    }
+  }
+
+  // tally after update_custom(), which can reset evib, e.g. fix vibmode
+  //   for a species with several vibrational modes
+
+  if (nsurf_tally) {
+    particleKK->sync(SPARTA_NS::Device, PARTICLE_MASK);
+    d_particles = particleKK->k_particles.view_device();
+
+    copymode = 1;
+    if (sparta->kokkos->need_atomics)
+      Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagFixEmitSurf_tally<1> >(0,ncands),*this);
+    else
+      Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagFixEmitSurf_tally<0> >(0,ncands),*this);
+    copymode = 0;
+
+    for (int m = 0; m < nsurf_tally; m++) {
+      ComputeSurfKokkos* compute_surf_kk = (ComputeSurfKokkos*)(slist_active[m]);
+      compute_surf_kk->post_surf_tally();
     }
   }
 }
@@ -938,11 +951,25 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_insert_particles<ATOMIC_REDUCT
   p->flag = PSURF + 1 + isurf;
   p->dtremain = dtremain;
   if (cellweightflag) p->weight = d_cinfo[pcell].weight;
+}
 
-  if (nsurf_tally)
-    for (int k = 0; k < nsurf_tally; k++)
-      FES_SLIST(k).
-            surf_tally_kk<ATOMIC_REDUCTION>(dtremain,isurf,pcell,0,NULL,p,NULL);
+/* ----------------------------------------------------------------------
+   tally an inserted particle, after update_custom() set its final state
+------------------------------------------------------------------------- */
+
+template<int ATOMIC_REDUCTION>
+KOKKOS_INLINE_FUNCTION
+void FixEmitSurfKokkos::operator()(TagFixEmitSurf_tally<ATOMIC_REDUCTION>, const int &cand) const
+{
+  if (!d_keep(cand)) return;
+
+  Task task_i = d_tasks(d_task(cand));
+  auto p = &d_particles(nlocal_before + d_cands2new(cand));
+
+  for (int k = 0; k < nsurf_tally; k++)
+    FES_SLIST(k).
+          surf_tally_kk<ATOMIC_REDUCTION>(p->dtremain,task_i.isurf,
+                                          task_i.pcell,0,NULL,p,NULL);
 }
 
 /* ----------------------------------------------------------------------

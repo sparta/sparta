@@ -893,16 +893,19 @@ void FixEmitSurf::perform_task_onepass()
           p->dtremain = dt * random->uniform();
           if (grid->cellweightflag) p->weight = grid->cinfo[pcell].weight;
 
-          if (nsurf_tally)
-            for (int k = 0; k < nsurf_tally; k++)
-              slist_active[k]->surf_tally(p->dtremain,isurf,pcell,0,NULL,p,NULL);
-
           // if using per-surf custom attributes,
           // temps/vstream already set to custom attributes in create_task
 
           if (nfix_update_custom)
             modify->update_custom(particle->nlocal-1,temp_thermal,
                                   temp_rot,temp_vib,vstream);
+
+          // tally after update_custom(), which can reset evib, e.g. fix vibmode
+          //   for a species with several vibrational modes
+
+          if (nsurf_tally)
+            for (int k = 0; k < nsurf_tally; k++)
+              slist_active[k]->surf_tally(p->dtremain,isurf,pcell,0,NULL,p,NULL);
         }
 
         nsingle += nactual;
@@ -1012,16 +1015,19 @@ void FixEmitSurf::perform_task_onepass()
         p->dtremain = dt * random->uniform();
         if (grid->cellweightflag) p->weight = grid->cinfo[pcell].weight;
 
-        if (nsurf_tally)
-          for (int k = 0; k < nsurf_tally; k++)
-            slist_active[k]->surf_tally(p->dtremain,isurf,pcell,0,NULL,p,NULL);
-
         // temps/vstream already set to custom attributes in create_task
         // if per-surf custom attributes are being used
 
         if (nfix_update_custom)
           modify->update_custom(particle->nlocal-1,temp_thermal,
                                temp_rot,temp_vib,vstream);
+
+        // tally after update_custom(), which can reset evib, e.g. fix vibmode
+        //   for a species with several vibrational modes
+
+        if (nsurf_tally)
+          for (int k = 0; k < nsurf_tally; k++)
+            slist_active[k]->surf_tally(p->dtremain,isurf,pcell,0,NULL,p,NULL);
       }
 
       nsingle += nactual;
@@ -1218,16 +1224,19 @@ void FixEmitSurf::perform_task_twopass()
           p->dtremain = dt * random->uniform();
           if (grid->cellweightflag) p->weight = grid->cinfo[pcell].weight;
 
-          if (nsurf_tally)
-            for (int k = 0; k < nsurf_tally; k++)
-              slist_active[k]->surf_tally(p->dtremain,isurf,pcell,0,NULL,p,NULL);
-
           // if using per-surf custom attributes,
           // temps/vstream already set to custom attributes in create_task
 
           if (nfix_update_custom)
             modify->update_custom(particle->nlocal-1,temp_thermal,
                                   temp_rot,temp_vib,vstream);
+
+          // tally after update_custom(), which can reset evib, e.g. fix vibmode
+          //   for a species with several vibrational modes
+
+          if (nsurf_tally)
+            for (int k = 0; k < nsurf_tally; k++)
+              slist_active[k]->surf_tally(p->dtremain,isurf,pcell,0,NULL,p,NULL);
         }
 
         nsingle += nactual;
@@ -1324,16 +1333,19 @@ void FixEmitSurf::perform_task_twopass()
         p->dtremain = dt * random->uniform();
         if (grid->cellweightflag) p->weight = grid->cinfo[pcell].weight;
 
-        if (nsurf_tally)
-          for (int k = 0; k < nsurf_tally; k++)
-            slist_active[k]->surf_tally(p->dtremain,isurf,pcell,0,NULL,p,NULL);
-
         // temps/vstream already set to custom attributes in create_task
         // if per-surf custom attributes are being used
 
         if (nfix_update_custom)
           modify->update_custom(particle->nlocal-1,temp_thermal,
                                temp_rot,temp_vib,vstream);
+
+        // tally after update_custom(), which can reset evib, e.g. fix vibmode
+        //   for a species with several vibrational modes
+
+        if (nsurf_tally)
+          for (int k = 0; k < nsurf_tally; k++)
+            slist_active[k]->surf_tally(p->dtremain,isurf,pcell,0,NULL,p,NULL);
       }
 
       nsingle += nactual;
