@@ -14,6 +14,7 @@
 
 #include "mpi.h"
 #include "string.h"
+#include <vector>
 #include "particle_kokkos.h"
 #include "collide.h"
 #include "memory_kokkos.h"
@@ -396,6 +397,127 @@ void ParticleKokkos::zero_custom_kokkos(int lo, int hi)
 void ParticleKokkos::zero_custom_kokkos()
 {
   zero_custom_kokkos(nlocal,maxlocal);
+}
+
+/* ----------------------------------------------------------------------
+   snapshot of the custom attributes for UpdateKokkos::backup()/restore()
+   a move attempt that is repeated (react/retry, tally overflow) must start
+     from the same custom attributes as the first one, as it starts from
+     the same particles: a surface collision reads and changes them, e.g.
+     the vib mode levels a cll model accommodates or the ionambi flag fix
+     ambipolar sets for a surface reaction
+------------------------------------------------------------------------- */
+
+namespace SPARTA_NS {
+struct CustomBackup {
+  int n;                                       // # of particles saved
+  std::vector<DAT::t_int_1d> ivec;
+  std::vector<DAT::t_int_2d_lr_big> iarray;
+  std::vector<DAT::t_float_1d> dvec;
+  std::vector<DAT::t_float_2d_lr_big> darray;
+};
+}
+
+/* ----------------------------------------------------------------------
+   save the custom attributes of particles 0 to N-1
+   the buffers are reused while large enough
+------------------------------------------------------------------------- */
+
+void ParticleKokkos::backup_custom_kokkos(int n)
+{
+  if (!ncustom) return;
+  if (!custom_backup) custom_backup = new CustomBackup;
+  CustomBackup *b = custom_backup;
+
+  this->sync(Device,CUSTOM_MASK);
+
+  b->n = n;
+  auto pair = std::make_pair(0,n);
+
+  b->ivec.resize(ncustom_ivec);
+  for (int k = 0; k < ncustom_ivec; k++) {
+    auto v = k_eivec.view_host()[k].k_view.view_device();
+    if ((int) b->ivec[k].extent(0) < n)
+      b->ivec[k] = DAT::t_int_1d(Kokkos::view_alloc("particle:ivec_backup",
+                                   Kokkos::WithoutInitializing),n);
+    Kokkos::deep_copy(Kokkos::subview(b->ivec[k],pair),
+                      Kokkos::subview(v,pair));
+  }
+
+  b->iarray.resize(ncustom_iarray);
+  for (int k = 0; k < ncustom_iarray; k++) {
+    auto v = k_eiarray.view_host()[k].k_view.view_device();
+    if ((int) b->iarray[k].extent(0) < n ||
+        b->iarray[k].extent(1) != v.extent(1))
+      b->iarray[k] = DAT::t_int_2d_lr_big(Kokkos::view_alloc(
+        "particle:iarray_backup",Kokkos::WithoutInitializing),n,v.extent(1));
+    Kokkos::deep_copy(Kokkos::subview(b->iarray[k],pair,Kokkos::ALL),
+                      Kokkos::subview(v,pair,Kokkos::ALL));
+  }
+
+  b->dvec.resize(ncustom_dvec);
+  for (int k = 0; k < ncustom_dvec; k++) {
+    auto v = k_edvec.view_host()[k].k_view.view_device();
+    if ((int) b->dvec[k].extent(0) < n)
+      b->dvec[k] = DAT::t_float_1d(Kokkos::view_alloc("particle:dvec_backup",
+                                     Kokkos::WithoutInitializing),n);
+    Kokkos::deep_copy(Kokkos::subview(b->dvec[k],pair),
+                      Kokkos::subview(v,pair));
+  }
+
+  b->darray.resize(ncustom_darray);
+  for (int k = 0; k < ncustom_darray; k++) {
+    auto v = k_edarray.view_host()[k].k_view.view_device();
+    if ((int) b->darray[k].extent(0) < n ||
+        b->darray[k].extent(1) != v.extent(1))
+      b->darray[k] = DAT::t_float_2d_lr_big(Kokkos::view_alloc(
+        "particle:darray_backup",Kokkos::WithoutInitializing),n,v.extent(1));
+    Kokkos::deep_copy(Kokkos::subview(b->darray[k],pair,Kokkos::ALL),
+                      Kokkos::subview(v,pair,Kokkos::ALL));
+  }
+}
+
+/* ----------------------------------------------------------------------
+   restore the custom attributes saved by backup_custom_kokkos()
+   the custom arrays must not have been reallocated in between
+------------------------------------------------------------------------- */
+
+void ParticleKokkos::restore_custom_kokkos()
+{
+  if (!ncustom || !custom_backup) return;
+  CustomBackup *b = custom_backup;
+  auto pair = std::make_pair(0,b->n);
+
+  this->sync(Device,CUSTOM_MASK);
+
+  for (int k = 0; k < ncustom_ivec; k++)
+    Kokkos::deep_copy(Kokkos::subview(
+                        k_eivec.view_host()[k].k_view.view_device(),pair),
+                      Kokkos::subview(b->ivec[k],pair));
+  for (int k = 0; k < ncustom_iarray; k++)
+    Kokkos::deep_copy(Kokkos::subview(k_eiarray.view_host()[k].k_view.view_device(),
+                                      pair,Kokkos::ALL),
+                      Kokkos::subview(b->iarray[k],pair,Kokkos::ALL));
+  for (int k = 0; k < ncustom_dvec; k++)
+    Kokkos::deep_copy(Kokkos::subview(
+                        k_edvec.view_host()[k].k_view.view_device(),pair),
+                      Kokkos::subview(b->dvec[k],pair));
+  for (int k = 0; k < ncustom_darray; k++)
+    Kokkos::deep_copy(Kokkos::subview(k_edarray.view_host()[k].k_view.view_device(),
+                                      pair,Kokkos::ALL),
+                      Kokkos::subview(b->darray[k],pair,Kokkos::ALL));
+
+  this->modify(Device,CUSTOM_MASK);
+}
+
+/* ----------------------------------------------------------------------
+   release the snapshot buffers
+------------------------------------------------------------------------- */
+
+void ParticleKokkos::free_custom_backup()
+{
+  delete custom_backup;
+  custom_backup = NULL;
 }
 
 /* ----------------------------------------------------------------------

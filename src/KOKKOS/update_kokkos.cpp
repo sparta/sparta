@@ -2691,6 +2691,10 @@ void UpdateKokkos::backup()
 
   Kokkos::deep_copy(d_particles_backup,d_particles);
 
+  // the custom attributes too, see ParticleKokkos::backup_custom_kokkos()
+
+  particle_kk->backup_custom_kokkos(particle->nlocal);
+
   for (int n = 0; n < surf->nsc; n++) sc_phase(surf->sc[n],SC_BACKUP);
   upload_surf_collide_models();
 }
@@ -2702,6 +2706,7 @@ void UpdateKokkos::restore()
   ParticleKokkos* particle_kk = (ParticleKokkos*) particle;
   Kokkos::deep_copy(particle_kk->k_particles.view_device(),d_particles_backup);
   d_particles = particle_kk->k_particles.view_device();
+  particle_kk->restore_custom_kokkos();
 
   for (int n = 0; n < surf->nsc; n++) sc_phase(surf->sc[n],SC_RESTORE);
   upload_surf_collide_models();
@@ -2719,6 +2724,7 @@ void UpdateKokkos::restore()
 void UpdateKokkos::free_particle_backup()
 {
   d_particles_backup = {};
+  ((ParticleKokkos *) particle)->free_custom_backup();
 }
 
 /* ----------------------------------------------------------------------
