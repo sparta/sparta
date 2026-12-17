@@ -1257,10 +1257,14 @@ template < int DIM, int SURF, int OPT > void Update::move()
                 jpart = surf->sc[line->isc]->
                   collide(ipart,dtremain,minsurf,line->norm,line->isr,reaction);
 
+              // refresh even if jpart = NULL: chemistry may have created
+              //   a particle and so realloced particles, then deleted it
+
+              particles = particle->particles;
+              x = particles[i].x;
+              v = particles[i].v;
+
               if (jpart) {
-                particles = particle->particles;
-                x = particles[i].x;
-                v = particles[i].v;
                 jpart->flag = PSURF + 1 + minsurf;
                 jpart->dtremain = dtremain;
                 jpart->weight = particles[i].weight;
@@ -1466,11 +1470,12 @@ template < int DIM, int SURF, int OPT > void Update::move()
           bflag = domain->collide(ipart,outface,icell,xnew,dtremain,
                                   jpart,reaction);
 
-          if (jpart) {
-            particles = particle->particles;
-            x = particles[i].x;
-            v = particles[i].v;
-          }
+          // refresh even if jpart = NULL: chemistry may have created
+          //   a particle and so realloced particles, then deleted it
+
+          particles = particle->particles;
+          x = particles[i].x;
+          v = particles[i].v;
 
           if (nboundary_tally)
             for (m = 0; m < nboundary_tally; m++)
