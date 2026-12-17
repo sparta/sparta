@@ -53,6 +53,9 @@ SurfCollideCLL::SurfCollideCLL(SPARTA *sparta, int narg, char **arg) :
 {
   if (narg < 7) error->all(FLERR,"Illegal surf_collide cll command");
 
+  index_vibmode = -1;
+  vibmode_set = 0;
+
   parse_tsurf(arg[2]);
 
   acc_n = atof(arg[3]);
@@ -138,6 +141,8 @@ void SurfCollideCLL::init()
 {
   SurfCollide::init();
   check_tsurf();
+
+  index_vibmode = particle->find_custom((char *) "vibmode");
 }
 
 /* ----------------------------------------------------------------------
@@ -186,18 +191,23 @@ collide(Particle::OnePart *&ip, double &,
   //   to update per-particle properties which depend on
   //   temperature of the particle, e.g. fix vibmode and fix ambipolar
 
+  // temp_vib < 0 tells fix vibmode that cll() already set the mode
+  //   levels of a species with several discrete vibrational modes
+
   if (ip) {
+    vibmode_set = 0;
     if (!velreset) cll(ip,norm);
     if (modify->n_update_custom) {
       int i = ip - particle->particles;
-      modify->update_custom(i,tsurf,tsurf,tsurf,vstream);
+      modify->update_custom(i,tsurf,tsurf,vibmode_set ? -1.0 : tsurf,vstream);
     }
   }
   if (jp) {
+    vibmode_set = 0;
     if (!velreset) cll(jp,norm);
     if (modify->n_update_custom) {
       int j = jp - particle->particles;
-      modify->update_custom(j,tsurf,tsurf,tsurf,vstream);
+      modify->update_custom(j,tsurf,tsurf,vibmode_set ? -1.0 : tsurf,vstream);
     }
   }
 
@@ -404,6 +414,33 @@ void SurfCollideCLL::cll(Particle::OnePart *p, double *norm)
     p->evib = ivib * update->boltz * species[ispecies].vibtemp[0];
   }
 
+  // discrete levels of several modes, kept by fix vibmode:
+  //   apply the single-mode kernel above to each mode with its incident
+  //   level, set the levels and evib = sum of the mode energies
+
+  else if (sparta->collide->vibstyle == DISCRETE && index_vibmode >= 0) {
+    int *levels = particle->eiarray[particle->ewhich[index_vibmode]]
+      [p - particle->particles];
+    int nmode = species[ispecies].nvibmode;
+    double evib_sum = 0.0;
+    for (int imode = 0; imode < nmode; imode++) {
+      double vibtemp = species[ispecies].vibtemp[imode];
+      double evib_star =
+        -log(1 - random->uniform() * (1 - exp(-vibtemp/tsurf))) *
+        update->boltz * tsurf;
+      evib_val = levels[imode] * update->boltz * vibtemp + evib_star;
+      evib_mag = sqrt(evib_val*(1-acc_vib)/(update->boltz*tsurf));
+      r_vib = sqrt(-acc_vib*log(random->uniform()));
+      cos_theta_vib = cos(MY_2PI*random->uniform());
+      evib_val = update->boltz * tsurf *
+        (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
+      levels[imode] = evib_val / (update->boltz*vibtemp);
+      evib_sum += levels[imode] * update->boltz * vibtemp;
+    }
+    p->evib = evib_sum;
+    vibmode_set = 1;
+  }
+
   else if (sparta->collide->vibstyle == SMOOTH || vibdof >= 2) {
     evib_mag = sqrt(p->evib*(1-acc_vib)/(update->boltz*tsurf));
     if (vibdof == 2) {
@@ -444,6 +481,10 @@ void SurfCollideCLL::wrapper(Particle::OnePart *p, double *norm,
     pflag = flags[0];
     eccen = coeffs[5];
   }
+
+  // models owned by surf_react adsorb are not init()
+
+  index_vibmode = particle->find_custom((char *) "vibmode");
 
   cll(p,norm);
 }

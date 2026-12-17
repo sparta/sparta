@@ -182,21 +182,28 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
     //   to update per-particle properties which depend on
     //   temperature of the particle, e.g. fix vibmode and fix ambipolar
 
+    // temp_vib < 0 tells fix vibmode that cll() already set the mode
+    //   levels of a species with several discrete vibrational modes
+
     if (ip) {
-      if (!velreset) cll(ip,norm,tsurf_local);
+      int vibmode_set = 0;
+      if (!velreset) vibmode_set = cll(ip,norm,tsurf_local);
       int i = ip - d_particles.data();
       if (ambi_flag)
         fix_ambi_kk_copy.obj.update_custom_kokkos(i,tsurf_local,tsurf_local,tsurf_local,vstream);
       if (vibmode_flag)
-        fix_vibmode_kk_copy.obj.update_custom_kokkos(i,tsurf_local,tsurf_local,tsurf_local,vstream);
+        fix_vibmode_kk_copy.obj.update_custom_kokkos(i,tsurf_local,tsurf_local,
+                                                     vibmode_set ? -1.0 : tsurf_local,vstream);
     }
     if (REACT && jp) {
-      if (!velreset) cll(jp,norm,tsurf_local);
+      int vibmode_set = 0;
+      if (!velreset) vibmode_set = cll(jp,norm,tsurf_local);
       int j = jp - d_particles.data();
       if (ambi_flag)
         fix_ambi_kk_copy.obj.update_custom_kokkos(j,tsurf_local,tsurf_local,tsurf_local,vstream);
       if (vibmode_flag)
-        fix_vibmode_kk_copy.obj.update_custom_kokkos(j,tsurf_local,tsurf_local,tsurf_local,vstream);
+        fix_vibmode_kk_copy.obj.update_custom_kokkos(j,tsurf_local,tsurf_local,
+                                                     vibmode_set ? -1.0 : tsurf_local,vstream);
     }
 
     // call any fixes with a surf_react() method
@@ -226,9 +233,10 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
   ------------------------------------------------------------------------- */
 
   KOKKOS_INLINE_FUNCTION
-  void cll(Particle::OnePart *p, const double *norm, const double twall) const
+  int cll(Particle::OnePart *p, const double *norm, const double twall) const
   {
     rand_type rand_gen = rand_pool.get_state();
+    int vibmode_set = 0;
 
     double tangent1[3],tangent2[3];
     int ispecies = p->ispecies;
@@ -398,6 +406,33 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
       p->evib = ivib * boltz * d_species[ispecies].vibtemp[0];
     }
 
+    // discrete levels of several modes, kept by fix vibmode:
+    //   apply the single-mode kernel above to each mode with its incident
+    //   level, set the levels and evib = sum of the mode energies
+
+    else if (vibstyle == DISCRETE && vibmode_flag) {
+      const int index = p - d_particles.data();
+      const int nmode = d_species[ispecies].nvibmode;
+      double evib_sum = 0.0;
+      for (int imode = 0; imode < nmode; imode++) {
+        const double vibtemp = d_species[ispecies].vibtemp[imode];
+        int &level = fix_vibmode_kk_copy.obj.level(index,imode);
+        double evib_star =
+          -log(1 - rand_gen.drand() * (1 - exp(-vibtemp/twall))) *
+          boltz * twall;
+        evib_val = level * boltz * vibtemp + evib_star;
+        evib_mag = sqrt(evib_val*(1-acc_vib)/(boltz*twall));
+        r_vib = sqrt(-acc_vib*log(drand_open(rand_gen)));
+        cos_theta_vib = cos(MathConst::MY_2PI*rand_gen.drand());
+        evib_val = boltz * twall *
+          (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
+        level = evib_val / (boltz*vibtemp);
+        evib_sum += level * boltz * vibtemp;
+      }
+      p->evib = evib_sum;
+      vibmode_set = 1;
+    }
+
     else if (vibstyle == SMOOTH || vibdof >= 2) {
       evib_mag = sqrt(p->evib*(1-acc_vib)/(boltz*twall));
       if (vibdof == 2) {
@@ -418,6 +453,7 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
     }
 
     rand_pool.free_state(rand_gen);
+    return vibmode_set;
   }
 };
 

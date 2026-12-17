@@ -267,7 +267,10 @@ limits leading to lobular distributions similar to those observed in
 experiments. The implementation details of this model within DSMC was
 given by Lord `(Lord90) <#Lord90>`_, along with extension to rotational
 and vibrational modes with both continuous and discrete levels
-`(Lord91) <#Lord91>`_.
+`(Lord91) <#Lord91>`_.  For a species with several discrete
+vibrational modes (:doc:`fix vibmode <fix_vibmode>`), the discrete
+kernel with *acc\_vib* is applied to each mode, starting from its
+incident level.
 
 
 ----------

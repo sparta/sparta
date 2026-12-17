@@ -169,6 +169,13 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   double boltz_;
   int rotstyle_,vibstyle_;
 
+  // vib mode levels of fix vibmode, set by the cll scatter for a species
+  //   with several discrete modes; vibmode_flag_ = 1 if the vibmode
+  //   attribute exists
+
+  int vibmode_flag_;
+  DAT::t_int_2d_lr_big d_vibmode;
+
   // one RNG per cmodel type, wrapping that cmodel's RanKnuth, so device
   //   scatter draws match the host wrapper bit-for-bit (EXACT serial)
 
@@ -179,6 +186,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
   void init_reactions_gs_kokkos();
   void init_cmodels_kokkos();
+  void vibmode_view();
   void alloc_state_kokkos(int);
 
 #ifndef SPARTA_KOKKOS_EXACT
@@ -989,6 +997,31 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       int ivib = evib_val / (boltz_*d_species[ispecies].vibtemp[0]);
       p->evib = ivib * boltz_ * d_species[ispecies].vibtemp[0];
     }
+
+    // discrete levels of several modes, kept by fix vibmode: the
+    //   single-mode kernel above for each mode, as in SurfCollideCLL::cll()
+
+    else if (vibstyle_ == SRA_KK::DISCRETE && vibmode_flag_) {
+      const int index = p - d_particles.data();
+      const int nmode = d_species[ispecies].nvibmode;
+      double evib_sum = 0.0;
+      for (int imode = 0; imode < nmode; imode++) {
+        const double vibtemp = d_species[ispecies].vibtemp[imode];
+        int &level = d_vibmode(index,imode);
+        double evib_star =
+          -log(1 - rg.drand() * (1 - exp(-vibtemp/twall))) * boltz_ * twall;
+        evib_val = level * boltz_ * vibtemp + evib_star;
+        evib_mag = sqrt(evib_val*(1-acc_vib)/(boltz_*twall));
+        r_vib = sqrt(-acc_vib*log(drand_open(rg)));
+        cos_theta_vib = cos(MathConst::MY_2PI*rg.drand());
+        evib_val = boltz_ * twall *
+          (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
+        level = evib_val / (boltz_*vibtemp);
+        evib_sum += level * boltz_ * vibtemp;
+      }
+      p->evib = evib_sum;
+    }
+
     else if (vibstyle_ == SRA_KK::SMOOTH || vibdof >= 2) {
       evib_mag = sqrt(p->evib*(1-acc_vib)/(boltz_*twall));
       if (vibdof == 2) {
