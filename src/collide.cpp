@@ -108,6 +108,7 @@ Collide::Collide(SPARTA *sparta, int, char **arg) : Pointers(sparta)
   ions = NULL;
   maxelectron = 0;
   elist = NULL;
+  elist_part = NULL;
 
   // used if near-neighbor model is invoked
 
@@ -1650,8 +1651,10 @@ template < int GASTALLY > void Collide::collisions_one_ambipolar()
       }
 
       jspecies = jpart->ispecies;
+      if (j >= np) mark_elist_part(jpart);
       setup_collision(ipart,jpart);
       reactflag = perform_collision(ipart,jpart,kpart);
+      elist_part = NULL;
       ncollide_one++;
 
       if (GASTALLY)
@@ -1743,7 +1746,7 @@ template < int GASTALLY > void Collide::collisions_one_ambipolar()
           int index = particle->nlocal-1;
           memcpy(&particles[index],jpart,nbytes);
           particles[index].id = MAXSMALLINT*random->uniform();
-          ionambi[index] = 0;
+          elist_to_particle(index);
 
           if (nelectron-1 != j-np) memcpy(&elist[j-np],&elist[nelectron-1],nbytes);
           nelectron--;
@@ -2026,8 +2029,10 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
 
         ispecies = ipart->ispecies;
         jspecies = jpart->ispecies;
+        if (jgroup == egroup) mark_elist_part(jpart);
         setup_collision(ipart,jpart);
         reactflag = perform_collision(ipart,jpart,kpart);
+        elist_part = NULL;
         ncollide_one++;
 
         if (GASTALLY)
@@ -2170,7 +2175,7 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
             int index = particle->nlocal-1;
             memcpy(&particles[index],jpart,nbytes);
             particles[index].id = MAXSMALLINT*random->uniform();
-            ionambi[index] = 0;
+            elist_to_particle(index);
 
             if (nelectron-1 != j) memcpy(&elist[j],&elist[nelectron-1],nbytes);
             nelectron--;
@@ -2243,6 +2248,37 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
     if (melectron != nelectron)
       error->one(FLERR,"Collisions in cell did not conserve electron count");
   }
+}
+
+/* ----------------------------------------------------------------------
+   electron P in elist is about to collide as particle J
+   a reaction may turn it into a species with discrete vib modes,
+     vibmode_levels() then stores its levels in elist_vibmode
+------------------------------------------------------------------------- */
+
+void Collide::mark_elist_part(Particle::OnePart *p)
+{
+  elist_part = p;
+  for (int m = 0; m < Particle::MAXVIBMODE; m++) elist_vibmode[m] = 0;
+}
+
+/* ----------------------------------------------------------------------
+   a reaction turned an electron in elist into a neutral, which the caller
+     copied to the new particle INDEX
+   the slot may still hold custom values of a deleted particle, zero them,
+     which also sets ionambi = 0 for the neutral
+   then set its vibmode levels from elist_vibmode
+------------------------------------------------------------------------- */
+
+void Collide::elist_to_particle(int index)
+{
+  particle->zero_custom(index);
+
+  if (vibstyle != DISCRETE || index_vibmode < 0) return;
+
+  int nmode = particle->species[particle->particles[index].ispecies].nvibmode;
+  int *vibmode = particle->eiarray[particle->ewhich[index_vibmode]][index];
+  for (int m = 0; m < nmode; m++) vibmode[m] = elist_vibmode[m];
 }
 
 /* ----------------------------------------------------------------------

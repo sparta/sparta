@@ -144,6 +144,26 @@ class Collide : protected Pointers {
   int maxelectron;              // max # elist can hold
   Particle::OnePart *elist;     // list of ambipolar electrons
 
+  // an electron in elist has no row in the custom per-particle data
+  // if a reaction turns it into a species with discrete vib modes,
+  //   its mode levels are kept in elist_vibmode until it is added
+  //   as a particle, elist_part = that electron during a collision
+
+  Particle::OnePart *elist_part;
+  int elist_vibmode[Particle::MAXVIBMODE];
+
+  void mark_elist_part(Particle::OnePart *);
+  void elist_to_particle(int);
+
+  // vibmode levels of particle P, which may be elist_part
+
+  inline int *vibmode_levels(Particle::OnePart *p)
+  {
+    if (p == elist_part) return elist_vibmode;
+    return particle->eiarray[particle->ewhich[index_vibmode]]
+      [p - particle->particles];
+  }
+
   // for one grid cell or pair of groups in cell
   // Kokkos data
 

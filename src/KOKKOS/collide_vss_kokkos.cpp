@@ -3063,11 +3063,18 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
         Particle::OnePart* kpart = NULL;
         int index_kpart = 0;
 
+        // an electron J in elist has no row in d_vibmode: if a reaction turns
+        //   it into a species with discrete vib modes, its levels go here
+
+        int elist_vibmode[Particle::MAXVIBMODE] = {0};
+        Particle::OnePart *jelec = (ajg == egroup) ? jpart : NULL;
+
         const int jspecies = jpart->ispecies;
         setup_collision_kokkos(ipart,jpart,precoln,postcoln);
         const int reactflag =
           perform_collision_kokkos(ipart,jpart,kpart,precoln,postcoln,rand_gen,
-                                   recomb_part3,recomb_species,recomb_density,index_kpart);
+                                   recomb_part3,recomb_species,recomb_density,index_kpart,
+                                   jelec,elist_vibmode);
 
         if (ATOMIC_REDUCTION == 1)
           Kokkos::atomic_inc(&d_ncollide_one());
@@ -3217,6 +3224,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
             d_particles[index] = *jpart;
             d_particles[index].id = MAXSMALLINT*rand_gen.drand();
             d_ionambi[index] = 0;
+            elist_to_particle_kokkos(index,elist_vibmode);
 
             if (nelectron-1 != j) d_elist(icell,j) = d_elist(icell,nelectron-1);
             nelectron--;
@@ -3732,10 +3740,17 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneAmbipolar< GASTALLY, AT
 
     int index_kpart = 0;
 
+    // an electron J in elist has no row in d_vibmode: if a reaction turns
+    //   it into a species with discrete vib modes, its levels go here
+
+    int elist_vibmode[Particle::MAXVIBMODE] = {0};
+    Particle::OnePart *jelec = (j >= np) ? jpart : NULL;
+
     const int jspecies = jpart->ispecies;
     setup_collision_kokkos(ipart,jpart,precoln,postcoln);
     const int reactflag = perform_collision_kokkos(ipart,jpart,kpart,precoln,postcoln,rand_gen,
-                                                   recomb_part3,recomb_species,recomb_density,index_kpart);
+                                                   recomb_part3,recomb_species,recomb_density,index_kpart,
+                                                   jelec,elist_vibmode);
 
     if (ATOMIC_REDUCTION == 1)
       Kokkos::atomic_fetch_add(&d_ncollide_one(),1);
@@ -3865,6 +3880,7 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneAmbipolar< GASTALLY, AT
         d_particles[index] = *jpart;
         d_particles[index].id = MAXSMALLINT*rand_gen.drand();
         d_ionambi[index] = 0;
+        elist_to_particle_kokkos(index,elist_vibmode);
 
         //if (nelectron-1 != j-np) memcpy(&d_elist(icell,j-np),&d_elist(icell,nelectron-1),nbytes);
         if (nelectron-1 != j-np) d_elist(icell,j-np) = d_elist(icell,nelectron-1);
@@ -4116,7 +4132,8 @@ int CollideVSSKokkos::perform_collision_kokkos(Particle::OnePart *&ip,
                                   Particle::OnePart *&kp,
                                   struct State &precoln, struct State &postcoln, rand_type &rand_gen,
                                   Particle::OnePart *&p3, int &recomb_species, double &recomb_density,
-                                  int &index_kpart) const
+                                  int &index_kpart, Particle::OnePart *ep,
+                                  int *ep_vibmode) const
 {
   int reaction,kspecies;
   double x[3],v[3];
@@ -4181,7 +4198,7 @@ int CollideVSSKokkos::perform_collision_kokkos(Particle::OnePart *&ip,
     }
 
     kp = &d_particles[index_kpart];
-    EEXCHANGE_ReactingEDisposal(ip,jp,kp,precoln,postcoln,rand_gen);
+    EEXCHANGE_ReactingEDisposal(ip,jp,kp,precoln,postcoln,rand_gen,ep,ep_vibmode);
     SCATTER_ThreeBodyScattering(ip,jp,kp,precoln,postcoln,rand_gen);
 
   // remove 2nd J particle if recombination reaction removed it
@@ -4235,7 +4252,7 @@ int CollideVSSKokkos::perform_collision_kokkos(Particle::OnePart *&ip,
     SCATTER_TwoBodyScattering(ip,p3,precoln,postcoln,rand_gen);
 
   } else {
-    EEXCHANGE_ReactingEDisposal(ip,jp,kp,precoln,postcoln,rand_gen);
+    EEXCHANGE_ReactingEDisposal(ip,jp,kp,precoln,postcoln,rand_gen,ep,ep_vibmode);
     SCATTER_TwoBodyScattering(ip,jp,precoln,postcoln,rand_gen);
   }
 
@@ -4536,7 +4553,9 @@ void CollideVSSKokkos::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
                                                    Particle::OnePart *jp,
                                                    Particle::OnePart *kp,
                                                    struct State &precoln, struct State &postcoln,
-                                                   rand_type &rand_gen) const
+                                                   rand_type &rand_gen,
+                                                   Particle::OnePart *ep,
+                                                   int *ep_vibmode) const
 {
   double State_prob,Fraction_Rot,Fraction_Vib;
   int i,numspecies,rotdof,vibdof,max_level,ivib;
@@ -4675,10 +4694,14 @@ void CollideVSSKokkos::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
         remaining_dof -= zeta;
 
         // keep fix vibmode level consistent with evib
+        // EP = ambipolar electron in elist, has no row in d_vibmode
 
         if (index_vibmode >= 0) {
-          const auto &d_vibmode = k_eiarray.view_device()[d_ewhich[index_vibmode]].k_view.view_device();
-          d_vibmode(p - d_particles.data(),0) = ivib;
+          if (p == ep) ep_vibmode[0] = ivib;
+          else {
+            const auto &d_vibmode = k_eiarray.view_device()[d_ewhich[index_vibmode]].k_view.view_device();
+            d_vibmode(p - d_particles.data(),0) = ivib;
+          }
         }
 
       } else if (vibdof == 2 && vibstyle == SMOOTH) {
@@ -4701,7 +4724,7 @@ void CollideVSSKokkos::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
 
         int nmode = d_species[sp].nvibmode;
         const auto &d_vibmode = k_eiarray.view_device()[d_ewhich[index_vibmode]].k_view.view_device();
-        int pindex = p - d_particles.data();
+        int pindex = (p == ep) ? -1 : p - d_particles.data();
 
         for (int imode = 0; imode < nmode; imode++) {
           double zeta = eff_vib_dof(d_species[sp].vibtemp[imode],tcoll);
@@ -4715,7 +4738,8 @@ void CollideVSSKokkos::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
             State_prob = pow((1.0 - pevib / E_Dispose), b_vib);
           } while (State_prob < rand_gen.drand());
 
-          d_vibmode(pindex,imode) = ivib;
+          if (p == ep) ep_vibmode[imode] = ivib;
+          else d_vibmode(pindex,imode) = ivib;
           p->evib += pevib;
           E_Dispose -= pevib;
           remaining_dof -= zeta;
@@ -5018,6 +5042,25 @@ int CollideVSSKokkos::find_nn(rand_type &rand_gen, int i, int np, int icell) con
   }
 
   return jneigh;
+}
+
+/* ----------------------------------------------------------------------
+   a reaction turned an electron in elist into a neutral, which the caller
+     copied to the new particle INDEX, whose custom values were zeroed
+     before the collision kernel
+   set its vibmode levels from ELIST_VIBMODE, which
+     EEXCHANGE_ReactingEDisposal() filled in place of its missing row
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+void CollideVSSKokkos::elist_to_particle_kokkos(int index,
+                                                const int *elist_vibmode) const
+{
+  if (vibstyle != DISCRETE || index_vibmode < 0) return;
+
+  const auto &d_vibmode = k_eiarray.view_device()[d_ewhich[index_vibmode]].k_view.view_device();
+  const int nmode = d_species[d_particles[index].ispecies].nvibmode;
+  for (int m = 0; m < nmode; m++) d_vibmode(index,m) = elist_vibmode[m];
 }
 
 /* ----------------------------------------------------------------------

@@ -115,7 +115,7 @@ class CollideVSSKokkos : public CollideVSS {
   int perform_collision_kokkos(Particle::OnePart *&, Particle::OnePart *&,
                         Particle::OnePart *&, struct State &, struct State &, rand_type &,
                         Particle::OnePart *&, int &, double &,
-                        int &) const;
+                        int &, Particle::OnePart * = NULL, int * = NULL) const;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(TagCollideResetVremax, const int&) const;
@@ -170,6 +170,8 @@ class CollideVSSKokkos : public CollideVSS {
   t_params_2d_const d_params_const;
 
  private:
+  KOKKOS_INLINE_FUNCTION
+  void elist_to_particle_kokkos(int, const int *) const;
   KOKKOS_INLINE_FUNCTION
   void ambi_reset_kokkos(int, int, int, int,
                          Particle::OnePart *, Particle::OnePart *,
@@ -446,7 +448,8 @@ class CollideVSSKokkos : public CollideVSS {
   void EEXCHANGE_ReactingEDisposal(Particle::OnePart *,
                                    Particle::OnePart *,
                                    Particle::OnePart *,
-                                   struct State &, struct State &, rand_type &) const;
+                                   struct State &, struct State &, rand_type &,
+                                   Particle::OnePart * = NULL, int * = NULL) const;
 
   KOKKOS_INLINE_FUNCTION
   double sample_bl(rand_type &, double, double) const;

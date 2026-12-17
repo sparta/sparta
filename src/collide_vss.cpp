@@ -835,9 +835,7 @@ void CollideVSS::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
 
         // keep fix vibmode level consistent with evib
 
-        if (index_vibmode >= 0)
-          particle->eiarray[particle->ewhich[index_vibmode]]
-            [p - particle->particles][0] = ivib;
+        if (index_vibmode >= 0) vibmode_levels(p)[0] = ivib;
 
       } else if (vibdof == 2 && vibstyle == SMOOTH) {
         double b_vib = (1.5 - aveomega) + 0.5 * (remaining_dof - vibdof);
@@ -858,8 +856,7 @@ void CollideVSS::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
           p->evib = 0.0;
 
           int nmode = particle->species[sp].nvibmode;
-          int **vibmode = particle->eiarray[particle->ewhich[index_vibmode]];
-          int pindex = p - particle->particles;
+          int *vibmode = vibmode_levels(p);
 
           for (int imode = 0; imode < nmode; imode++) {
             double zeta = eff_vib_dof(species[sp].vibtemp[imode],tcoll);
@@ -873,7 +870,7 @@ void CollideVSS::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
               State_prob = pow((1.0 - pevib / E_Dispose), b_vib);
             } while (State_prob < random->uniform());
 
-            vibmode[pindex][imode] = ivib;
+            vibmode[imode] = ivib;
             p->evib += pevib;
             E_Dispose -= pevib;
             remaining_dof -= zeta;
