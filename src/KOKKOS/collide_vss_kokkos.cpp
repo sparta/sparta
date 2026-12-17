@@ -3032,7 +3032,8 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
         // pick a 3rd particle to participate and set cell number density
         // unless boost factor turns it off, or there is no 3rd particle
         // 3rd particle is never an electron since plist has no electrons
-        // if ajg == egroup, no need to check k for match to jj
+        // if ajg == egroup, no need to check k for match to jj,
+        //   so 2 particles in plist suffice
 
         Particle::OnePart* recomb_part3 = NULL;
         int recomb_species = -1;
@@ -3040,7 +3041,9 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsGroupAmbipolar< GASTALLY, 
         if (recombflag && d_recomb_ijflag(ipart->ispecies,jpart->ispecies)) {
           if (rand_gen.drand() > recomb_boost_inverse)
             recomb_species = -1;
-          else if (np <= 2)
+          else if (np == 1)
+            recomb_species = -1;
+          else if (np == 2 && ajg != egroup)
             recomb_species = -1;
           else {
             int k = rand_index(rand_gen, np);

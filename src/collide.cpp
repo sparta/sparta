@@ -1999,12 +1999,15 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
         // pick a 3rd particle to participate and set cell number density
         // unless boost factor turns it off, or there is no 3rd particle
         // 3rd particle will never be an electron since plist has no electrons
-        // if jgroup == egroup, no need to check k for match to jj
+        // if jgroup == egroup, no need to check k for match to jj,
+        //   so 2 particles in plist suffice
 
         if (recombflag && recomb_ijflag[ipart->ispecies][jpart->ispecies]) {
           if (random->uniform() > react->recomb_boost_inverse)
             react->recomb_species = -1;
-          else if (np <= 2)
+          else if (np == 1)
+            react->recomb_species = -1;
+          else if (np == 2 && jgroup != egroup)
             react->recomb_species = -1;
           else {
             ii = ilist[i];
