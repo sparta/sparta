@@ -56,6 +56,9 @@ class SurfCollideCLL : public SurfCollide {
                              //   the last particle it scattered
 
   void cll(Particle::OnePart *, double *);
+
+ public:
+  int levels_set() { return vibmode_set; }
 };
 
 }

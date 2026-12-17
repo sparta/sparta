@@ -29,6 +29,7 @@
 #include "collide.h"
 #include "collide_vss.h"
 #include "surf_collide.h"
+#include "modify.h"
 #include "style_surf_collide.h"
 #include "compute_react_surf.h"
 #include "random_mars.h"
@@ -1471,6 +1472,26 @@ void SurfReactAdsorb::PS_chemistry()
     Particle::OnePart *ip = &particle->particles[particle->nlocal-1];
     ip->dtremain = p->dtremain;
     ip->flag = PINSERT;
+
+    // set custom particle attributes, e.g. vib mode levels or
+    //   ambipolar ion flag, at the wall temperature of the desorption,
+    //   as SurfCollideDiffuse::collide() does for surface reaction products
+
+    // levels its collision model set are kept: temp_vib < 0
+
+    if (modify->n_update_custom) {
+      double vstream[3] = {0.0,0.0,0.0};
+      double tvib = p->temp;
+      if (p->nlevel) {
+        int index_vibmode = particle->find_custom((char *) "vibmode");
+        int *levels = particle->eiarray[particle->ewhich[index_vibmode]]
+          [particle->nlocal-1];
+        for (int imode = 0; imode < p->nlevel; imode++)
+          levels[imode] = p->level[imode];
+        tvib = -1.0;
+      }
+      modify->update_custom(particle->nlocal-1,p->temp,p->temp,tvib,vstream);
+    }
 
     if (p->surfid) {
       int nsurf = cells[icell].nsurf;
@@ -3284,14 +3305,16 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
             p = &particle->particles[particle->nlocal-1];
             p->dtremain = update->dt*(1.0 + random->uniform());
 
-            if (r->cmodel_ip != NOMODEL)
-              cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
-                                             r->cmodel_ip_coeffs);
-            else {
-              surf->sc[isc]->persurf_wrapper(p,norm,isurf);
+            SurfCollide *scatter;
+            if (r->cmodel_ip != NOMODEL) {
+              scatter = cmodels[r->cmodel_ip];
+              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+            } else {
+              scatter = surf->sc[isc];
+              scatter->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p,isurf);
+            add_particle_mine(p,isurf,scatter);
             particle->nlocal--;
 
             break;
@@ -3309,14 +3332,16 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
             p = &particle->particles[particle->nlocal-1];
             p->dtremain = update->dt*(1.0 + random->uniform());
 
-            if (r->cmodel_ip != NOMODEL)
-              cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
-                                             r->cmodel_ip_coeffs);
-            else {
-              surf->sc[isc]->persurf_wrapper(p,norm,isurf);
+            SurfCollide *scatter;
+            if (r->cmodel_ip != NOMODEL) {
+              scatter = cmodels[r->cmodel_ip];
+              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+            } else {
+              scatter = surf->sc[isc];
+              scatter->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p,isurf);
+            add_particle_mine(p,isurf,scatter);
             particle->nlocal--;
 
             break;
@@ -3339,14 +3364,16 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
             p = &particle->particles[particle->nlocal-1];
             p->dtremain = update->dt*(1.0 + random->uniform());
 
-            if (r->cmodel_ip != NOMODEL)
-              cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
-                                             r->cmodel_ip_coeffs);
-            else {
-              surf->sc[isc]->persurf_wrapper(p,norm,isurf);
+            SurfCollide *scatter;
+            if (r->cmodel_ip != NOMODEL) {
+              scatter = cmodels[r->cmodel_ip];
+              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+            } else {
+              scatter = surf->sc[isc];
+              scatter->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p,isurf);
+            add_particle_mine(p,isurf,scatter);
             particle->nlocal--;
 
             break;
@@ -3364,9 +3391,13 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
    isurf = box face or index of the surf element P desorbs from,
      stored as the surf ID, since the proc that adds P may index
      distributed surfs differently
+   scatter = SurfCollide model that set P's velocity and internal energies,
+     its wall temperature is stored for Modify::update_custom(),
+     twall if the model has none, e.g. specular or adiabatic
 ------------------------------------------------------------------------- */
 
-void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p, int isurf)
+void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p, int isurf,
+                                        SurfCollide *scatter)
 {
   if (npart == maxmypart) {
     maxmypart += DELTA_PART;
@@ -3381,6 +3412,21 @@ void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p, int isurf)
   mypart[npart].erot = p->erot;
   mypart[npart].evib = p->evib;
   mypart[npart].dtremain = p->dtremain;
+  double temp = scatter->current_tsurf();
+  mypart[npart].temp = (temp > 0.0) ? temp : twall;
+
+  // vib mode levels the collision model set, e.g. cll with several modes
+
+  mypart[npart].nlevel = 0;
+  if (scatter->levels_set()) {
+    int index_vibmode = particle->find_custom((char *) "vibmode");
+    int *levels = particle->eiarray[particle->ewhich[index_vibmode]]
+      [p - particle->particles];
+    int nmode = particle->species[p->ispecies].nvibmode;
+    mypart[npart].nlevel = nmode;
+    for (int imode = 0; imode < nmode; imode++)
+      mypart[npart].level[imode] = levels[imode];
+  }
   if (mode == FACE) mypart[npart].surfid = 0;
   else if (domain->dimension == 3) mypart[npart].surfid = surf->tris[isurf].id;
   else mypart[npart].surfid = surf->lines[isurf].id;

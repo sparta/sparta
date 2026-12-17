@@ -46,6 +46,11 @@ class SurfCollide : protected Pointers {
   virtual void wrapper(Particle::OnePart *, double *, int *, double *) {}
   void persurf_wrapper(Particle::OnePart *, double *, int);
   int persurf_tsurf();
+  double current_tsurf() { return tsurf; }
+
+  // # of vib mode levels the last wrapper() call set, 0 if none
+
+  virtual int levels_set() { return 0; }
   virtual void flags_and_coeffs(int *, double *) {}
 
   virtual void dynamic();

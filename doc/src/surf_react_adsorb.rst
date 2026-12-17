@@ -474,6 +474,19 @@ two lines (for the first and second particle) can be specified.  The
 arguments for the different surface scattering models are the same as
 specified in the :doc:`surf\_collide <surf_collide>` command.
 
+For a particle desorbed by a PS reaction, the per-particle attributes
+of fixes such as :doc:`fix vibmode <fix_vibmode>` (vibrational mode
+levels) and :doc:`fix ambipolar <fix_ambipolar>` (ion flag and
+electron velocity) are set at the wall temperature of the scattering
+model used for it, i.e. the reaction's model or the surface's
+:doc:`surf\_collide <surf_collide>` model, or at *temp* if that model
+has no wall temperature, e.g. *specular* or *adiabatic*.  For a species
+with more than one vibrational mode, fix vibmode samples the mode
+levels at that temperature and sets the vibrational energy to their
+sum, also for a model without a wall temperature; the *cll* model sets
+the levels itself, see :doc:`surf\_collide <surf_collide>`, and they
+are kept.
+
 
 ----------
 

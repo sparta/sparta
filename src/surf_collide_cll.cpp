@@ -486,6 +486,7 @@ void SurfCollideCLL::wrapper(Particle::OnePart *p, double *norm,
 
   index_vibmode = particle->find_custom((char *) "vibmode");
 
+  vibmode_set = 0;
   cll(p,norm);
 }
 
