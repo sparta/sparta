@@ -53,6 +53,8 @@ enum{FACE,SURF};
 enum{DISSOCIATION,EXCHANGE,RECOMBINATION,AA,DA,LH1,LH3,CD,ER,CI};
 enum{NOMODEL,SPECULAR,DIFFUSE,ADIABATIC,CLL,TD,IMPULSIVE,MAXMODELS};
 
+#define TAU_PENDING -1.0e300    // PS clock to restart at next positive rate
+
 #define MAXREACTANT_GS 5
 #define MAXPRODUCT_GS 5
 #define MAXCOEFF_GS 4
@@ -169,6 +171,8 @@ SurfReactAdsorb::SurfReactAdsorb(SPARTA *sparta, int narg, char **arg) :
   nu_react = NULL;
   nu_tau = NULL;
   rxn_occur = NULL;
+  nu_last = NULL;
+  cur_state = NULL;
   face_tau = NULL;
   tau = NULL;
 
@@ -308,6 +312,8 @@ SurfReactAdsorb::~SurfReactAdsorb()
     memory->destroy(nu_react);
     memory->destroy(nu_tau);
     memory->destroy(rxn_occur);
+    memory->destroy(nu_last);
+    memory->destroy(cur_state);
 
     // added PS particles
 
@@ -2609,14 +2615,19 @@ void SurfReactAdsorb::init_reactions_ps()
   memory->destroy(nu_react);
   memory->destroy(nu_tau);
   memory->destroy(rxn_occur);
+  memory->destroy(nu_last);
+  memory->destroy(cur_state);
   nu_react = NULL;
   nu_tau = NULL;
   rxn_occur = NULL;
+  nu_last = NULL;
   if (nactive_ps) {
     memory->create(nu_react,nactive_ps,"surf_adsorb:nu_react");
     memory->create(nu_tau,nactive_ps,"surf_adsorb:nu_tau");
     memory->create(rxn_occur,nactive_ps,"surf_adsorb:rxn_occur");
+    memory->create(nu_last,nactive_ps,"surf_adsorb:nu_last");
   }
+  memory->create(cur_state,nspecies_surf,"surf_adsorb:cur_state");
 
   int n = 0;
 
@@ -3152,11 +3163,27 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
       }
     }
     //if (rxn_occur[i]) tau[isurf][react_num] += update->dt;
-    if (rxn_occur[i]) tau[isurf][i] += update->dt*nsync;
+    if (rxn_occur[i] && tau[isurf][i] > TAU_PENDING)
+      tau[isurf][i] += update->dt*nsync;
   }
+
+  // the rates follow the current surface state: the state at the last
+  //   sync plus the changes of the events so far, species_delta, which
+  //   PS_chemistry() calls this with zeroed and only this proc changes;
+  //   else the events of one interval are not limited by the adsorbed
+  //   particles, and a rate k with k*dt*nsync > 1 desorbs more of them
+  //   than there are
+
+  for (int i = 0; i < nactive_ps; i++) nu_last[i] = 0.0;
 
   while (1) {
     long int sum_nu_tau = 0;
+
+    int cur_total = 0;
+    for (int k = 0; k < nspecies_surf; k++) {
+      cur_state[k] = species_state[isurf][k] + species_delta[isurf][k];
+      cur_total += cur_state[k];
+    }
 
     for (int i = 0; i < nactive_ps; i++) {
       nu_react[i] = 0.0;
@@ -3168,7 +3195,7 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
         nu_react[i] = r->k_react;
 
         if (r->type == SB) {
-          double surf_cover = total_state[isurf] * ms_inv;
+          double surf_cover = cur_total * ms_inv;
           nu_react[i] *= pow((1-surf_cover),r->stoich_reactants[0]);
         } else {
           int factor_pow = -1;
@@ -3176,9 +3203,10 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
           if (r->state_reactants[j][0] == 's') {
             factor_pow += r->stoich_reactants[j];
             if (r->part_reactants[j] == 0) {
-              nu_react[i] *= stoich_pow(total_state[isurf],r->stoich_reactants[j]);
+              nu_react[i] *= stoich_pow(cur_total,r->stoich_reactants[j]);
             } else {
-              nu_react[i] *= stoich_pow(species_state[isurf][r->reactants_ad_index[j]],r->stoich_reactants[j]);
+              nu_react[i] *= stoich_pow(cur_state[r->reactants_ad_index[j]],
+                                        r->stoich_reactants[j]);
             }
           }
         }
@@ -3195,6 +3223,27 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
           factor_pow += r->stoich_reactants[j];
         }
         */
+
+        // a reaction whose reactants are used up (or whose rate is <= 0,
+        //   e.g. SB at full coverage) has no events; its clock waits
+        //   until its rate is positive again and restarts then with a
+        //   fresh exponential waiting time at the new rate, else the next
+        //   adsorbed particles react at once for the time that passed
+        //   without them
+        // a rate that turns positive in a later interval counts from its
+        //   start, as for a reaction that never stopped
+        // nu_last = -1 marks a reaction that ran out in this call
+
+        if (nu_react[i] <= 0.0) {
+          nu_react[i] = 0.0;
+          tau[isurf][i] = TAU_PENDING;
+          if (nu_last[i] > 0.0) nu_last[i] = -1.0;
+        } else {
+          if (tau[isurf][i] <= TAU_PENDING)
+            tau[isurf][i] = (nu_last[i] < 0.0 ? 0.0 : update->dt*nsync) +
+              (1.0 + log(random->uniform()))/nu_react[i];
+          nu_last[i] = nu_react[i];
+        }
 
         //nu_tau[i] = MAX(floor(nu_react[i] * tau[isurf][react_num]),0);
         nu_tau[i] = MAX(floor(nu_react[i] * tau[isurf][i]),0);

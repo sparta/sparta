@@ -188,6 +188,8 @@ class SurfReactAdsorb : public SurfReact {
   double *nu_react;              // scratch per-reaction rates (PS react)
   long int *nu_tau;             // scratch per-reaction counts (PS react)
   int *rxn_occur;               // scratch per-reaction flags (PS react)
+  double *nu_last;              // scratch rate at last event (PS react)
+  int *cur_state;               // scratch current surface state (PS react)
   // SGK check
   int n_PS_react;
 

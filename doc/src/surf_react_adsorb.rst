@@ -162,10 +162,20 @@ follows:
 
    \tau_{i} = \tau_{i} + \frac{log(Rn)}{R_{i}}
 
-Next the probabilities of each reaction are recomputed and a new
-reaction is chosen based on these probabilities and performed.  This
-process is repeated till the probability of all the reactions reaches
-zero. A detailed description can be found in Swaminathan Gopalan *et
+Next the rates and probabilities of each reaction are recomputed
+from the surface coverage left by the reactions performed so far,
+and a new reaction is chosen based on these probabilities and
+performed.  This process is repeated till the probability of all the
+reactions reaches zero, so the reactions of one interval never use
+more surface species than are adsorbed.  When a reaction uses up its
+reactants, or its rate is not positive (SB at full coverage), its time
+counter waits until it has a positive rate again and then restarts
+with a fresh exponential waiting time,
+:math:`\tau_{i} = (1 + \ln U)/R_{i}`, with :math:`U` a uniform random
+number in (0,1) and :math:`R_{i}` the new rate, plus *Nsync* timesteps
+if this happens in a later interval.  A waiting counter holds the
+value -1.0e300 in the *tau* custom attribute and in restart files.
+A detailed description can be found in Swaminathan Gopalan *et
 al.* `(SG18) <#SG18>`_.
 
 
