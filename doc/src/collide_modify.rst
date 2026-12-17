@@ -16,8 +16,8 @@ collide\_modify command
   .. parsed-literal::
   
        vremax values = Nevery startflag
-         Nevery = zero vremax every this many timesteps
-         startflag = yes or no = zero vremax at start of every run
+         Nevery = reset vremax every this many timesteps
+         startflag = yes or no = reset vremax at start of every run
        remain value = yes or no = hold remaining fraction of collisions over to next timestep
        scheme value = ntc or mcf = scheme used to compute the number of attempted collisions
        partners values = style plus optional arg = method used to select collision partners
@@ -48,30 +48,38 @@ collide\_modify command
 
 Set parameters that affect how collisions are performed.
 
-The *vremax* keyword affects how often the Vremax parameter, for
-collision frequency is re-zeroed during the simulation.  This
+The *vremax* keyword affects how often the Vremax parameter for the
+collision frequency is reset during the simulation.  This
 parameter is stored for each grid cell and each pair of collision
 groups (groups are described by the :doc:`collide <collide>` command).
 
 The value of Vremax affects how many events are attempted in each grid
 cell for a pair of groups, and thus the overall time spent performing
-collisions.  Vremax is continuously set to the largest difference in
-velocity between a pair of colliding particles.  The larger Vremax
+collisions.  Vremax is the largest product of collision cross section
+and relative speed seen so far for a pair of candidate collision
+partners; it only grows between resets.  The larger Vremax
 grows, the more collisions are attempted for the grid cell on each
 timestep, though this does not affect the number of collisions
 actually performed.  Thus if Vremax grows large, collisions become
 less efficient, though still accurate.
 
+Vremax is reset to an initial estimate for each pair of groups, not
+to zero: the largest value, over the species pairs of the two groups,
+of twice the reference collision cross section times the larger of the
+two species' thermal speeds at the mixture temperature.  The remaining
+collision fractions of the *remain* keyword are zeroed at the same
+time, if *remain* is *yes*\ .
+
 For non-equilibrium flows, it is typically desirable to reset Vremax
-to zero fairly frequently (e.g. every 1000 steps) so that it does not
+fairly frequently (e.g. every 1000 steps) so that it does not
 become large, due to anomalously fast moving particles.  In contrast,
 when a system is at equilibrium, it is typically desirable to not
-reset Vremax to zero since it will also stay roughly constant.
+reset Vremax since it will also stay roughly constant.
 
-If *Nevery* is specified as 0, Vremax is not zeroed during a run.
-Otherwise Vremax is zeroed on timesteps that are a multiple of
+If *Nevery* is specified as 0, Vremax is not reset during a run.
+Otherwise Vremax is reset on timesteps that are a multiple of
 *Nevery*\ .  Additionally, if *startflag* is set to *yes*\ , Vremax is
-zeroed at the start of every run.  If it is set to *no*\ , it is not.
+reset at the start of every run.  If it is set to *no*\ , it is not.
 
 The *remain* keyword affects how the number of attempted collisions
 for each grid cell is calculated each timestep.  If the value is set
