@@ -458,9 +458,9 @@ class CollideVSSKokkos : public CollideVSS {
   KOKKOS_INLINE_FUNCTION
   double vib_pool_temp(double, int, double *, double) const;
   KOKKOS_INLINE_FUNCTION
-  double rotrel (int, double) const;
+  double rotrel (int, int, double) const;
   KOKKOS_INLINE_FUNCTION
-  double vibrel (int, double) const;
+  double vibrel (int, int, double) const;
 
   KOKKOS_INLINE_FUNCTION
   int set_nn(int, int) const;

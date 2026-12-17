@@ -4396,7 +4396,8 @@ void CollideVSSKokkos::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
       double rotn_phi = d_species[sp].rotrel;
 
       if (rotdof) {
-        if (relaxflag == VARIABLE) rotn_phi = rotrel(sp,E_Dispose+p->erot);
+        if (relaxflag == VARIABLE) rotn_phi = rotrel(sp,(i == 0 ? jp : ip)->ispecies,
+                                                   E_Dispose+p->erot);
         if (rotn_phi >= rand_gen.drand()) {
           if (rotstyle == NONE) {
             E_Dispose += p->erot;
@@ -4424,7 +4425,8 @@ void CollideVSSKokkos::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
       double vibn_phi = d_species[sp].vibrel[0];
 
       if (vibdof) {
-        if (relaxflag == VARIABLE) vibn_phi = vibrel(sp,E_Dispose+p->evib);
+        if (relaxflag == VARIABLE) vibn_phi = vibrel(sp,(i == 0 ? jp : ip)->ispecies,
+                                                   E_Dispose+p->evib);
         if (vibn_phi >= rand_gen.drand()) {
           if (vibstyle == NONE) {
             E_Dispose += p->evib;
@@ -4863,14 +4865,21 @@ double CollideVSSKokkos::sample_bl(rand_type &rand_gen, double Exp_1, double Exp
 ------------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
-double CollideVSSKokkos::rotrel(int isp, double Ec) const
+double CollideVSSKokkos::rotrel(int isp, int jsp, double Ec) const
 {
   // Because we are only relaxing one of the particles in each call, we only
   //  include its DoF, consistent with Bird 2013 (3.32)
+  // relaxing species isp, partner jsp: a parameter given on an isp-jsp
+  //   interspecies line (>= 0, Zrotinf and C1 > 0) overrides the one of isp
 
-  double Tr = Ec /(boltz * (2.5-d_params(isp,isp).omega + d_species[isp].rotdof/2.0));
-  double rotphi = (1.0+d_params(isp,isp).rotc2/sqrt(Tr) + d_params(isp,isp).rotc3/Tr)
-                / d_params(isp,isp).rotc1;
+  const Params &own = d_params(isp,isp);
+  const Params &pair = d_params(isp,jsp);
+  const double rotc1 = pair.rotc1 > 0.0 ? pair.rotc1 : own.rotc1;
+  const double rotc2 = pair.rotc2 >= 0.0 ? pair.rotc2 : own.rotc2;
+  const double rotc3 = pair.rotc3 >= 0.0 ? pair.rotc3 : own.rotc3;
+
+  double Tr = Ec /(boltz * (2.5-own.omega + d_species[isp].rotdof/2.0));
+  double rotphi = (1.0+rotc2/sqrt(Tr) + rotc3/Tr) / rotc1;
   return rotphi;
 }
 
@@ -4879,12 +4888,18 @@ double CollideVSSKokkos::rotrel(int isp, double Ec) const
 ------------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
-double CollideVSSKokkos::vibrel(int isp, double Ec) const
+double CollideVSSKokkos::vibrel(int isp, int jsp, double Ec) const
 {
-  double Tr = Ec /(boltz * (3.5-d_params(isp,isp).omega));
-  double omega = d_params(isp,isp).omega;
-  double vibphi = 1.0 / (d_params(isp,isp).vibc1/pow(Tr,omega) *
-                         exp(d_params(isp,isp).vibc2/pow(Tr,1.0/3.0)));
+  // relaxing species isp, partner jsp: a parameter given on an isp-jsp
+  //   interspecies line (>= 0, Zrotinf and C1 > 0) overrides the one of isp
+
+  const Params &own = d_params(isp,isp);
+  const Params &pair = d_params(isp,jsp);
+  const double vibc1 = pair.vibc1 > 0.0 ? pair.vibc1 : own.vibc1;
+  const double vibc2 = pair.vibc2 >= 0.0 ? pair.vibc2 : own.vibc2;
+
+  double Tr = Ec /(boltz * (3.5-own.omega));
+  double vibphi = 1.0 / (vibc1/pow(Tr,own.omega) * exp(vibc2/pow(Tr,1.0/3.0)));
   return vibphi;
 }
 

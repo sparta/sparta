@@ -512,7 +512,8 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
       double rotn_phi = species[sp].rotrel;
 
       if (rotdof) {
-        if (relaxflag == VARIABLE) rotn_phi = rotrel(sp,E_Dispose+p->erot);
+        if (relaxflag == VARIABLE) rotn_phi = rotrel(sp,(i == 0 ? jp : ip)->ispecies,
+                                                   E_Dispose+p->erot);
         if (rotn_phi >= random->uniform()) {
           if (rotstyle == NONE) {
             // return any rotational energy (e.g. from a restart file)
@@ -541,7 +542,8 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
       double vibn_phi = species[sp].vibrel[0];
 
       if (vibdof) {
-        if (relaxflag == VARIABLE) vibn_phi = vibrel(sp,E_Dispose+p->evib);
+        if (relaxflag == VARIABLE) vibn_phi = vibrel(sp,(i == 0 ? jp : ip)->ispecies,
+                                                   E_Dispose+p->evib);
         if (vibn_phi >= random->uniform()) {
           if (vibstyle == NONE) {
             // return any vibrational energy (e.g. from a restart file)
@@ -976,16 +978,22 @@ double CollideVSS::sample_bl(RanKnuth *random, double Exp_1, double Exp_2)
    compute a variable rotational relaxation parameter
 ------------------------------------------------------------------------- */
 
-double CollideVSS::rotrel(int isp, double Ec)
+double CollideVSS::rotrel(int isp, int jsp, double Ec)
 {
   // Because we are only relaxing one of the particles in each call, we only
   //  include its DoF, consistent with Bird 2013 (3.32)
+  // relaxing species isp, partner jsp: a parameter given on an isp-jsp
+  //   interspecies line (>= 0, Zrotinf and C1 > 0) overrides the one of isp
+
+  const Params &own = params[isp][isp];
+  const Params &pair = params[isp][jsp];
+  double rotc1 = pair.rotc1 > 0.0 ? pair.rotc1 : own.rotc1;
+  double rotc2 = pair.rotc2 >= 0.0 ? pair.rotc2 : own.rotc2;
+  double rotc3 = pair.rotc3 >= 0.0 ? pair.rotc3 : own.rotc3;
 
   double Tr = Ec /(update->boltz *
-                   (2.5-params[isp][isp].omega +
-                    particle->species[isp].rotdof/2.0));
-  double rotphi = (1.0+params[isp][isp].rotc2/sqrt(Tr) +
-                   params[isp][isp].rotc3/Tr) / params[isp][isp].rotc1;
+                   (2.5-own.omega + particle->species[isp].rotdof/2.0));
+  double rotphi = (1.0+rotc2/sqrt(Tr) + rotc3/Tr) / rotc1;
   return rotphi;
 }
 
@@ -993,11 +1001,18 @@ double CollideVSS::rotrel(int isp, double Ec)
    compute a variable vibrational relaxation parameter
 ------------------------------------------------------------------------- */
 
-double CollideVSS::vibrel(int isp, double Ec)
+double CollideVSS::vibrel(int isp, int jsp, double Ec)
 {
-  double Tr = Ec /(update->boltz * (3.5-params[isp][isp].omega));
-  double vibphi = 1.0 / (params[isp][isp].vibc1/pow(Tr,params[isp][isp].omega) *
-                         exp(params[isp][isp].vibc2/pow(Tr,1.0/3.0)));
+  // relaxing species isp, partner jsp: a parameter given on an isp-jsp
+  //   interspecies line (>= 0, Zrotinf and C1 > 0) overrides the one of isp
+
+  const Params &own = params[isp][isp];
+  const Params &pair = params[isp][jsp];
+  double vibc1 = pair.vibc1 > 0.0 ? pair.vibc1 : own.vibc1;
+  double vibc2 = pair.vibc2 >= 0.0 ? pair.vibc2 : own.vibc2;
+
+  double Tr = Ec /(update->boltz * (3.5-own.omega));
+  double vibphi = 1.0 / (vibc1/pow(Tr,own.omega) * exp(vibc2/pow(Tr,1.0/3.0)));
   return vibphi;
 }
 
@@ -1119,18 +1134,14 @@ void CollideVSS::read_param_file(char *fname)
       if(params[i][j].alpha < 0) params[i][j].alpha = params[j][i].alpha =
                                    0.5*(params[i][i].alpha + params[j][j].alpha);
 
-      if (relaxflag == VARIABLE) {
-        if(params[i][j].rotc1 < 0) params[i][j].rotc1 = params[j][i].rotc1 =
-                                     0.5*(params[i][i].rotc1 + params[j][j].rotc1);
-        if(params[i][j].rotc2 < 0) params[i][j].rotc2 = params[j][i].rotc2 =
-                                     0.5*(params[i][i].rotc2 + params[j][j].rotc2);
-        if(params[i][j].rotc3 < 0) params[i][j].rotc3 = params[j][i].rotc3 =
-                                     0.5*(params[i][i].rotc3 + params[j][j].rotc3);
-        if(params[i][j].vibc1 < 0) params[i][j].vibc1 = params[j][i].vibc1 =
-                                     0.5*(params[i][i].vibc1 + params[j][j].vibc1);
-        if(params[i][j].vibc2 < 0) params[i][j].vibc2 = params[j][i].vibc2 =
-                                     0.5*(params[i][i].vibc2 + params[j][j].vibc2);
-      }
+      // relaxation parameters are not averaged: a negative (unset) one
+      //   makes rotrel()/vibrel() use the relaxing species' own value
+
+      params[j][i].rotc1 = params[i][j].rotc1;
+      params[j][i].rotc2 = params[i][j].rotc2;
+      params[j][i].rotc3 = params[i][j].rotc3;
+      params[j][i].vibc1 = params[i][j].vibc1;
+      params[j][i].vibc2 = params[i][j].vibc2;
     }
   }
 }
