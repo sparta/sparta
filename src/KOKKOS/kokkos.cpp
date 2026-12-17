@@ -214,6 +214,8 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
     atomic_reduction = 0;
   }
 
+  move_reduce = 0;
+
   need_atomics = 1;
   if (nthreads == 1 && ngpus == 0)
     need_atomics = 0;
@@ -299,6 +301,13 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
 
       if (!(react_extra >= 0.0) || react_extra > 1.0e6)
         error->all(FLERR,"Illegal package kokkos command");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"move/reduce") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
+      if (strcmp(arg[iarg+1],"auto") == 0) move_reduce = 0;
+      else if (strcmp(arg[iarg+1],"yes") == 0) move_reduce = 1;
+      else if (strcmp(arg[iarg+1],"no") == 0) move_reduce = 2;
+      else error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else if (strcmp(arg[iarg],"plist") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");

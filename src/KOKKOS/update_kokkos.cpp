@@ -847,6 +847,17 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
         TagUpdateMove<DIM,SURF,REACT,OPT,-1> >(move_space,pstart,pstop),
         *this,d_move_reduce);
   #else
+    // the move kernel's parallel_reduce instance is much faster on NVIDIA
+    //   GPUs once a simulation has surfs (measured on H100: Move 7x faster on
+    //   a 16M-particle bench/in.sphere, also with few particles hitting the
+    //   surfs), but 1.3x slower without surfs (bench/in.collide, in.free),
+    //   where the atomic instance wins.  "package kokkos move/reduce" overrides
+    const int mr = sparta->kokkos->move_reduce;
+    const bool move_reduce = (mr == 1) || (mr == 0 && surf->exist);
+    if (!move_reduce) {
+      Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType,
+        TagUpdateMove<DIM,SURF,REACT,OPT,1> >(move_space,pstart,pstop),*this);
+    } else {
     const int concurrency = move_space.concurrency();
     const int particle_count = pstop - pstart;
     // the first pass is a straight-line move, so it cannot be used for
@@ -894,6 +905,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
       Kokkos::parallel_reduce(Kokkos::RangePolicy<DeviceType,
         TagUpdateMove<DIM,SURF,REACT,OPT,-1> >(move_space,pstart,pstop),
         *this,d_move_reduce);
+    }
     }
   #endif
 #elif defined KOKKOS_ENABLE_SERIAL

@@ -25,6 +25,7 @@ class KokkosSPARTA : protected Pointers {
   int kokkos_exists;
   int comm_serial;
   int atomic_reduction;
+  int move_reduce;         // 0 = auto (parallel_reduce if surfs exist), 1 = always, 2 = never
   int prewrap;
   int auto_sync;
   int nthreads,ngpus;

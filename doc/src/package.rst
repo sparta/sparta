@@ -17,7 +17,7 @@ package command
   
        kokkos args = keyword value ...
          zero or more keyword/value pairs may be appended
-         keywords = comm or react/extra or react/retry or gpu/aware or plist
+         keywords = comm or react/extra or react/retry or gpu/aware or plist or move/reduce
            comm value = threaded or serial
              threaded = perform pack/unpack using KOKKOS (e.g. on GPU or using OpenMP) (default for GPUs)
              serial = perform communication pack/unpack in non-KOKKOS mode (default for CPUs)
@@ -33,6 +33,10 @@ package command
              dense = every per-cell particle list as long as the fullest cell
              flat = store per-cell particle lists back to back in a 1d array (default for CPUs)
              sliced = store per-cell particle lists in a 1d array, interleaved in blocks of 32 cells (default for GPUs)
+           move/reduce value = auto or yes or no
+             auto = sum the particle-move counters with a parallel reduction if surfaces exist, else with atomics (default)
+             yes = always use a parallel reduction
+             no = never use a parallel reduction on GPUs that default to atomics
 
 
 
@@ -45,6 +49,7 @@ package command
    package kokkos comm threaded react/retry yes
    package kokkos gpu/aware no
    package kokkos plist flat
+   package kokkos move/reduce yes
 
 **Description:**
 
@@ -156,6 +161,25 @@ cell's list in the *flat* and *sliced* layouts is padded by the
 *react/extra* factor plus a few slots, and the padding is increased
 automatically if a cell overflows and *react/retry* is set to *yes*\ .
 
+The *move/reduce* keyword chooses how the particle move kernel sums
+its per-step counters (cells crossed, surface collisions, particles
+sent to other processors and so on) on GPUs that otherwise sum them
+with atomic operations, such as NVIDIA GPUs.  With *yes*\ , the move
+uses a parallel reduction; with *no*\ , it uses atomics; with *auto*\ ,
+it uses a parallel reduction when the simulation has surfaces and
+atomics otherwise.  The choice only changes performance, not the
+results.  On an NVIDIA H100, the reduction made the move several times
+faster in simulations with surfaces, including ones where few particles
+reach the surfaces, while atomics were about 1.3x faster in
+simulations without surfaces.  The keyword has no effect on CPUs, or on
+AMD GPUs such as the MI300A, where the move always uses the parallel
+reduction.
+
+On GPUs, reordering particles by grid cell with the
+:doc:`global <global>` *particle/reorder* keyword, e.g. every 10 steps,
+often speeds up the move and collisions noticeably; it is not enabled
+by default.
+
 
 ----------
 
@@ -175,7 +199,7 @@ with the KOKKOS package.  See the `Making SPARTA <Section_start.html#start_3>`_ 
 **Default:**
 
 For the KOKKOS package, the option defaults are react/extra = 1.1,
-react/retry = no, and gpu/aware = yes.
+react/retry = no, gpu/aware = yes, and move/reduce = auto.
 For CPUs: comm = serial and plist = flat, and for GPUs: comm = threaded
 and plist = sliced.  These settings are made automatically by the
 required "-k on" `command-line switch <Section_start.html#start_7>`_. You
