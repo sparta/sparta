@@ -312,7 +312,6 @@ void CollideVSSKokkos::init()
 
   // allocate vremax,remain if group count changed
   // will always be allocated on first run since oldgroups = 0
-  // set vremax_intitial via values calculated by collide style
 
   if (ngroups != oldgroups) {
     memory->destroy(vremax_initial);
@@ -325,22 +324,26 @@ void CollideVSSKokkos::init()
     d_vremax = k_vremax.view_device();
     MemKK::realloc_kokkos(k_remain,"collide:remain",nglocalmax,ngroups,ngroups);
     d_remain = k_remain.view_device();
-
-    for (int igroup = 0; igroup < ngroups; igroup++) {
-      for (int jgroup = 0; jgroup < ngroups; jgroup++) {
-        vremax_initial[igroup][jgroup] = vremax_init(igroup,jgroup);
-        k_vremax_initial.view_host()(igroup,jgroup) = vremax_initial[igroup][jgroup];
-      }
-    }
-
-    k_vremax_initial.modify_host();
-    k_vremax_initial.sync_device();
     d_vremax_initial = k_vremax_initial.view_device();
 
     // new vremax,remain views hold no valid data, force reset_vremax() below
 
     vre_first = 1;
   }
+
+  // set vremax_initial via values calculated by collide style
+  // on every run, since they depend on the mixture's temperature and
+  //   group assignments, which can change between runs
+
+  for (int igroup = 0; igroup < ngroups; igroup++) {
+    for (int jgroup = 0; jgroup < ngroups; jgroup++) {
+      vremax_initial[igroup][jgroup] = vremax_init(igroup,jgroup);
+      k_vremax_initial.view_host()(igroup,jgroup) = vremax_initial[igroup][jgroup];
+    }
+  }
+
+  k_vremax_initial.modify_host();
+  k_vremax_initial.sync_device();
 
   // device copy of species-to-group mapping for group collisions
 

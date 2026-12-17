@@ -295,7 +295,6 @@ void Collide::init()
 
   // allocate vremax,remain if group count changed
   // will always be allocated on first run since oldgroups = 0
-  // set vremax_intitial via values calculated by collide style
 
   if (ngroups != oldgroups) {
     memory->destroy(vremax);
@@ -311,11 +310,15 @@ void Collide::init()
     // vremax is uninitialized, so force it to be set on this run
 
     vre_first = 1;
-
-    for (int igroup = 0; igroup < ngroups; igroup++)
-      for (int jgroup = 0; jgroup < ngroups; jgroup++)
-        vremax_initial[igroup][jgroup] = vremax_init(igroup,jgroup);
   }
+
+  // set vremax_initial via values calculated by collide style
+  // on every run, since they depend on the mixture's temperature and
+  //   group assignments, which can change between runs
+
+  for (int igroup = 0; igroup < ngroups; igroup++)
+    for (int jgroup = 0; jgroup < ngroups; jgroup++)
+      vremax_initial[igroup][jgroup] = vremax_init(igroup,jgroup);
 
   // allocate remain if remainflag was enabled after a previous run without it
   // remain is kept sized to nglocalmax whenever allocated, see grow_percell()
