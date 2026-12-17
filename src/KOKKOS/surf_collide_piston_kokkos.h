@@ -160,6 +160,8 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
     // ip = NULL if destroyed by chemistry: no reflection, as in the
     //   diffuse model, but still call the surf_react() fixes below
     // also skip reflection if reaction already reset post-collision velocity
+    // jp = particle created by chemistry, a copy of ip at the collision
+    //   point with ip's incident velocity: reflect it the same way as ip
 
     if (ip && !velreset) {
       // norm will be in single coordinate direction
@@ -228,6 +230,7 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
 
       dtremain = (xprime - xwall) / uprime;
       v[dim] = uprime;
+      if (jp) jp->v[dim] = uprime;
     }
 
     // call any fixes with a surf_react() method
