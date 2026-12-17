@@ -1449,6 +1449,8 @@ template < int DIM, int SURF, int OPT > void Update::move()
         //   may also update dtremain (piston BC)
         // for axisymmetric, must recalculate xnew since v may have changed
         // surface chemistry may destroy particle or create new one
+        // must update particle's icell to current icell so that
+        //   if jpart is created, it will be added to correct cell
         // if jpart, add new particle to this iteration via pstop++
         // OUTFLOW: exit with particle flag = PDISCARD
         // PERIODIC: new cell via same logic as above for child/parent/unknown
@@ -1456,6 +1458,7 @@ template < int DIM, int SURF, int OPT > void Update::move()
 
         else {
           ipart = &particles[i];
+          ipart->icell = icell;
 
           if (nboundary_tally)
             memcpy(&iorig,&particles[i],sizeof(Particle::OnePart));

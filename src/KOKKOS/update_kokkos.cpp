@@ -2129,6 +2129,8 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
     //   may also update dtremain (piston BC)
     // for axisymmetric, must recalculate xnew since v may have changed
     // surface chemistry may destroy particle or create new one
+    // must update particle's icell to current icell so that
+    //   if jpart is created, it will be added to correct cell
     // if jpart, add new particle to this iteration via pstop++
     // OUTFLOW: exit with particle flag = PDISCARD
     // PERIODIC: new cell via same logic as above for child/parent/unknown
@@ -2136,6 +2138,7 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
 
     else {
       ipart = &particle_i;
+      ipart->icell = icell;
 
       Particle::OnePart iorig;
       if (nboundary_tally)
