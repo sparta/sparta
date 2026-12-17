@@ -99,6 +99,14 @@ void Domain::init()
         error->all(FLERR,"Box boundary not assigned a surf_collide ID");
   }
 
+  // a SURFACE boundary has no surf element to look up a per-surf Tsurf for
+
+  for (int i = 0; i < 2*dimension; i++)
+    if (bflag[i] == SURFACE && surf_collide[i] >= 0 &&
+        surf->sc[surf_collide[i]]->persurf_tsurf())
+      error->all(FLERR,"Box face cannot use a surf_collide model with "
+                 "a per-surf Tsurf");
+
   // if a SURFACE boundary is assigned a reaction model
   // then its collision model must allow reactions
 

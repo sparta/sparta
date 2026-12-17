@@ -650,6 +650,11 @@ effectively.
 
 The *translate* and *rotate* keywords cannot be used together.
 
+A surface collision model whose *Tsurf* is a surf-style variable or a
+custom per-surf attribute cannot be assigned to a box boundary via the
+:doc:`bound\_modify <bound_modify>` command, since a box boundary has
+no per-surf value.
+
 If specified with a *kk* suffix, this command can be used no more than
 twice in the same input script (active at the same time).
 

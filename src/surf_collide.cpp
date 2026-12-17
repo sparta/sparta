@@ -118,6 +118,18 @@ void SurfCollide::tally_update()
 }
 
 /* ----------------------------------------------------------------------
+   return 1 if Tsurf is a per-surf value, i.e. a surf-style variable
+     or a custom per-surf attribute, else 0
+   set when the style parses Tsurf, so valid before init()
+------------------------------------------------------------------------- */
+
+int SurfCollide::persurf_tsurf()
+{
+  if (tmode == VARSURF || tmode == CUSTOM) return 1;
+  return 0;
+}
+
+/* ----------------------------------------------------------------------
    wrapper() variant that first resolves this instance's per-surf
    temperature for local surf index isurf (VARSURF/CUSTOM modes), mirroring
    the per-surf lookup each style's collide() performs. Then invokes the

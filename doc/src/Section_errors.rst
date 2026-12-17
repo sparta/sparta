@@ -231,6 +231,11 @@ Errors:
    The box boundaries specified in the read\_data file are invalid.  The
    lo value must be less than the hi value for all 3 dimensions.
 
+*Box face cannot use a surf\_collide model with a per-surf Tsurf*
+   A box boundary has no per-surf value, so the surface collision model
+   assigned to it via the bound\_modify command cannot use a surf-style
+   variable or a custom per-surf attribute for its wall temperature.
+
 *Box ylo must be 0.0 for axi-symmetric model*
    Self-explanatory.
 
