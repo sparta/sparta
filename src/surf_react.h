@@ -51,6 +51,14 @@ class SurfReact : protected Pointers {
   //   a reaction on a wall that exchanges no energy with the gas
 
   virtual class RanKnuth *rng() { return NULL; }
+
+  // wall temperatures for Modify::update_custom() of product k (0 = ip,
+  //   1 = jp) of species isp of a reaction that reset the products'
+  //   velocities (velreset = 1): those of the collision model the
+  //   reaction used; tvib < 0 if the model set the vib mode levels
+  // left unchanged if the style does not provide them
+
+  virtual void product_temp(int, int, int, double &, double &) {}
   double compute_vector(int i);
 
  protected:

@@ -197,18 +197,14 @@ collide(Particle::OnePart *&ip, double &,
   if (ip) {
     vibmode_set = 0;
     if (!velreset) cll(ip,norm);
-    if (modify->n_update_custom) {
-      int i = ip - particle->particles;
-      modify->update_custom(i,tsurf,tsurf,vibmode_set ? -1.0 : tsurf,vstream);
-    }
+    if (modify->n_update_custom)
+      custom_update(ip,0,tsurf,vibmode_set ? -1.0 : tsurf,vstream,velreset,isr,reaction);
   }
   if (jp) {
     vibmode_set = 0;
     if (!velreset) cll(jp,norm);
-    if (modify->n_update_custom) {
-      int j = jp - particle->particles;
-      modify->update_custom(j,tsurf,tsurf,vibmode_set ? -1.0 : tsurf,vstream);
-    }
+    if (modify->n_update_custom)
+      custom_update(jp,1,tsurf,vibmode_set ? -1.0 : tsurf,vstream,velreset,isr,reaction);
   }
 
   // call any fixes with a surf_react() method

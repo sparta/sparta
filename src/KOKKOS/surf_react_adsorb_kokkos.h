@@ -226,6 +226,42 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
  public:
 
   /* ----------------------------------------------------------------------
+     wall temperatures for the custom attributes of product k (0 = ip,
+       1 = jp, species isp) of reaction index reaction (1 to N) that reset
+       the products' velocities, mirrors SurfReactAdsorb::product_temp()
+  ------------------------------------------------------------------------- */
+
+  KOKKOS_INLINE_FUNCTION
+  void product_temp_kokkos(int reaction, int k, int isp,
+                           double &temp, double &tvib) const
+  {
+    const int j = reaction - 1;
+
+    int jslot = 0;
+    if (k == 1) {
+      if (d_type(j) == SRA_KK::DA) {
+        int ngas = 0;
+        for (int pj = 1; pj < d_nproduct(j); pj++)
+          if (d_pstate(j,pj) == 'g') ngas++;
+        if (ngas > 1) jslot = 1;
+      } else if (d_type(j) == SRA_KK::CI) {
+        if (d_pstoich(j,0) != 2) jslot = 1;
+      }
+    }
+
+    const int model = jslot ? d_cmodel_jp(j) : d_cmodel_ip(j);
+
+    temp = twall;
+    if (model == SRA_KK::DIFFUSE || model == SRA_KK::CLL ||
+        model == SRA_KK::TD || model == SRA_KK::IMPULSIVE)
+      temp = jslot ? d_cmjp_coeffs(j,0) : d_cmip_coeffs(j,0);
+    tvib = temp;
+
+    if (model == SRA_KK::CLL && vibstyle_ == SRA_KK::DISCRETE &&
+        vibmode_flag_ && d_species[isp].vibdof > 2) tvib = -1.0;
+  }
+
+  /* ----------------------------------------------------------------------
      select GS surface reaction to perform for particle IP on box face
      mirrors SurfReactAdsorb::react() for mode == FACE, gsflag == 1
      return reaction 1 to N, 0 = no reaction

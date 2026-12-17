@@ -19,6 +19,7 @@
 #include "surf_collide.h"
 #include "update.h"
 #include "surf.h"
+#include "surf_react.h"
 #include "input.h"
 #include "variable.h"
 #include "memory.h"
@@ -334,6 +335,25 @@ double SurfCollide::compute_vector(int i)
   MPI_Allreduce(one,all,2,MPI_DOUBLE,MPI_SUM,world);
 
   return all[i];
+}
+
+/* ----------------------------------------------------------------------
+   update per-particle custom attributes (fix vibmode, fix ambipolar) of
+     particle P, product k (0 = ip, 1 = jp) of a collision, at wall
+     temperature temp, tvib for the vibrational modes (< 0 = levels set)
+   if a reaction reset the products' velocities (velreset), its collision
+     model set their state: use that model's temperatures
+   temp <= 0: no temperature to set them at, leave them as they are
+------------------------------------------------------------------------- */
+
+void SurfCollide::custom_update(Particle::OnePart *p, int k, double temp,
+                                double tvib, const double *vstream,
+                                int velreset, int isr, int reaction)
+{
+  if (velreset) surf->sr[isr]->product_temp(reaction,k,p->ispecies,temp,tvib);
+  if (temp <= 0.0) return;
+  int i = p - particle->particles;
+  modify->update_custom(i,temp,temp,tvib,(double *) vstream);
 }
 
 /* ----------------------------------------------------------------------

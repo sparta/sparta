@@ -143,11 +143,14 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
     reaction = 0;
     int velreset = 0;
 
+    int sr_type = -1;
+    int m = -1;
+
     if (REACT && isr >= 0) {
       if (ambi_flag || vibmode_flag) memcpy(&iorig,ip,sizeof(Particle::OnePart));
 
-      int sr_type = KK_SR_TYPE(isr);
-      int m = KK_SR_MAP(isr);
+      sr_type = KK_SR_TYPE(isr);
+      m = KK_SR_MAP(isr);
 
       if (sr_type == 0) {
         reaction = KK_SR_GLOBAL(m).
@@ -184,26 +187,35 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
 
     // temp_vib < 0 tells fix vibmode that cll() already set the mode
     //   levels of a species with several discrete vibrational modes
+    // temp,tvib = wall temperatures for the custom attributes: a reaction
+    //   that reset the velocities (surf_react adsorb with a collision
+    //   model) gives those of the model it used
 
     if (ip) {
       int vibmode_set = 0;
       if (!velreset) vibmode_set = cll(ip,norm,tsurf_local);
       int i = ip - d_particles.data();
+      double temp = tsurf_local;
+      double tvib = vibmode_set ? -1.0 : tsurf_local;
+      if (REACT && velreset && sr_type == 2)
+        KK_SR_ADSORB(m).product_temp_kokkos(reaction,0,ip->ispecies,temp,tvib);
       if (ambi_flag)
-        fix_ambi_kk_copy.obj.update_custom_kokkos(i,tsurf_local,tsurf_local,tsurf_local,vstream);
+        fix_ambi_kk_copy.obj.update_custom_kokkos(i,temp,temp,tvib,vstream);
       if (vibmode_flag)
-        fix_vibmode_kk_copy.obj.update_custom_kokkos(i,tsurf_local,tsurf_local,
-                                                     vibmode_set ? -1.0 : tsurf_local,vstream);
+        fix_vibmode_kk_copy.obj.update_custom_kokkos(i,temp,temp,tvib,vstream);
     }
     if (REACT && jp) {
       int vibmode_set = 0;
       if (!velreset) vibmode_set = cll(jp,norm,tsurf_local);
       int j = jp - d_particles.data();
+      double temp = tsurf_local;
+      double tvib = vibmode_set ? -1.0 : tsurf_local;
+      if (REACT && velreset && sr_type == 2)
+        KK_SR_ADSORB(m).product_temp_kokkos(reaction,1,jp->ispecies,temp,tvib);
       if (ambi_flag)
-        fix_ambi_kk_copy.obj.update_custom_kokkos(j,tsurf_local,tsurf_local,tsurf_local,vstream);
+        fix_ambi_kk_copy.obj.update_custom_kokkos(j,temp,temp,tvib,vstream);
       if (vibmode_flag)
-        fix_vibmode_kk_copy.obj.update_custom_kokkos(j,tsurf_local,tsurf_local,
-                                                     vibmode_set ? -1.0 : tsurf_local,vstream);
+        fix_vibmode_kk_copy.obj.update_custom_kokkos(j,temp,temp,tvib,vstream);
     }
 
     // call any fixes with a surf_react() method

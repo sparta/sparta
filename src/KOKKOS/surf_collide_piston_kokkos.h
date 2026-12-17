@@ -191,6 +191,25 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
       }
     }
 
+    // a reaction that reset the velocities (surf_react adsorb with a
+    //   collision model) gives the wall temperature for the custom
+    //   attributes; this model has none
+
+    if (REACT && velreset && sr_type == 2 && (ambi_flag || vibmode_flag)) {
+      const double vzero[3] = {0.0,0.0,0.0};
+      for (int k = 0; k < 2; k++) {
+        Particle::OnePart *p = k ? jp : ip;
+        if (!p) continue;
+        int index = p - d_particles.data();
+        double temp,tvib;
+        KK_SR_ADSORB(m).product_temp_kokkos(reaction,k,p->ispecies,temp,tvib);
+        if (ambi_flag)
+          fix_ambi_kk_copy.obj.update_custom_kokkos(index,temp,temp,tvib,vzero);
+        if (vibmode_flag)
+          fix_vibmode_kk_copy.obj.update_custom_kokkos(index,temp,temp,tvib,vzero);
+      }
+    }
+
     // call any fixes with a surf_react() method
     // they may reset j to -1, e.g. fix ambipolar
     //   in which case newly created j is deleted

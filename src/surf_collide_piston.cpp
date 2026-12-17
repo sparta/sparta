@@ -149,6 +149,16 @@ collide(Particle::OnePart *&ip, double &dtremain,
     if (reaction) surf->nreact_one++;
   }
 
+  // a reaction that reset the velocities, e.g. surf_react adsorb with a
+  //   collision model, gives the wall temperature for the custom
+  //   attributes; this model has none
+
+  if (velreset && modify->n_update_custom) {
+    double vzero[3] = {0.0,0.0,0.0};
+    if (ip) custom_update(ip,0,0.0,0.0,vzero,velreset,isr,reaction);
+    if (jp) custom_update(jp,1,0.0,0.0,vzero,velreset,isr,reaction);
+  }
+
   // call any fixes with a surf_react() method
   // they may reset j to -1, e.g. fix ambipolar
   //   in which case newly created j is deleted

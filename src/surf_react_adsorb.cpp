@@ -71,6 +71,7 @@ enum{XLO,XHI,YLO,YHI,ZLO,ZHI,INTERIOR};         // same as Domain
 
 enum{GS,PS,GSPS};
 enum{SIMPLE,ARRHENIUS};                       // type of reaction
+enum{VIB_NONE,VIB_DISCRETE,VIB_SMOOTH};       // same as Collide
 enum{PERIODIC,OUTFLOW,REFLECT,SURFACE,AXISYM};           // several files
 enum{PKEEP,PINSERT,PDONE,PDISCARD,PENTRY,PEXIT,PSURF};   // several files
 
@@ -3384,6 +3385,47 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
       }
     }
   }
+}
+
+/* ----------------------------------------------------------------------
+   wall temperatures for Modify::update_custom() of product k (0 = ip,
+     1 = jp, species isp) of GS reaction index reaction (1 to N) that
+     reset the products' velocities
+   temp = that of the product's collision model, twall for a model
+     without one (specular, adiabatic) or none
+   tvib = -1 if the model set the levels of several vib modes (cll)
+   jp is scattered with the model of ip if it is the 2nd particle of a
+     product with stoichiometry 2, else with the model of jp, as in react()
+------------------------------------------------------------------------- */
+
+void SurfReactAdsorb::product_temp(int reaction, int k, int isp,
+                                   double &temp, double &tvib)
+{
+  OneReaction_GS *r = &rlist_gs[reaction-1];
+
+  int jslot = 0;
+  if (k == 1) {
+    if (r->type == DA) {
+      int ngas = 0;
+      for (int j = 1; j < r->nproduct; j++)
+        if (r->state_products[j][0] == 'g') ngas++;
+      if (ngas > 1) jslot = 1;
+    } else if (r->type == CI) {
+      if (r->stoich_products[0] != 2) jslot = 1;
+    }
+  }
+
+  int model = jslot ? r->cmodel_jp : r->cmodel_ip;
+  double *coeffs = jslot ? r->cmodel_jp_coeffs : r->cmodel_ip_coeffs;
+
+  temp = twall;
+  if (model == DIFFUSE || model == CLL || model == TD || model == IMPULSIVE)
+    temp = coeffs[0];
+  tvib = temp;
+
+  if (model == CLL && collide && collide->vibstyle == VIB_DISCRETE &&
+      particle->species[isp].vibdof > 2 &&
+      particle->find_custom((char *) "vibmode") >= 0) tvib = -1.0;
 }
 
 /* ----------------------------------------------------------------------

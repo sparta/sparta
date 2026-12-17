@@ -76,6 +76,9 @@ class SurfCollide : protected Pointers {
   int index_ionambi,index_velambi;  // fix ambipolar attributes, -1 if none
   int pool_especies;            // ambipolar electron species, -1 if none
 
+  void custom_update(Particle::OnePart *, int, double, double,
+                     const double *, int, int, int);
+
   void pool_init();
   double pool_energy(Particle::OnePart *, int, const double *);
   int pool_needed(Particle::OnePart *, Particle::OnePart *, int);

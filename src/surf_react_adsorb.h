@@ -40,6 +40,7 @@ class SurfReactAdsorb : public SurfReact {
 
   virtual void tally_update();
   void grid_changed();
+  void product_temp(int, int, int, double &, double &);
 
  protected:
   int me,nprocs;
