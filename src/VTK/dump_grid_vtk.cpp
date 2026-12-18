@@ -177,6 +177,7 @@ void DumpGridVTK::augment_geometry_fields()
     else if (vtype[i] == BIGINT) strcat(format_default,BIGINT_FORMAT " ");
     else if (vtype[i] == UINT) strcat(format_default,"%u ");
     else if (vtype[i] == BIGUINT) strcat(format_default,BIGUINT_FORMAT " ");
+    else if (vtype[i] == STRING) strcat(format_default,"%s ");
     else strcat(format_default,"%g ");
   }
 }
