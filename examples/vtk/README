@@ -1,27 +1,25 @@
 SPARTA VTK dump examples
 ========================
 
-These example scripts exercise the dump styles in the VTK package,
-which write native VTK files (readable directly by ParaView or VisIt):
+These example scripts exercise the VTK dump styles, which write native
+VTK files (readable directly by ParaView or VisIt):
 
   in.vtk      2d flow around a circle (particles, grid cells, surf lines)
   in.vtk.3d   3d flow around a sphere (grid voxels, surf triangles)
 
-They require SPARTA to be built with the VTK package and an external
-VTK library (see doc/html/Section_packages.html #VTK and doc/html/dump_vtk.html).
-If SPARTA was built without the VTK package, the "particle/vtk",
-"grid/vtk", and "surf/vtk" dump styles are unavailable and these
-scripts will stop with an "Unrecognized dump style" error.
+SPARTA writes these files itself, so any build runs them, without a
+VTK library (see doc/html/dump_vtk.html).
 
 Run (serial or parallel):
 
-  spa_vtk -in in.vtk
-  mpirun -np 4 spa_vtk -in in.vtk
+  spa_mpi -in in.vtk
+  mpirun -np 4 spa_mpi -in in.vtk
 
 Each run writes a series of per-timestep files:
 
   tmp.particle.*.vtu   particle points with id/type/velocity point data
-  tmp.grid.*.vtu       grid cells (pixels in 2d, voxels in 3d) with cell data
+  tmp.grid.*.vtu       grid cells (pixels in 2d, voxels in 3d) with cell data;
+                       in 2d also flow fields averaged between dumps
   tmp.surf.*.vtp       surface elements (lines in 2d, triangles in 3d)
 
 For a parallel run, add a '%' to the file name (e.g. tmp.grid.%.*.vtu)
@@ -32,3 +30,14 @@ Open any of the .vtu/.vtp/.pvtu/.pvtp files in ParaView.  Color the
 grid cells by "proc" to see the domain decomposition, or by "vol" to
 see the flow volume; color particles by "type"; use the velocity "v"
 vector for glyphs.
+
+The 2d grid cells also hold the flow fields of fix ave/grid, averaged
+over 25 samples between dumps (all zero at step 0, before the first
+average), as arrays named after the fix columns:
+
+  f_avg[1]   number density (nrho)
+  f_avg[2]   mass density (massrho)
+  f_avg[3]   x stream velocity (u)
+  f_avg[4]   y stream velocity (v)
+  f_avg[5]   thermal temperature (compute thermal/grid temp)
+  f_avg[6]   thermal pressure (compute thermal/grid press)

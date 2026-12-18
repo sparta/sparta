@@ -55,8 +55,6 @@ so `-g` is only used for `RelWithDebInfo` and `Debug` builds:
   * Whether to enable the SPARTA KOKKOS package.
 * PKG_MPI_STUBS
   * Whether to enable the SPARTA MPI_STUBS package.
-* PKG_VTK
-  * Whether to enable the SPARTA VTK dump package (requires BUILD_VTK).
 
 ## Third Party Library (TPL) options
 * BUILD_KOKKOS
@@ -67,8 +65,10 @@ so `-g` is only used for `RelWithDebInfo` and `Debug` builds:
   * Whether to enable the SPARTA JPEG TPL.
 * BUILD_PNG
   * Whether to enable the SPARTA PNG TPL.
-* BUILD_VTK
-  * Whether to enable the VTK TPL (external Kitware VTK, v9+; set VTK_ROOT).
+* BUILD_ZLIB
+  * Whether to enable the zlib TPL, which compresses binary XML VTK dumps
+    (grid dumps to about a fifth of their size). Default: OFF, so binary
+    XML VTK dumps are written uncompressed.
 * BUILD_MPI
   * Whether to enable the SPARTA MPI TPL.
 * FFT
@@ -105,6 +105,14 @@ before running cmake.
   * Path to ParaView bin directory containing pvbatch and pvpython.
 * SPARTA_PARAVIEW_MPIEXEC
   * Path to program used to start ParaView mpi jobs, typically mpiexec in SPARTA_PARAVIEW_BIN_DIR.
+* SPARTA_ENABLE_VTK_READBACK_TESTING
+  * Add a test that writes every VTK dump style, format and encoding and
+    reads the files back with the readers of the vtk Python package
+    (`pip install --no-deps vtk` is enough), at 1 and 4 MPI ranks.
+    Default: OFF.
+* SPARTA_VTK_READBACK_PYTHON
+  * Python interpreter that has the vtk package, e.g. that of a virtual
+    environment. Default: the Python that CMake finds.
 * SPARTA_DSMC_TESTING_PATH
   * Add tests in SPARTA_DSMC_TESTING_PATH/examples to be run via ctest.
   * Run all tests via SPARTA_DSMC_TESTING_PATH/regression.py.

@@ -28,10 +28,6 @@ sparta_option(
 sparta_option(
   PKG_PYTHON "Enable or disable sparta python package. Default: OFF." OFF
   SPARTA_PKG_LIST)
-
-sparta_option(
-  PKG_VTK "Enable or disable sparta vtk dump package. Default: OFF." OFF
-  SPARTA_PKG_LIST)
 # ######### END   SPARTA OPTIONAL DEPENDENCIES ##########
 
 # ######### BEGIN SPARTA TPL DEPENDENCIES ##########
@@ -52,7 +48,7 @@ sparta_option(BUILD_JPEG "Enable or disable JPEG TPL. Default: OFF." OFF
 sparta_option(BUILD_PNG "Enable or disable PNG TPL. Default: OFF." OFF
               SPARTA_BUILD_TPL_LIST)
 
-sparta_option(BUILD_VTK "Enable or disable VTK TPL. Default: OFF." OFF
+sparta_option(BUILD_ZLIB "Enable or disable zlib TPL (compressed binary XML VTK dumps). Default: OFF." OFF
               SPARTA_BUILD_TPL_LIST)
 
 set(SPARTA_SIZES "big" CACHE STRING "SPARTA integer sizes (small: all 32-bit, big: 64-bit #particles #timesteps, bigbig: also 64-bit grid cell and surface IDs)")
@@ -132,6 +128,12 @@ sparta_option(
 
 sparta_option(SPARTA_ENABLE_PARAVIEW_TESTING "Enable ParaView testing. Default: OFF" OFF
               SPARTA_EXTRA_OPTIONS_LIST)
+
+sparta_option(
+  SPARTA_ENABLE_VTK_READBACK_TESTING
+  "Enable the test that reads the VTK dump files back with the vtk Python package. Default: OFF"
+  OFF
+  SPARTA_EXTRA_OPTIONS_LIST)
 
 if(SPARTA_CTEST_CONFIGS)
   foreach(config ${SPARTA_CTEST_CONFIGS})
