@@ -938,6 +938,7 @@ defined by the :doc:`group surf <group>` command.
 The option defaults are
 
 * append = no
+* binary = no
 * buffer = yes for all dump styles except *image* and *movie*
 * compress = yes if SPARTA was built with zlib, else no
 * double = yes
