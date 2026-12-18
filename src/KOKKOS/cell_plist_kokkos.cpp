@@ -40,7 +40,7 @@ void CellPList::realloc_dense(int n, int w)
   d_flat = DAT::t_int_1d();
   d_offset = t_plist_offset_1d();
   ncell = nchunk = nslot = 0;
-  d_dense = DAT::t_int_2d_big();
+  d_dense = DAT::t_int_2d_lr_big();
   MemKK::realloc_kokkos(d_dense,"particle:plist",n,w);
 }
 
@@ -61,7 +61,7 @@ void CellPList::build_flat(DAT::t_int_1d d_count, int n, double extra,
                            int cshift_in)
 {
   flat = 1;
-  d_dense = DAT::t_int_2d_big();
+  d_dense = DAT::t_int_2d_lr_big();
   cshift = cshift_in;
   ncell = n;
   const int csize = 1 << cshift;
@@ -168,7 +168,7 @@ CellPList CellPList::clone(const char *name) const
 {
   CellPList c = *this;
   if (!flat) {
-    c.d_dense = DAT::t_int_2d_big(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
+    c.d_dense = DAT::t_int_2d_lr_big(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
                               d_dense.extent(0),d_dense.extent(1));
     Kokkos::deep_copy(c.d_dense,d_dense);
   } else {
@@ -186,7 +186,7 @@ CellPList CellPList::clone(const char *name) const
 
 void CellPList::clear()
 {
-  d_dense = DAT::t_int_2d_big();
+  d_dense = DAT::t_int_2d_lr_big();
   d_flat = DAT::t_int_1d();
   d_offset = t_plist_offset_1d();
   ncell = nchunk = nslot = 0;

@@ -378,7 +378,7 @@ class CollideVSSKokkos : public CollideVSS {
 
   DAT::t_float_2d d_recomb_ijflag;
 
-  CellSlots<int> d_nn_last_partner;
+  CellSlots<int,Kokkos::LayoutRight> d_nn_last_partner;
 
   template < int NEARCP, int GASTALLY > void collisions_one(COLLIDE_REDUCE&);
   template < int DIM, int GASTALLY > void collisions_one_subcell(COLLIDE_REDUCE&);

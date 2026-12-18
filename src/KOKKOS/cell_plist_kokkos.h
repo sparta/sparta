@@ -68,7 +68,9 @@ inline bool dense_fits(bigint n)
 ------------------------------------------------------------------------- */
 
 struct CellPList {
-  DAT::t_int_2d_big d_dense;  // dense: (ncell, width), see KKBigView
+  DAT::t_int_2d_lr_big d_dense; // dense: (ncell, width), see KKBigView;
+                                //   LayoutRight as in #683: each cell's
+                                //   list is contiguous
   DAT::t_int_1d d_flat;     // flat: nslot entries
   t_plist_offset_1d d_offset;  // flat: nchunk+1 entries
   int flat;                 // 0 = dense, 1 = flat
@@ -129,13 +131,13 @@ struct CellPList {
    resize_like() reallocates only to grow, contents are not preserved
 ------------------------------------------------------------------------- */
 
-template <class T>
+template <class T, class Layout = DeviceType::array_layout>
 struct CellSlots {
   // dense scratch can exceed 2^31 entries like the plist, see KKBigView
 #ifdef SPARTA_BIGBIG
-  typedef KKBigView<T, 2, DeviceType::array_layout, DeviceType::memory_space> t_dense;
+  typedef KKBigView<T, 2, Layout, DeviceType::memory_space> t_dense;
 #else
-  typedef Kokkos::View<T**, DeviceType::array_layout, DeviceType> t_dense;
+  typedef Kokkos::View<T**, Layout, DeviceType> t_dense;
 #endif
   typedef Kokkos::View<T*, DeviceType> t_flat;
 
