@@ -1,0 +1,733 @@
+/* ----------------------------------------------------------------------
+   SPARTA - Stochastic PArallel Rarefied-gas Time-accurate Analyzer
+   http://sparta.github.io
+   Steve Plimpton, sjplimp@gmail.com, Michael Gallis, magalli@sandia.gov
+   Sandia National Laboratories
+
+   Copyright (2014) Sandia Corporation.  Under the terms of Contract
+   DE-AC04-94AL85000 with Sandia Corporation, the U.S. Government retains
+   certain rights in this software.  This software is distributed under
+   the GNU General Public License.
+
+   See the README file in the top-level SPARTA directory.
+------------------------------------------------------------------------- */
+
+#include "vtk_writer.h"
+#include "string.h"
+#include "stdlib.h"
+#include "spatype.h"      // limits.h, inttypes.h with PRId64
+
+using namespace SPARTA_NS;
+
+// number of values per line in ASCII output
+
+#define LEGACY_PER_LINE 9
+#define XML_PER_LINE 6
+
+/* ----------------------------------------------------------------------
+   local helpers
+------------------------------------------------------------------------- */
+
+static int little_endian()
+{
+  int one = 1;
+  return *((char *) &one) ? 1 : 0;
+}
+
+// write n values of nbytes each in big-endian byte order (legacy binary)
+
+static void write_big_endian(FILE *fp, const void *data, size_t nbytes,
+                             size_t n)
+{
+  if (!little_endian()) {
+    fwrite(data,nbytes,n,fp);
+    return;
+  }
+  const unsigned char *in = (const unsigned char *) data;
+  unsigned char out[8192];
+  size_t chunk = sizeof(out) / nbytes;
+  for (size_t k = 0; k < n; k += chunk) {
+    size_t m = (n-k < chunk) ? n-k : chunk;
+    for (size_t j = 0; j < m; j++)
+      for (size_t b = 0; b < nbytes; b++)
+        out[j*nbytes + b] = in[(k+j)*nbytes + nbytes-1-b];
+    fwrite(out,nbytes,m,fp);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   ASCII form of doubles: the shortest of %.15g, %.16g, %.17g that reads
+   back as the same double; a direct-mapped cache of recent values saves
+   the formatting for repeated values such as the shared corner
+   coordinates of grid cells
+------------------------------------------------------------------------- */
+
+class DoubleFormat {
+ public:
+  DoubleFormat() : bits(NCACHE,0), valid(NCACHE,0), str(NCACHE*SIZE) {}
+  const char *operator()(double value) {
+    uint64_t key;
+    memcpy(&key,&value,sizeof(double));
+    size_t slot = (key ^ (key >> 29) ^ (key >> 41)) & (NCACHE-1);
+    char *s = &str[slot*SIZE];
+    if (valid[slot] && bits[slot] == key) return s;
+    int precision;
+    for (precision = 15; precision < 17; precision++) {
+      snprintf(s,SIZE,"%.*g",precision,value);
+      if (strtod(s,NULL) == value) break;
+    }
+    if (precision == 17) snprintf(s,SIZE,"%.17g",value);
+    bits[slot] = key;
+    valid[slot] = 1;
+    return s;
+  }
+ private:
+  enum{NCACHE = 4096, SIZE = 32};
+  std::vector<uint64_t> bits;
+  std::vector<char> valid;
+  std::vector<char> str;
+};
+
+// legacy format: VTK escapes characters that would break the
+// whitespace-separated syntax as %XX, see vtkDataWriter::EncodeString()
+
+static std::string legacy_encode(const std::string &in)
+{
+  std::string out;
+  char hex[4];
+  for (size_t k = 0; k < in.size(); k++) {
+    unsigned char c = in[k];
+    if (c <= ' ' || c > '~' || c == '%') {
+      snprintf(hex,4,"%%%02X",c);
+      out += hex;
+    } else out += c;
+  }
+  return out;
+}
+
+static std::string xml_escape(const std::string &in)
+{
+  std::string out;
+  for (size_t k = 0; k < in.size(); k++) {
+    char c = in[k];
+    if (c == '&') out += "&amp;";
+    else if (c == '<') out += "&lt;";
+    else if (c == '>') out += "&gt;";
+    else if (c == '"') out += "&quot;";
+    else if (c == '\'') out += "&apos;";
+    else out += c;
+  }
+  return out;
+}
+
+/* ----------------------------------------------------------------------
+   base64 encoder for XML binary data; VTK reads the UInt64 byte count
+   header and the data that follow it as one continuous base64 stream
+------------------------------------------------------------------------- */
+
+class Base64 {
+ public:
+  Base64(FILE *f) : fp(f), nin(0), nout(0) {}
+  ~Base64() { finish(); }
+  void add(const void *data, size_t n) {
+    const unsigned char *p = (const unsigned char *) data;
+    size_t k = 0;
+    while (nin && nin < 3 && k < n) in[nin++] = p[k++];
+    if (nin == 3) encode(in,3);
+    for (; k+3 <= n; k += 3) encode(&p[k],3);
+    while (k < n) in[nin++] = p[k++];
+  }
+  void finish() {
+    if (nin) encode(in,nin);
+    if (nout) fwrite(out,1,nout,fp);
+    nout = 0;
+  }
+ private:
+  FILE *fp;
+  unsigned char in[3];
+  int nin;
+  char out[8192];
+  size_t nout;
+  void encode(const unsigned char *b, int n) {
+    static const char table[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    unsigned char b0 = b[0];
+    unsigned char b1 = n > 1 ? b[1] : 0;
+    unsigned char b2 = n > 2 ? b[2] : 0;
+    out[nout++] = table[b0 >> 2];
+    out[nout++] = table[((b0 & 0x03) << 4) | (b1 >> 4)];
+    out[nout++] = n > 1 ? table[((b1 & 0x0f) << 2) | (b2 >> 6)] : '=';
+    out[nout++] = n > 2 ? table[b2 & 0x3f] : '=';
+    nin = 0;
+    if (nout == sizeof(out)) {
+      fwrite(out,1,nout,fp);
+      nout = 0;
+    }
+  }
+};
+
+/* ----------------------------------------------------------------------
+   celltype = VTK cell type of every cell, ncorner = points per cell
+------------------------------------------------------------------------- */
+
+VTKWriter::VTKWriter(int celltype_caller, int ncorner_caller) :
+  celltype(celltype_caller), ncorner(ncorner_caller), npoints(0), ncells(0)
+{
+}
+
+/* ----------------------------------------------------------------------
+   define a data array, return its index for add_value()
+   type = FLOAT64, INT64 or STRING (STRING needs ncomp = 1)
+   location = POINT_DATA or CELL_DATA
+------------------------------------------------------------------------- */
+
+int VTKWriter::add_array(const std::string &name, int type, int ncomp,
+                         int location)
+{
+  Array a;
+  a.name = name;
+  a.type = type;
+  a.ncomp = (type == STRING) ? 1 : ncomp;
+  a.location = location;
+  arrays.push_back(a);
+  return (int) arrays.size() - 1;
+}
+
+/* ----------------------------------------------------------------------
+   drop all points, cells and array values, keep the array definitions
+------------------------------------------------------------------------- */
+
+void VTKWriter::clear()
+{
+  npoints = ncells = 0;
+  points.clear();
+  connectivity.clear();
+  for (size_t k = 0; k < arrays.size(); k++) {
+    arrays[k].d.clear();
+    arrays[k].i.clear();
+    arrays[k].s.clear();
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+int64_t VTKWriter::ntuples(int location) const
+{
+  return (location == POINT_DATA) ? npoints : ncells;
+}
+
+/* ----------------------------------------------------------------------
+   PolyData section that holds cells of celltype
+------------------------------------------------------------------------- */
+
+const char *VTKWriter::polydata_section(int legacy) const
+{
+  if (celltype == VERTEX) return legacy ? "VERTICES" : "Verts";
+  if (celltype == LINE) return legacy ? "LINES" : "Lines";
+  return legacy ? "POLYGONS" : "Polys";
+}
+
+/* ----------------------------------------------------------------------
+   substitute the first '%' in name with id
+------------------------------------------------------------------------- */
+
+std::string VTKWriter::substitute_percent(const char *name, int id)
+{
+  std::string str = name;
+  size_t pos = str.find('%');
+  if (pos == std::string::npos) return str;
+  char idstr[16];
+  snprintf(idstr,16,"%d",id);
+  return str.substr(0,pos) + idstr + str.substr(pos+1);
+}
+
+/* ----------------------------------------------------------------------
+   substitute the first '*' in name with the timestep,
+   zero-padded to padflag digits if padflag > 0, as Dump::openfile() does
+------------------------------------------------------------------------- */
+
+std::string VTKWriter::substitute_star(const char *name, int64_t ntimestep,
+                                       int padflag)
+{
+  std::string str = name;
+  size_t pos = str.find('*');
+  if (pos == std::string::npos) return str;
+  char step[32];
+  if (padflag == 0) snprintf(step,32,"%" PRId64,ntimestep);
+  else snprintf(step,32,"%0*" PRId64,padflag,ntimestep);
+  return str.substr(0,pos) + step + str.substr(pos+1);
+}
+
+/* ----------------------------------------------------------------------
+   name of the file of piece id at ntimestep for dump file name filename
+------------------------------------------------------------------------- */
+
+std::string VTKWriter::file_name(const char *filename, int id,
+                                 int64_t ntimestep, int padflag)
+{
+  return substitute_star(substitute_percent(filename,id).c_str(),
+                         ntimestep,padflag);
+}
+
+/* ----------------------------------------------------------------------
+   name of the .pvtp/.pvtu summary of a filename with '%' and a .vtp/.vtu
+   extension: the '%' removed and a "p" put in front of the extension
+------------------------------------------------------------------------- */
+
+std::string VTKWriter::summary_name(const char *filename, int64_t ntimestep,
+                                    int padflag)
+{
+  std::string summary = filename;
+  summary.erase(summary.find('%'),1);
+  summary.insert(summary.rfind('.')+1,"p");
+  return substitute_star(summary.c_str(),ntimestep,padflag);
+}
+
+/* ----------------------------------------------------------------------
+   names of the npieces piece files as the summary lists them, i.e.
+   relative to its directory, which is the directory of every piece
+------------------------------------------------------------------------- */
+
+std::vector<std::string> VTKWriter::piece_names(const char *filename,
+                                                int npieces,
+                                                int64_t ntimestep,
+                                                int padflag)
+{
+  std::vector<std::string> pieces;
+  for (int i = 0; i < npieces; i++) {
+    std::string piece = file_name(filename,i,ntimestep,padflag);
+    size_t pos = piece.find_last_of("/\\");
+    if (pos != std::string::npos) piece = piece.substr(pos+1);
+    pieces.push_back(piece);
+  }
+  return pieces;
+}
+
+/* ----------------------------------------------------------------------
+   write the mesh as a legacy VTK file (version 4.2)
+   dataset = POLYDATA or UNSTRUCTURED_GRID
+   binary = 1 for big-endian binary data, 0 for ASCII
+   legacy cell lists use 32-bit ints, return 2 if the mesh needs more
+------------------------------------------------------------------------- */
+
+int VTKWriter::write_legacy(const char *file, int dataset, int binary) const
+{
+  int64_t cellsize = ncells * (ncorner+1);
+  if (npoints > INT_MAX || cellsize > INT_MAX) return 2;
+
+  FILE *fp = fopen(file,"wb");
+  if (!fp) return 1;
+  setvbuf(fp,NULL,_IOFBF,1 << 20);
+
+  fprintf(fp,"# vtk DataFile Version 4.2\n");
+  fprintf(fp,"Generated by SPARTA\n");
+  fprintf(fp,"%s\n",binary ? "BINARY" : "ASCII");
+  fprintf(fp,"DATASET %s\n",
+          dataset == POLYDATA ? "POLYDATA" : "UNSTRUCTURED_GRID");
+
+  // points
+
+  DoubleFormat format;
+  fprintf(fp,"POINTS %" PRId64 " double\n",npoints);
+  if (binary) {
+    write_big_endian(fp,points.data(),sizeof(double),points.size());
+    fprintf(fp,"\n");
+  } else {
+    for (size_t k = 0; k < points.size(); k++) {
+      fputs(format(points[k]),fp);
+      fputc((k+1) % LEGACY_PER_LINE && k+1 < points.size() ? ' ' : '\n',fp);
+    }
+  }
+
+  // cells, each as its corner count followed by its point indices
+  // like VTK, leave out the cell and data sections of an empty mesh,
+  // its reader fails on a "VERTICES 0 0" line
+
+  if (ncells == 0) {
+    int err = ferror(fp);
+    if (fclose(fp) || err) return 1;
+    return 0;
+  }
+
+  if (dataset == POLYDATA)
+    fprintf(fp,"%s %" PRId64 " %" PRId64 "\n",polydata_section(1),
+            ncells,cellsize);
+  else
+    fprintf(fp,"CELLS %" PRId64 " %" PRId64 "\n",ncells,cellsize);
+
+  for (int64_t c = 0; c < ncells; c++) {
+    const int64_t *ids = &connectivity[c*ncorner];
+    if (binary) {
+      int row[9];
+      row[0] = ncorner;
+      for (int k = 0; k < ncorner; k++) row[k+1] = (int) ids[k];
+      write_big_endian(fp,row,sizeof(int),ncorner+1);
+    } else {
+      fprintf(fp,"%d",ncorner);
+      for (int k = 0; k < ncorner; k++) fprintf(fp," %" PRId64,ids[k]);
+      fprintf(fp,"\n");
+    }
+  }
+  if (binary) fprintf(fp,"\n");
+
+  if (dataset == UNSTRUCTURED_GRID) {
+    fprintf(fp,"CELL_TYPES %" PRId64 "\n",ncells);
+    for (int64_t c = 0; c < ncells; c++) {
+      if (binary) write_big_endian(fp,&celltype,sizeof(int),1);
+      else fprintf(fp,"%d\n",celltype);
+    }
+    if (binary) fprintf(fp,"\n");
+  }
+
+  // point data, then cell data, each as one field of named arrays
+
+  for (int location = POINT_DATA; location <= CELL_DATA; location++) {
+    int count = 0;
+    for (size_t a = 0; a < arrays.size(); a++)
+      if (arrays[a].location == location) count++;
+    if (count == 0) continue;
+
+    fprintf(fp,"%s %" PRId64 "\n",
+            location == POINT_DATA ? "POINT_DATA" : "CELL_DATA",
+            ntuples(location));
+    fprintf(fp,"FIELD FieldData %d\n",count);
+    for (size_t a = 0; a < arrays.size(); a++)
+      if (arrays[a].location == location) legacy_array(fp,arrays[a],binary);
+  }
+
+  int err = ferror(fp);
+  if (fclose(fp) || err) return 1;
+  return 0;
+}
+
+/* ----------------------------------------------------------------------
+   write one array of a legacy FIELD
+------------------------------------------------------------------------- */
+
+void VTKWriter::legacy_array(FILE *fp, const Array &a, int binary) const
+{
+  int64_t n = ntuples(a.location);
+  const char *type = "double";
+  if (a.type == INT64) type = "vtktypeint64";
+  else if (a.type == STRING) type = "string";
+  fprintf(fp,"%s %d %" PRId64 " %s\n",legacy_encode(a.name).c_str(),
+          a.ncomp,n,type);
+
+  if (a.type == STRING) {
+
+    // binary: each string is preceded by its length, in 1, 2 or 4 bytes
+    // whose top 2 bits say how many, as vtkDataWriter writes them
+
+    for (int64_t k = 0; k < n; k++) {
+      const std::string &s = a.s[k];
+      if (binary) {
+        uint32_t len = s.size();
+        if (len < (1u << 6)) {
+          unsigned char head = (3u << 6) | len;
+          fwrite(&head,1,1,fp);
+        } else if (len < (1u << 14)) {
+          uint16_t head = (2u << 14) | len;
+          write_big_endian(fp,&head,2,1);
+        } else {
+          uint32_t head = (1u << 30) | len;
+          write_big_endian(fp,&head,4,1);
+        }
+        fwrite(s.data(),1,len,fp);
+      } else fprintf(fp,"%s\n",legacy_encode(s).c_str());
+    }
+    if (binary) fprintf(fp,"\n");
+    return;
+  }
+
+  size_t nvalues = n * a.ncomp;
+  if (binary) {
+    if (a.type == FLOAT64) write_big_endian(fp,a.d.data(),8,nvalues);
+    else write_big_endian(fp,a.i.data(),8,nvalues);
+    fprintf(fp,"\n");
+    return;
+  }
+
+  DoubleFormat format;
+  char str[32];
+  for (size_t k = 0; k < nvalues; k++) {
+    if (a.type == FLOAT64) fputs(format(a.d[k]),fp);
+    else {
+      snprintf(str,32,"%" PRId64,a.i[k]);
+      fputs(str,fp);
+    }
+    fputc((k+1) % LEGACY_PER_LINE && k+1 < nvalues ? ' ' : '\n',fp);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   write the mesh as an XML VTK file
+   dataset = POLYDATA (.vtp) or UNSTRUCTURED_GRID (.vtu)
+   binary = 1 for inline base64 data, 0 for ASCII
+------------------------------------------------------------------------- */
+
+int VTKWriter::write_xml(const char *file, int dataset, int binary) const
+{
+  FILE *fp = fopen(file,"wb");
+  if (!fp) return 1;
+  setvbuf(fp,NULL,_IOFBF,1 << 20);
+
+  const char *type = (dataset == POLYDATA) ? "PolyData" : "UnstructuredGrid";
+
+  fprintf(fp,"<?xml version=\"1.0\"?>\n");
+  fprintf(fp,"<VTKFile type=\"%s\" version=\"1.0\" byte_order=\"%s\" "
+          "header_type=\"UInt64\">\n",
+          type,little_endian() ? "LittleEndian" : "BigEndian");
+  fprintf(fp,"  <%s>\n",type);
+
+  if (dataset == POLYDATA) {
+    fprintf(fp,"    <Piece NumberOfPoints=\"%" PRId64 "\"",npoints);
+    const char *sections[4] = {"Verts","Lines","Strips","Polys"};
+    for (int k = 0; k < 4; k++)
+      fprintf(fp," NumberOf%s=\"%" PRId64 "\"",sections[k],
+              strcmp(sections[k],polydata_section(0)) ? (int64_t) 0 : ncells);
+    fprintf(fp,">\n");
+  } else
+    fprintf(fp,"    <Piece NumberOfPoints=\"%" PRId64 "\" "
+            "NumberOfCells=\"%" PRId64 "\">\n",npoints,ncells);
+
+  for (int location = POINT_DATA; location <= CELL_DATA; location++) {
+    const char *tag = (location == POINT_DATA) ? "PointData" : "CellData";
+    fprintf(fp,"      <%s>\n",tag);
+    for (size_t a = 0; a < arrays.size(); a++)
+      if (arrays[a].location == location) xml_array(fp,arrays[a],binary);
+    fprintf(fp,"      </%s>\n",tag);
+  }
+
+  fprintf(fp,"      <Points>\n");
+  xml_doubles(fp,"Points",3,points.data(),points.size(),binary);
+  fprintf(fp,"      </Points>\n");
+
+  xml_cells(fp,dataset,binary);
+
+  fprintf(fp,"    </Piece>\n");
+  fprintf(fp,"  </%s>\n",type);
+  fprintf(fp,"</VTKFile>\n");
+
+  int err = ferror(fp);
+  if (fclose(fp) || err) return 1;
+  return 0;
+}
+
+/* ----------------------------------------------------------------------
+   write the cell connectivity: a Cells section for UnstructuredGrid,
+   Verts, Lines, Strips and Polys sections for PolyData
+------------------------------------------------------------------------- */
+
+void VTKWriter::xml_cells(FILE *fp, int dataset, int binary) const
+{
+  std::vector<int64_t> offsets(ncells);
+  for (int64_t c = 0; c < ncells; c++) offsets[c] = (c+1) * ncorner;
+
+  if (dataset == UNSTRUCTURED_GRID) {
+    fprintf(fp,"      <Cells>\n");
+    xml_int64s(fp,"connectivity",connectivity.data(),connectivity.size(),
+               binary);
+    xml_int64s(fp,"offsets",offsets.data(),offsets.size(),binary);
+
+    fprintf(fp,"        <DataArray type=\"UInt8\" Name=\"types\" "
+            "format=\"%s\">\n",binary ? "binary" : "ascii");
+    if (binary) {
+      std::vector<unsigned char> types(ncells,(unsigned char) celltype);
+      uint64_t nbytes = ncells;
+      Base64 b64(fp);
+      b64.add(&nbytes,sizeof(uint64_t));
+      b64.add(types.data(),types.size());
+      b64.finish();
+      fprintf(fp,"\n");
+    } else {
+      for (int64_t c = 0; c < ncells; c++)
+        fprintf(fp,"%d%c",celltype,
+                (c+1) % XML_PER_LINE && c+1 < ncells ? ' ' : '\n');
+    }
+    fprintf(fp,"        </DataArray>\n");
+    fprintf(fp,"      </Cells>\n");
+    return;
+  }
+
+  const char *sections[4] = {"Verts","Lines","Strips","Polys"};
+  for (int k = 0; k < 4; k++) {
+    int mine = (strcmp(sections[k],polydata_section(0)) == 0);
+    fprintf(fp,"      <%s>\n",sections[k]);
+    xml_int64s(fp,"connectivity",connectivity.data(),
+               mine ? connectivity.size() : 0,binary);
+    xml_int64s(fp,"offsets",offsets.data(),mine ? offsets.size() : 0,binary);
+    fprintf(fp,"      </%s>\n",sections[k]);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   write one data array of point or cell data
+------------------------------------------------------------------------- */
+
+void VTKWriter::xml_array(FILE *fp, const Array &a, int binary) const
+{
+  int64_t n = ntuples(a.location);
+
+  if (a.type == FLOAT64) {
+    xml_doubles(fp,a.name.c_str(),a.ncomp,a.d.data(),n*a.ncomp,binary);
+    return;
+  }
+
+  if (a.type == INT64) {
+    std::string name = xml_escape(a.name);
+    fprintf(fp,"        <DataArray type=\"Int64\" Name=\"%s\"",name.c_str());
+    if (a.ncomp > 1) fprintf(fp," NumberOfComponents=\"%d\"",a.ncomp);
+    fprintf(fp," format=\"%s\">\n",binary ? "binary" : "ascii");
+    size_t nvalues = n * a.ncomp;
+    if (binary) {
+      uint64_t nbytes = nvalues * sizeof(int64_t);
+      Base64 b64(fp);
+      b64.add(&nbytes,sizeof(uint64_t));
+      b64.add(a.i.data(),nbytes);
+      b64.finish();
+      fprintf(fp,"\n");
+    } else {
+      for (size_t k = 0; k < nvalues; k++)
+        fprintf(fp,"%" PRId64 "%c",a.i[k],
+                (k+1) % XML_PER_LINE && k+1 < nvalues ? ' ' : '\n');
+    }
+    fprintf(fp,"        </DataArray>\n");
+    return;
+  }
+
+  // string array: the characters of every string, each string ended by a
+  // NUL byte, written as decimal byte values (ASCII) or as base64
+
+  fprintf(fp,"        <Array type=\"String\" Name=\"%s\" format=\"%s\">\n",
+          xml_escape(a.name).c_str(),binary ? "binary" : "ascii");
+  if (binary) {
+    uint64_t nbytes = 0;
+    for (int64_t k = 0; k < n; k++) nbytes += a.s[k].size() + 1;
+    Base64 b64(fp);
+    b64.add(&nbytes,sizeof(uint64_t));
+    for (int64_t k = 0; k < n; k++) b64.add(a.s[k].c_str(),a.s[k].size()+1);
+    b64.finish();
+    fprintf(fp,"\n");
+  } else {
+    for (int64_t k = 0; k < n; k++) {
+      const std::string &s = a.s[k];
+      for (size_t c = 0; c < s.size(); c++)
+        fprintf(fp,"%d ",(int) (unsigned char) s[c]);
+      fprintf(fp,"0\n");
+    }
+  }
+  fprintf(fp,"        </Array>\n");
+}
+
+/* ----------------------------------------------------------------------
+   write a Float64 DataArray of n values with ncomp components per tuple
+------------------------------------------------------------------------- */
+
+void VTKWriter::xml_doubles(FILE *fp, const char *name, int ncomp,
+                            const double *values, size_t n,
+                            int binary) const
+{
+  fprintf(fp,"        <DataArray type=\"Float64\" Name=\"%s\"",
+          xml_escape(name).c_str());
+  if (ncomp > 1) fprintf(fp," NumberOfComponents=\"%d\"",ncomp);
+  fprintf(fp," format=\"%s\">\n",binary ? "binary" : "ascii");
+
+  if (binary) {
+    uint64_t nbytes = n * sizeof(double);
+    Base64 b64(fp);
+    b64.add(&nbytes,sizeof(uint64_t));
+    b64.add(values,nbytes);
+    b64.finish();
+    fprintf(fp,"\n");
+  } else {
+    DoubleFormat format;
+    for (size_t k = 0; k < n; k++) {
+      fputs(format(values[k]),fp);
+      fputc((k+1) % XML_PER_LINE && k+1 < n ? ' ' : '\n',fp);
+    }
+  }
+  fprintf(fp,"        </DataArray>\n");
+}
+
+/* ----------------------------------------------------------------------
+   write an Int64 DataArray of n values with one component
+------------------------------------------------------------------------- */
+
+void VTKWriter::xml_int64s(FILE *fp, const char *name, const int64_t *values,
+                           size_t n, int binary) const
+{
+  fprintf(fp,"        <DataArray type=\"Int64\" Name=\"%s\" format=\"%s\">\n",
+          name,binary ? "binary" : "ascii");
+  if (binary) {
+    uint64_t nbytes = n * sizeof(int64_t);
+    Base64 b64(fp);
+    b64.add(&nbytes,sizeof(uint64_t));
+    b64.add(values,nbytes);
+    b64.finish();
+    fprintf(fp,"\n");
+  } else {
+    for (size_t k = 0; k < n; k++)
+      fprintf(fp,"%" PRId64 "%c",values[k],
+              (k+1) % XML_PER_LINE && k+1 < n ? ' ' : '\n');
+  }
+  fprintf(fp,"        </DataArray>\n");
+}
+
+/* ----------------------------------------------------------------------
+   write the .pvtp/.pvtu summary of XML pieces written by write_xml()
+   it lists the arrays of this writer and the piece file names, relative
+   to the directory of the summary file
+------------------------------------------------------------------------- */
+
+int VTKWriter::write_parallel_xml(const char *file, int dataset,
+                                  const std::vector<std::string> &pieces)
+  const
+{
+  FILE *fp = fopen(file,"wb");
+  if (!fp) return 1;
+  setvbuf(fp,NULL,_IOFBF,1 << 20);
+
+  const char *type =
+    (dataset == POLYDATA) ? "PPolyData" : "PUnstructuredGrid";
+
+  fprintf(fp,"<?xml version=\"1.0\"?>\n");
+  fprintf(fp,"<VTKFile type=\"%s\" version=\"1.0\" byte_order=\"%s\" "
+          "header_type=\"UInt64\">\n",
+          type,little_endian() ? "LittleEndian" : "BigEndian");
+  fprintf(fp,"  <%s GhostLevel=\"0\">\n",type);
+
+  for (int location = POINT_DATA; location <= CELL_DATA; location++) {
+    const char *tag = (location == POINT_DATA) ? "PPointData" : "PCellData";
+    fprintf(fp,"    <%s>\n",tag);
+    for (size_t k = 0; k < arrays.size(); k++) {
+      const Array &a = arrays[k];
+      if (a.location != location) continue;
+      std::string name = xml_escape(a.name);
+      if (a.type == STRING)
+        fprintf(fp,"      <PArray type=\"String\" Name=\"%s\"/>\n",
+                name.c_str());
+      else {
+        fprintf(fp,"      <PDataArray type=\"%s\" Name=\"%s\"",
+                a.type == FLOAT64 ? "Float64" : "Int64",name.c_str());
+        if (a.ncomp > 1) fprintf(fp," NumberOfComponents=\"%d\"",a.ncomp);
+        fprintf(fp,"/>\n");
+      }
+    }
+    fprintf(fp,"    </%s>\n",tag);
+  }
+
+  fprintf(fp,"    <PPoints>\n");
+  fprintf(fp,"      <PDataArray type=\"Float64\" Name=\"Points\" "
+          "NumberOfComponents=\"3\"/>\n");
+  fprintf(fp,"    </PPoints>\n");
+
+  for (size_t k = 0; k < pieces.size(); k++)
+    fprintf(fp,"    <Piece Source=\"%s\"/>\n",xml_escape(pieces[k]).c_str());
+
+  fprintf(fp,"  </%s>\n",type);
+  fprintf(fp,"</VTKFile>\n");
+
+  int err = ferror(fp);
+  if (fclose(fp) || err) return 1;
+  return 0;
+}

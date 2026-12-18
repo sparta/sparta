@@ -280,24 +280,24 @@ points, grid cells as voxels/pixels, and surface elements as
 triangles/lines, respectively, with requested per-particle, per-grid,
 or per-surf attributes attached as data arrays.
 
-This package requires the external `VTK library <https://vtk.org>`_ from
-Kitware (version 9 or later recommended). It is distinct from the
-"tools/paraview" Python converters, which post-process existing SPARTA
-dump files rather than writing VTK directly.
+SPARTA writes the VTK files itself, so the package needs no external
+library; the files can be read by any `VTK <https://vtk.org>`_-based
+tool. It is distinct from the "tools/paraview" Python converters, which
+post-process existing SPARTA dump files rather than writing VTK
+directly.
 
 IMPORTANT NOTE: The VTK package must be built using CMake. GNU Makefile
 builds are not supported.
 
 **Install or un-install with CMake:**
 
-Set VTK\_ROOT in your environment (or pass -DVTK\_ROOT=/path) so CMake
-can locate your VTK install, then enable both the package and its TPL:
+Enable the package:
 
 
 .. parsed-literal::
 
    cd build
-   cmake -C /path/to/sparta/cmake/presets/machine.cmake   -DPKG_VTK=ON -DBUILD_VTK=ON /path/to/sparta/cmake
+   cmake -C /path/to/sparta/cmake/presets/machine.cmake   -DPKG_VTK=ON /path/to/sparta/cmake
    make
 
 To uninstall (disable) the VTK package:
@@ -305,7 +305,7 @@ To uninstall (disable) the VTK package:
 
 .. parsed-literal::
 
-   cmake -C /path/to/sparta/cmake/presets/machine.cmake   -DPKG_VTK=OFF -DBUILD_VTK=OFF /path/to/sparta/cmake
+   cmake -C /path/to/sparta/cmake/presets/machine.cmake   -DPKG_VTK=OFF /path/to/sparta/cmake
    make
 
 **Supporting info:**

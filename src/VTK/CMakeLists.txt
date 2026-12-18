@@ -20,10 +20,6 @@ if(PKG_VTK)
   target_link_libraries(${TARGET_SPARTA_PKG_VTK} LINK_PRIVATE
                         ${TARGET_SPARTA_BUILD_KOKKOS})
 
-  # Get VTK header files and libraries
-  target_link_libraries(${TARGET_SPARTA_PKG_VTK} LINK_PUBLIC
-                        ${TARGET_SPARTA_BUILD_VTK})
-
   # Make include public so that targets which link against this can find the
   # includes
   target_include_directories(${TARGET_SPARTA_PKG_VTK}
@@ -32,11 +28,6 @@ if(PKG_VTK)
   # Add include dependencies for building TARGET_SPARTA_PKG_VTK
   target_include_directories(${TARGET_SPARTA_PKG_VTK}
                              PRIVATE ${SPA_INCLUDE_DIRS})
-
-  # VTK 9 module system requires autoinit so the IO writer object factories
-  # register at load time; without this the XML/legacy writers produce no output
-  vtk_module_autoinit(TARGETS ${TARGET_SPARTA_PKG_VTK}
-                      MODULES ${TARGET_SPARTA_BUILD_VTK})
 
   install(TARGETS ${TARGET_SPARTA_PKG_VTK}
           DESTINATION lib/sparta/${SPARTA_MACHINE}/pkgs)

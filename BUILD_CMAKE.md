@@ -56,7 +56,7 @@ so `-g` is only used for `RelWithDebInfo` and `Debug` builds:
 * PKG_MPI_STUBS
   * Whether to enable the SPARTA MPI_STUBS package.
 * PKG_VTK
-  * Whether to enable the SPARTA VTK dump package (requires BUILD_VTK).
+  * Whether to enable the SPARTA VTK dump package.
 
 ## Third Party Library (TPL) options
 * BUILD_KOKKOS
@@ -67,8 +67,6 @@ so `-g` is only used for `RelWithDebInfo` and `Debug` builds:
   * Whether to enable the SPARTA JPEG TPL.
 * BUILD_PNG
   * Whether to enable the SPARTA PNG TPL.
-* BUILD_VTK
-  * Whether to enable the VTK TPL (external Kitware VTK, v9+; set VTK_ROOT).
 * BUILD_MPI
   * Whether to enable the SPARTA MPI TPL.
 * FFT

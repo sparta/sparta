@@ -47,8 +47,8 @@ data in a native VTK file format that can be visualized directly in
 ParaView or VisIt, without the offline conversion done by the scripts
 in the tools/paraview directory.
 
-They are part of the VTK package and require SPARTA to be built with an
-external VTK library.  See the `Section 2.2 <Section_packages.html#VTK>`_ doc page for how to build SPARTA with
+They are part of the VTK package.  SPARTA writes the VTK files itself,
+so no VTK library is needed.  See the `Section 2.2 <Section_packages.html#VTK>`_ doc page for how to build SPARTA with
 the VTK package.
 
 The geometry written for each style is:
@@ -76,9 +76,16 @@ attribute.
 
 The output file format is selected by the filename extension:
 
-* .vtk = legacy VTK format (single file, ASCII or binary)
+* .vtk = legacy VTK format, version 4.2 (single file, ASCII or binary)
 * .vtp = XML PolyData (particle/vtk and surf/vtk only)
 * .vtu = XML UnstructuredGrid
+
+Point coordinates and floating-point attributes are written as 64-bit
+doubles, integer attributes as 64-bit integers.  ASCII files hold each
+double with the fewest digits (at most 17) that read back as the same
+value.  Binary legacy files store each value with its most significant
+byte first, as the format requires.  Binary XML files hold the data
+inline, base64 encoded.
 
 Because VTK writes one file per snapshot, the filename must contain a
 "\*" wildcard, which is replaced with the timestep (see :doc:`dump <dump>`
@@ -103,6 +110,7 @@ these styles:
    dump_modify ID binary yes
 
 writes the VTK data in binary (yes) or ASCII (no, the default) form.
+Binary files are smaller and much faster to write and read.
 
 For dump particle/vtk the :doc:`dump\_modify <dump_modify>` *region* and
 *thresh* keywords are also supported, exactly as for :doc:`dump particle <dump>`, to restrict which particles are written.
@@ -110,9 +118,12 @@ For dump particle/vtk the :doc:`dump\_modify <dump_modify>` *region* and
 **Restrictions:**
 
 These styles are part of the VTK package.  They are only enabled if
-SPARTA was built with that package and an external VTK library.  See
-the `Section 2.2 <Section_packages.html#VTK>`_ doc page for details.  The
+SPARTA was built with that package.  See the `Section 2.2 <Section_packages.html#VTK>`_ doc page for details.  The
 VTK package must be built with CMake.
+
+The legacy .vtk format stores the cell lists as 32-bit integers, so a
+legacy file can hold at most about 2 billion points or cell list
+entries; use an XML format for larger meshes.
 
 For dump grid/vtk, split grid cells (cells cut by a surface into
 multiple sub-cells) are written as multiple VTK cells that share the

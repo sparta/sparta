@@ -21,22 +21,11 @@
 #include "string.h"
 #include "stdlib.h"
 #include "dump_particle_vtk.h"
+#include "vtk_writer.h"
 #include "update.h"
 #include "domain.h"
 #include "memory.h"
 #include "error.h"
-
-#include <vtkVersion.h>
-#include <vtkCellType.h>
-#include <vtkPointData.h>
-#include <vtkDoubleArray.h>
-#include <vtkLongLongArray.h>
-#include <vtkPolyData.h>
-#include <vtkPolyDataWriter.h>
-#include <vtkXMLPolyDataWriter.h>
-#include <vtkUnstructuredGrid.h>
-#include <vtkUnstructuredGridWriter.h>
-#include <vtkXMLUnstructuredGridWriter.h>
 
 using namespace SPARTA_NS;
 
@@ -54,8 +43,7 @@ DumpParticleVTK::DumpParticleVTK(SPARTA *sparta, int narg, char **arg) :
   buffer_flag = 0;
 
   n_calls_ = 0;
-  filecurrent = NULL;
-  parallelfilecurrent = NULL;
+  vtk = NULL;
   gx = gy = gz = -1;
 
   // determine which VTK file format from the filename extension
@@ -87,15 +75,22 @@ DumpParticleVTK::DumpParticleVTK(SPARTA *sparta, int narg, char **arg) :
 
   setup_vtk_fields();
 
-  if (filewriter) reset_vtk_data_containers();
+  // each particle is a VTK vertex cell with its fields as point data
+
+  if (filewriter) {
+    vtk = new VTKWriter(VTKWriter::VERTEX,1);
+    for (int f = 0; f < (int) fields.size(); f++)
+      vtk->add_array(fields[f].name,
+                     fields[f].type == DOUBLE ? VTKWriter::FLOAT64 :
+                     VTKWriter::INT64,fields[f].ncomp,VTKWriter::POINT_DATA);
+  }
 }
 
 /* ---------------------------------------------------------------------- */
 
 DumpParticleVTK::~DumpParticleVTK()
 {
-  delete [] filecurrent;
-  delete [] parallelfilecurrent;
+  delete vtk;
 }
 
 /* ----------------------------------------------------------------------
@@ -167,7 +162,7 @@ void DumpParticleVTK::init_style()
 }
 
 /* ----------------------------------------------------------------------
-   the VTK writers manage their own files, so suppress the base class's
+   the VTK writer manages its own files, so suppress the base class's
    FILE* handling: openfile() is a no-op (fp stays NULL and Dump::write()
    skips its fflush/fclose), and write_header() only resets the per-snapshot
    accumulation counter (it is called once per snapshot on the filewriter,
@@ -178,20 +173,23 @@ void DumpParticleVTK::openfile() {}
 
 void DumpParticleVTK::write_header(bigint) { n_calls_ = 0; }
 
-/* ---------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------
+   accumulate the rows of all procs in my cluster, write the files once
+   the last proc's rows arrived
+------------------------------------------------------------------------- */
 
 void DumpParticleVTK::write_data(int n, double *mybuf)
 {
-  if (vtk_file_format == VTP || vtk_file_format == PVTP)
-    write_vtp(n,mybuf);
-  else if (vtk_file_format == VTU || vtk_file_format == PVTU)
-    write_vtu(n,mybuf);
-  else
-    write_vtk(n,mybuf);
+  ++n_calls_;
+  buf2arrays(n,mybuf);
+  if (n_calls_ < nclusterprocs) return;
+
+  write_files();
+  vtk->clear();
 }
 
 /* ----------------------------------------------------------------------
-   append the packed rows in mybuf to the accumulating VTK containers
+   append the packed rows in mybuf to the accumulating VTK mesh
 ------------------------------------------------------------------------- */
 
 void DumpParticleVTK::buf2arrays(int n, double *mybuf)
@@ -199,194 +197,32 @@ void DumpParticleVTK::buf2arrays(int n, double *mybuf)
   for (int i = 0; i < n; i++) {
     int base = i*size_one;
 
-    vtkIdType pid[1];
-    pid[0] = points->InsertNextPoint(mybuf[base+gx],mybuf[base+gy],
-                                     mybuf[base+gz]);
+    int64_t pid = vtk->add_point(mybuf[base+gx],mybuf[base+gy],
+                                 mybuf[base+gz]);
+    vtk->add_cell(&pid);
 
     for (int f = 0; f < (int) fields.size(); f++) {
       int c = base + fields[f].col;
-      vtkAbstractArray *paa = myarrays[f];
       if (fields[f].ncomp == 3) {
-        double t[3] = {mybuf[c],mybuf[c+1],mybuf[c+2]};
-        ((vtkDoubleArray *) paa)->InsertNextTuple(t);
+        vtk->add_value(f,mybuf[c]);
+        vtk->add_value(f,mybuf[c+1]);
+        vtk->add_value(f,mybuf[c+2]);
       } else if (fields[f].type == DOUBLE) {
-        ((vtkDoubleArray *) paa)->InsertNextValue(mybuf[c]);
+        vtk->add_value(f,mybuf[c]);
       } else {
-        ((vtkLongLongArray *) paa)->
-          InsertNextValue((long long) ubuf(mybuf[c]).i);
+        vtk->add_value(f,(int64_t) ubuf(mybuf[c]).i);
       }
     }
-
-    pointsCells->InsertNextCell(1,pid);
   }
-}
-
-/* ---------------------------------------------------------------------- */
-
-void DumpParticleVTK::reset_vtk_data_containers()
-{
-  points = vtkSmartPointer<vtkPoints>::New();
-  pointsCells = vtkSmartPointer<vtkCellArray>::New();
-
-  myarrays.clear();
-  for (int f = 0; f < (int) fields.size(); f++) {
-    vtkSmartPointer<vtkAbstractArray> arr;
-    if (fields[f].type == DOUBLE || fields[f].ncomp == 3) {
-      vtkSmartPointer<vtkDoubleArray> da =
-        vtkSmartPointer<vtkDoubleArray>::New();
-      if (fields[f].ncomp == 3) da->SetNumberOfComponents(3);
-      arr = da;
-    } else {
-      arr = vtkSmartPointer<vtkLongLongArray>::New();
-    }
-    arr->SetName(fields[f].name.c_str());
-    myarrays.push_back(arr);
-  }
-}
-
-/* ---------------------------------------------------------------------- */
-
-void DumpParticleVTK::write_vtk(int n, double *mybuf)
-{
-  ++n_calls_;
-  buf2arrays(n,mybuf);
-  if (n_calls_ < nclusterprocs) return;
-
-  setFileCurrent();
-
-  vtkSmartPointer<vtkPolyData> polyData = vtkSmartPointer<vtkPolyData>::New();
-  polyData->SetPoints(points);
-  polyData->SetVerts(pointsCells);
-  for (int f = 0; f < (int) myarrays.size(); f++)
-    polyData->GetPointData()->AddArray(myarrays[f]);
-
-  vtkSmartPointer<vtkPolyDataWriter> writer =
-    vtkSmartPointer<vtkPolyDataWriter>::New();
-  writer->SetHeader("Generated by SPARTA");
-  if (binary) writer->SetFileTypeToBinary();
-  else        writer->SetFileTypeToASCII();
-#if VTK_MAJOR_VERSION < 6
-  writer->SetInput(polyData);
-#else
-  writer->SetInputData(polyData);
-#endif
-  writer->SetFileName(filecurrent);
-  writer->Write();
-
-  reset_vtk_data_containers();
-}
-
-/* ---------------------------------------------------------------------- */
-
-void DumpParticleVTK::write_vtp(int n, double *mybuf)
-{
-  ++n_calls_;
-  buf2arrays(n,mybuf);
-  if (n_calls_ < nclusterprocs) return;
-
-  setFileCurrent();
-
-  vtkSmartPointer<vtkPolyData> polyData = vtkSmartPointer<vtkPolyData>::New();
-  polyData->SetPoints(points);
-  polyData->SetVerts(pointsCells);
-  for (int f = 0; f < (int) myarrays.size(); f++)
-    polyData->GetPointData()->AddArray(myarrays[f]);
-
-  vtkSmartPointer<vtkXMLPolyDataWriter> writer =
-    vtkSmartPointer<vtkXMLPolyDataWriter>::New();
-  if (binary) writer->SetDataModeToBinary();
-  else        writer->SetDataModeToAscii();
-#if VTK_MAJOR_VERSION < 6
-  writer->SetInput(polyData);
-#else
-  writer->SetInputData(polyData);
-#endif
-  writer->SetFileName(filecurrent);
-  writer->Write();
-
-  if (me == 0 && multiproc) write_pvtk(PVTP);
-
-  reset_vtk_data_containers();
-}
-
-/* ---------------------------------------------------------------------- */
-
-void DumpParticleVTK::write_vtu(int n, double *mybuf)
-{
-  ++n_calls_;
-  buf2arrays(n,mybuf);
-  if (n_calls_ < nclusterprocs) return;
-
-  setFileCurrent();
-
-  vtkSmartPointer<vtkUnstructuredGrid> ugrid =
-    vtkSmartPointer<vtkUnstructuredGrid>::New();
-  ugrid->SetPoints(points);
-  ugrid->SetCells(VTK_VERTEX,pointsCells);
-  for (int f = 0; f < (int) myarrays.size(); f++)
-    ugrid->GetPointData()->AddArray(myarrays[f]);
-
-  vtkSmartPointer<vtkXMLUnstructuredGridWriter> writer =
-    vtkSmartPointer<vtkXMLUnstructuredGridWriter>::New();
-  if (binary) writer->SetDataModeToBinary();
-  else        writer->SetDataModeToAscii();
-#if VTK_MAJOR_VERSION < 6
-  writer->SetInput(ugrid);
-#else
-  writer->SetInputData(ugrid);
-#endif
-  writer->SetFileName(filecurrent);
-  writer->Write();
-
-  if (me == 0 && multiproc) write_pvtk(PVTU);
-
-  reset_vtk_data_containers();
 }
 
 /* ----------------------------------------------------------------------
-   helpers to substitute '%' (proc/cluster id) and '*' (timestep) in a
-   filename template, returning a newly allocated string
+   write the file of my cluster for this timestep, and on proc 0 the
+   .pvtp/.pvtu summary that lists the files of all clusters
 ------------------------------------------------------------------------- */
 
-static char *subst_percent(const char *name, int id)
+void DumpParticleVTK::write_files()
 {
-  const char *ptr = strchr(name,'%');
-  if (!ptr) { char *s = new char[strlen(name)+1]; strcpy(s,name); return s; }
-  char *s = new char[strlen(name)+16];
-  int pre = (int)(ptr-name);
-  strncpy(s,name,pre); s[pre] = '\0';
-  sprintf(s+pre,"%d%s",id,ptr+1);
-  return s;
-}
-
-static char *subst_star(const char *name, bigint ntimestep, int padflag)
-{
-  const char *ptr = strchr(name,'*');
-  if (!ptr) { char *s = new char[strlen(name)+1]; strcpy(s,name); return s; }
-  char *s = new char[strlen(name)+24+padflag];
-  int pre = (int)(ptr-name);
-  strncpy(s,name,pre); s[pre] = '\0';
-  if (padflag == 0)
-    sprintf(s+pre,BIGINT_FORMAT "%s",ntimestep,ptr+1);
-  else {
-    char bif[8],pad[16];
-    strcpy(bif,BIGINT_FORMAT);
-    sprintf(pad,"%%0%d%s%%s",padflag,&bif[1]);
-    sprintf(s+pre,pad,ntimestep,ptr+1);
-  }
-  return s;
-}
-
-/* ----------------------------------------------------------------------
-   build the piece filename for this proc/timestep, and (rank 0) the name
-   of the parallel .pvtp/.pvtu summary file
-------------------------------------------------------------------------- */
-
-void DumpParticleVTK::setFileCurrent()
-{
-  delete [] filecurrent;
-  filecurrent = NULL;
-
   // id = index of my file = cluster index Dump assigned for nfile/fileper
   // fileproc is the 1st proc of my cluster, so fileproc*multiproc/nprocs
   //   reproduces Dump's icluster for both nfile and fileper
@@ -396,92 +232,36 @@ void DumpParticleVTK::setFileCurrent()
   if (!(multiproc == 1 && nclusterprocs == 1))
     id = static_cast<int> ((bigint) fileproc * multiproc / nprocs);
 
-  char *tmp = subst_percent(filename,id);
-  filecurrent = subst_star(tmp,update->ntimestep,padflag);
-  delete [] tmp;
+  std::string file = VTKWriter::file_name(filename,id,update->ntimestep,
+                                         padflag);
 
-  if (multiproc && me == 0) {
-    delete [] parallelfilecurrent;
-    parallelfilecurrent = NULL;
+  int dataset = (vtk_file_format == VTU || vtk_file_format == PVTU) ?
+    VTKWriter::UNSTRUCTURED_GRID : VTKWriter::POLYDATA;
 
-    // remove '%' then change the extension to the parallel form
-    char *ptr = strchr(filename,'%');
-    char *base = new char[strlen(filename)+16];
-    int pre = (int)(ptr-filename);
-    strncpy(base,filename,pre); base[pre] = '\0';
-    sprintf(base+pre,"%s",ptr+1);
-    char *ext = strrchr(base,'.');
-    ext++;
-    ext[0] = 'p'; ext[1] = 'v'; ext[2] = 't';
-    ext[3] = (vtk_file_format == PVTP) ? 'p' : 'u';
-    ext[4] = '\0';
+  int flag;
+  if (vtk_file_format == VTK) flag = vtk->write_legacy(file.c_str(),dataset,
+                                                       binary);
+  else flag = vtk->write_xml(file.c_str(),dataset,binary);
+  if (flag == 2)
+    error->one(FLERR,"Dump particle/vtk mesh is too large for the legacy "
+               ".vtk format; use .vtu or .vtp");
+  if (flag)
+    error->one(FLERR,("Cannot open or write dump particle/vtk file " +
+                      file).c_str());
 
-    parallelfilecurrent = subst_star(base,update->ntimestep,padflag);
-    delete [] base;
-  }
-}
+  if (!multiproc || me != 0) return;
 
-/* ----------------------------------------------------------------------
-   name of the per-proc piece file for piece id, relative to the summary
-------------------------------------------------------------------------- */
+  // the summary names the pieces of all clusters
 
-std::string DumpParticleVTK::pvtk_piece_filename(int id)
-{
-  char *tmp = subst_percent(filename,id);
-  char *full = subst_star(tmp,update->ntimestep,padflag);
-  delete [] tmp;
-  std::string fname = full;
-  delete [] full;
-  size_t pos = fname.find_last_of("/\\");
-  if (pos != std::string::npos) fname = fname.substr(pos+1);
-  return fname;
-}
-
-/* ----------------------------------------------------------------------
-   rank 0 writes the parallel summary (.pvtp/.pvtu) file by hand
-------------------------------------------------------------------------- */
-
-void DumpParticleVTK::write_pvtk(int fileformat)
-{
-  FILE *fp = fopen(parallelfilecurrent,"w");
-  if (!fp) error->one(FLERR,"Cannot open dump particle/vtk parallel file");
-
-  const char *gridtype =
-    (fileformat == PVTP) ? "PPolyData" : "PUnstructuredGrid";
-  int one = 1;
-  const char *byte_order =
-    (*((char *) &one)) ? "LittleEndian" : "BigEndian";
-
-  fprintf(fp,"<?xml version=\"1.0\"?>\n");
-  fprintf(fp,"<VTKFile type=\"%s\" version=\"1.0\" byte_order=\"%s\">\n",
-          gridtype,byte_order);
-  fprintf(fp,"  <%s GhostLevel=\"0\">\n",gridtype);
-
-  fprintf(fp,"    <PPointData>\n");
-  for (int f = 0; f < (int) fields.size(); f++) {
-    const char *type = (fields[f].type == DOUBLE || fields[f].ncomp == 3) ?
-      "Float64" : "Int64";
-    if (fields[f].ncomp == 3)
-      fprintf(fp,"      <PDataArray type=\"%s\" Name=\"%s\" "
-              "NumberOfComponents=\"3\"/>\n",type,fields[f].name.c_str());
-    else
-      fprintf(fp,"      <PDataArray type=\"%s\" Name=\"%s\"/>\n",
-              type,fields[f].name.c_str());
-  }
-  fprintf(fp,"    </PPointData>\n");
-
-  fprintf(fp,"    <PPoints>\n");
-  fprintf(fp,"      <PDataArray type=\"Float32\" Name=\"Points\" "
-          "NumberOfComponents=\"3\"/>\n");
-  fprintf(fp,"    </PPoints>\n");
-
+  std::string summary =
+    VTKWriter::summary_name(filename,update->ntimestep,padflag);
   int npieces = (multiproc == 1 && nclusterprocs == 1) ? nprocs : multiproc;
-  for (int i = 0; i < npieces; i++)
-    fprintf(fp,"    <Piece Source=\"%s\"/>\n",pvtk_piece_filename(i).c_str());
+  std::vector<std::string> pieces =
+    VTKWriter::piece_names(filename,npieces,update->ntimestep,padflag);
 
-  fprintf(fp,"  </%s>\n",gridtype);
-  fprintf(fp,"</VTKFile>\n");
-  fclose(fp);
+  if (vtk->write_parallel_xml(summary.c_str(),dataset,pieces))
+    error->one(FLERR,("Cannot open or write dump particle/vtk file " +
+                      summary).c_str());
 }
 
 /* ----------------------------------------------------------------------

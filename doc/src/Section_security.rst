@@ -160,7 +160,6 @@ installed on your machine:
   for the FFT package)
 * JPEG and PNG libraries (``BUILD_JPEG``, ``BUILD_PNG``, for the
   :doc:`dump image <dump_image>` command)
-* VTK (``PKG_VTK``, ``BUILD_VTK``, for the dump vtk style)
 * Python (``PKG_PYTHON``, for the PYTHON package; also used to run the
   tests)
 * CUDA, HIP, SYCL, OpenMP, or hwloc, when the KOKKOS package is

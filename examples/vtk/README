@@ -7,7 +7,7 @@ which write native VTK files (readable directly by ParaView or VisIt):
   in.vtk      2d flow around a circle (particles, grid cells, surf lines)
   in.vtk.3d   3d flow around a sphere (grid voxels, surf triangles)
 
-They require SPARTA to be built with the VTK package and an external
+They require SPARTA to be built with the VTK package, which needs no
 VTK library (see doc/html/Section_packages.html #VTK and doc/html/dump_vtk.html).
 If SPARTA was built without the VTK package, the "particle/vtk",
 "grid/vtk", and "surf/vtk" dump styles are unavailable and these

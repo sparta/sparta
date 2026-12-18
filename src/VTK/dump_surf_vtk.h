@@ -32,12 +32,6 @@ DumpStyle(surf/vtk,DumpSurfVTK)
 #include <string>
 #include <vector>
 
-#include <vtkPoints.h>
-#include <vtkCellArray.h>
-#include <vtkSmartPointer.h>
-
-class vtkAbstractArray;
-
 namespace SPARTA_NS {
 
 class DumpSurfVTK : public DumpSurf {
@@ -56,12 +50,7 @@ class DumpSurfVTK : public DumpSurf {
   std::vector<VTKField> fields;
 
   int n_calls_;
-  char *filecurrent;
-  char *parallelfilecurrent;
-
-  vtkSmartPointer<vtkPoints> points;
-  vtkSmartPointer<vtkCellArray> cellArray;
-  std::vector<vtkSmartPointer<vtkAbstractArray> > myarrays;
+  class VTKWriter *vtk;      // mesh accumulated across write_data() calls
 
   void init_style();
   void openfile();
@@ -72,15 +61,8 @@ class DumpSurfVTK : public DumpSurf {
 
   void augment_geometry_fields();
   void setup_vtk_fields();
-  void setFileCurrent();
   void buf2arrays(int, double *);
-  void reset_vtk_data_containers();
-
-  void write_vtk(int, double *);
-  void write_vtp(int, double *);
-  void write_vtu(int, double *);
-  void write_pvtk(int);
-  std::string pvtk_piece_filename(int);
+  void write_files();
 };
 
 }
@@ -103,5 +85,15 @@ The legacy VTK format is single-file only.  Use an XML format (.vtu or
 E: Dump surf/vtk does not support string attributes
 
 Self-explanatory.
+
+E: Cannot open or write dump surf/vtk file %s
+
+The output file could not be opened or written.  Check that the path
+and name are correct and the disk is not full.
+
+E: Dump surf/vtk mesh is too large for the legacy .vtk format; use .vtu or .vtp
+
+The legacy format stores point indices as 32-bit integers.  Use an XML
+format for meshes with more than about 2 billion points.
 
 */
