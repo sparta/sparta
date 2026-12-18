@@ -73,7 +73,8 @@ attribute.
 
 **File formats and names:**
 
-The output file format is selected by the filename extension:
+The output file format is selected by the filename extension, which
+must be one of these:
 
 * .vtk = legacy VTK format, version 4.2 (single file, ASCII or binary)
 * .vtp = XML PolyData (particle/vtk and surf/vtk only)

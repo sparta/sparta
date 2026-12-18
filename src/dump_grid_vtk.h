@@ -74,6 +74,10 @@ class DumpGridVTK : public DumpGrid {
 
 /* ERROR/WARNING messages:
 
+E: Dump grid/vtk file name must end in .vtk or .vtu
+
+The extension selects the VTK file format, see the dump vtk doc page.
+
 E: Dump grid/vtk requires '*' in filename for per-timestep output
 
 VTK writers create one file per snapshot, so the dump file name must

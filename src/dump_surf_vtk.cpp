@@ -55,15 +55,17 @@ DumpSurfVTK::DumpSurfVTK(SPARTA *sparta, int narg, char **arg) :
 
   // determine file format from extension: .vtp, .vtu, or legacy .vtk
 
-  vtk_file_format = VTK;
+  vtk_file_format = -1;
   char *suffix = filename + strlen(filename) - strlen(".vtp");
-  if (suffix > filename && strcmp(suffix,".vtp") == 0) {
+  if (suffix > filename && strcmp(suffix,".vtp") == 0)
     vtk_file_format = multiproc ? PVTP : VTP;
-  } else {
-    suffix = filename + strlen(filename) - strlen(".vtu");
-    if (suffix > filename && strcmp(suffix,".vtu") == 0)
-      vtk_file_format = multiproc ? PVTU : VTU;
-  }
+  else if (suffix > filename && strcmp(suffix,".vtu") == 0)
+    vtk_file_format = multiproc ? PVTU : VTU;
+  else if (suffix > filename && strcmp(suffix,".vtk") == 0)
+    vtk_file_format = VTK;
+  if (vtk_file_format < 0)
+    error->all(FLERR,"Dump surf/vtk file name must end in .vtk, .vtp "
+               "or .vtu");
 
   if (vtk_file_format == VTK && multiproc)
     error->all(FLERR,"Dump surf/vtk legacy .vtk format does not support "

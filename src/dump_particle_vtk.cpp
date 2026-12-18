@@ -55,16 +55,21 @@ DumpParticleVTK::DumpParticleVTK(SPARTA *sparta, int narg, char **arg) :
   gx = gy = gz = -1;
 
   // determine which VTK file format from the filename extension
-  // default = legacy .vtk; .vtp = PolyData, .vtu = UnstructuredGrid
+  // .vtk = legacy, .vtp = PolyData, .vtu = UnstructuredGrid
   // multiproc (% in filename) selects the parallel XML variants
 
-  vtk_file_format = VTK;
+  vtk_file_format = -1;
   char *suffix = filename + strlen(filename) - strlen(".vtp");
   if (suffix > filename && strcmp(suffix,".vtp") == 0) {
     vtk_file_format = multiproc ? PVTP : VTP;
   } else if (suffix > filename && strcmp(suffix,".vtu") == 0) {
     vtk_file_format = multiproc ? PVTU : VTU;
+  } else if (suffix > filename && strcmp(suffix,".vtk") == 0) {
+    vtk_file_format = VTK;
   }
+  if (vtk_file_format < 0)
+    error->all(FLERR,"Dump particle/vtk file name must end in .vtk, .vtp "
+               "or .vtu");
 
   // legacy .vtk format has no per-proc support (no '%' in filename)
   // without '%', the base class already gathers all procs to proc 0

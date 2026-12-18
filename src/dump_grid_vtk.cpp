@@ -55,16 +55,17 @@ DumpGridVTK::DumpGridVTK(SPARTA *sparta, int narg, char **arg) :
 
   // determine file format from extension: .vtu / .vtk (unstructured only)
 
-  vtk_file_format = VTK;
+  vtk_file_format = -1;
   char *suffix = filename + strlen(filename) - strlen(".vtu");
   if (suffix > filename && strcmp(suffix,".vtu") == 0)
     vtk_file_format = multiproc ? PVTU : VTU;
-  else {
-    suffix = filename + strlen(filename) - strlen(".vtp");
-    if (suffix > filename && strcmp(suffix,".vtp") == 0)
-      error->all(FLERR,"Dump grid/vtk does not support .vtp; grid cells are "
-                 "volumetric, use .vtu");
-  }
+  else if (suffix > filename && strcmp(suffix,".vtk") == 0)
+    vtk_file_format = VTK;
+  else if (suffix > filename && strcmp(suffix,".vtp") == 0)
+    error->all(FLERR,"Dump grid/vtk does not support .vtp; grid cells are "
+               "volumetric, use .vtu");
+  if (vtk_file_format < 0)
+    error->all(FLERR,"Dump grid/vtk file name must end in .vtk or .vtu");
 
   if (vtk_file_format == VTK && multiproc)
     error->all(FLERR,"Dump grid/vtk legacy .vtk format does not support "
