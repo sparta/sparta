@@ -426,8 +426,8 @@ The 3 ZLIB variables work the same way for the zlib library, which the
 :doc:`dump vtk <dump_vtk>` styles use to compress binary XML files.
 They can be left blank if you do not use the -DSPARTA\_ZLIB switch
 discussed above in Step 4.  A standard zlib library usually goes by
-the name ``libz.a`` or ``libz.so`` and has an associated header file
-``zlib.h``, so ``ZLIB_LIB = -lz`` is often all that is needed.
+the name libz.a or libz.so and has an associated header file zlib.h,
+so setting ``ZLIB_LIB = -lz`` is often all that is needed.
 
 As before, if these header and library files are in the usual place on
 your machine, you may not need to set these variables.

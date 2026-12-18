@@ -345,6 +345,7 @@ libmpich
 libpng
 Libsparta
 libsparta
+libz
 LiF
 lightblue
 lightcoral
@@ -835,6 +836,7 @@ yxz
 yy
 zc
 zhi
+zlib
 zlo
 Zrotinf
 ztrunc
