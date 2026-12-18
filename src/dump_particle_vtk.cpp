@@ -84,6 +84,10 @@ DumpParticleVTK::DumpParticleVTK(SPARTA *sparta, int narg, char **arg) :
     error->all(FLERR,"Dump particle/vtk requires '*' in filename for "
                "per-timestep output");
 
+  if (multiproc && VTKWriter::percent_in_directory(filename))
+    error->all(FLERR,"Dump particle/vtk '%' must be in the file name, not in "
+               "a directory name");
+
   // locate x,y,z columns and build the list of output data arrays
 
   setup_vtk_fields();

@@ -368,6 +368,21 @@ std::vector<std::string> VTKWriter::piece_names(const char *filename,
 }
 
 /* ----------------------------------------------------------------------
+   return 1 if the '%' of filename is in its directory part: the pieces
+   would be in other directories than the summary, which lists them by
+   their names only
+------------------------------------------------------------------------- */
+
+int VTKWriter::percent_in_directory(const char *filename)
+{
+  std::string name = filename;
+  size_t percent = name.find('%');
+  size_t slash = name.find_last_of("/\\");
+  return (percent != std::string::npos && slash != std::string::npos &&
+          percent < slash) ? 1 : 0;
+}
+
+/* ----------------------------------------------------------------------
    write the mesh as a legacy VTK file (version 4.2)
    dataset = POLYDATA or UNSTRUCTURED_GRID
    binary = 1 for big-endian binary data, 0 for ASCII

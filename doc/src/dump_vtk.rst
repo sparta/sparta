@@ -106,7 +106,9 @@ If the filename also contains a "%" character, each processor writes
 its own piece file (with "%" replaced by the processor or cluster ID)
 and processor 0 writes a parallel summary file (.pvtp for .vtp pieces,
 .pvtu for .vtu pieces).  This requires the XML formats; the legacy
-.vtk format does not support "%".  Grid cells are volumetric, so dump
+.vtk format does not support "%".  The "%" must be in the file name,
+not in a directory name, as the summary file refers to the pieces in
+its own directory.  Grid cells are volumetric, so dump
 grid/vtk supports only the .vtu / .pvtu (and legacy .vtk) formats, not
 .vtp.
 

@@ -75,6 +75,10 @@ DumpSurfVTK::DumpSurfVTK(SPARTA *sparta, int narg, char **arg) :
     error->all(FLERR,"Dump surf/vtk requires '*' in filename for "
                "per-timestep output");
 
+  if (multiproc && VTKWriter::percent_in_directory(filename))
+    error->all(FLERR,"Dump surf/vtk '%' must be in the file name, not in "
+               "a directory name");
+
   ndata = size_one;
   setup_vtk_fields();
   augment_geometry_fields();

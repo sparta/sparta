@@ -89,6 +89,7 @@ class VTKWriter {
   static std::string summary_name(const char *, int64_t, int);
   static std::vector<std::string> piece_names(const char *, int, int64_t,
                                               int);
+  static int percent_in_directory(const char *);
 
  private:
   int celltype;                         // VTK cell type of all cells

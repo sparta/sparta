@@ -75,6 +75,10 @@ DumpGridVTK::DumpGridVTK(SPARTA *sparta, int narg, char **arg) :
     error->all(FLERR,"Dump grid/vtk requires '*' in filename for "
                "per-timestep output");
 
+  if (multiproc && VTKWriter::percent_in_directory(filename))
+    error->all(FLERR,"Dump grid/vtk '%' must be in the file name, not in "
+               "a directory name");
+
   // build cell-data field list from the user attributes, then append
   // the box-bound geometry columns to the packed buffer
 

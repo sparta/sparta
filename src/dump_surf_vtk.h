@@ -73,6 +73,11 @@ class DumpSurfVTK : public DumpSurf {
 
 /* ERROR/WARNING messages:
 
+E: Dump surf/vtk '%' must be in the file name, not in a directory name
+
+The parallel summary file lists the per-processor files by name, so
+they must all be in the directory of the summary file.
+
 E: Dump surf/vtk file name must end in .vtk, .vtp or .vtu
 
 The extension selects the VTK file format, see the dump vtk doc page.
