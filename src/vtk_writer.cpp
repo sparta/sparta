@@ -419,43 +419,40 @@ int VTKWriter::write_legacy(const char *file, int dataset, int binary) const
   }
 
   // cells, each as its corner count followed by its point indices
-  // like VTK, leave out the cell and data sections of an empty mesh,
-  // its reader fails on a "VERTICES 0 0" line
+  // an empty mesh has no cell section: VTK's reader fails on a
+  // "VERTICES 0 0" line, while the data sections that follow keep the
+  // array names of the mesh for a time series in ParaView
 
-  if (ncells == 0) {
-    int err = ferror(fp);
-    if (fclose(fp) || err) return 1;
-    return 0;
-  }
+  if (ncells > 0) {
+    if (dataset == POLYDATA)
+      fprintf(fp,"%s %" PRId64 " %" PRId64 "\n",polydata_section(1),
+              ncells,cellsize);
+    else
+      fprintf(fp,"CELLS %" PRId64 " %" PRId64 "\n",ncells,cellsize);
 
-  if (dataset == POLYDATA)
-    fprintf(fp,"%s %" PRId64 " %" PRId64 "\n",polydata_section(1),
-            ncells,cellsize);
-  else
-    fprintf(fp,"CELLS %" PRId64 " %" PRId64 "\n",ncells,cellsize);
-
-  for (int64_t c = 0; c < ncells; c++) {
-    const int64_t *ids = &connectivity[c*ncorner];
-    if (binary) {
-      int row[9];
-      row[0] = ncorner;
-      for (int k = 0; k < ncorner; k++) row[k+1] = (int) ids[k];
-      write_big_endian(fp,row,sizeof(int),ncorner+1);
-    } else {
-      fprintf(fp,"%d",ncorner);
-      for (int k = 0; k < ncorner; k++) fprintf(fp," %" PRId64,ids[k]);
-      fprintf(fp,"\n");
-    }
-  }
-  if (binary) fprintf(fp,"\n");
-
-  if (dataset == UNSTRUCTURED_GRID) {
-    fprintf(fp,"CELL_TYPES %" PRId64 "\n",ncells);
     for (int64_t c = 0; c < ncells; c++) {
-      if (binary) write_big_endian(fp,&celltype,sizeof(int),1);
-      else fprintf(fp,"%d\n",celltype);
+      const int64_t *ids = &connectivity[c*ncorner];
+      if (binary) {
+        int row[9];
+        row[0] = ncorner;
+        for (int k = 0; k < ncorner; k++) row[k+1] = (int) ids[k];
+        write_big_endian(fp,row,sizeof(int),ncorner+1);
+      } else {
+        fprintf(fp,"%d",ncorner);
+        for (int k = 0; k < ncorner; k++) fprintf(fp," %" PRId64,ids[k]);
+        fprintf(fp,"\n");
+      }
     }
     if (binary) fprintf(fp,"\n");
+
+    if (dataset == UNSTRUCTURED_GRID) {
+      fprintf(fp,"CELL_TYPES %" PRId64 "\n",ncells);
+      for (int64_t c = 0; c < ncells; c++) {
+        if (binary) write_big_endian(fp,&celltype,sizeof(int),1);
+        else fprintf(fp,"%d\n",celltype);
+      }
+      if (binary) fprintf(fp,"\n");
+    }
   }
 
   // point data, then cell data, each as one field of named arrays

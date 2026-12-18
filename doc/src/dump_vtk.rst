@@ -141,6 +141,12 @@ The legacy .vtk format stores the cell lists as 32-bit integers, so a
 legacy file can hold at most about 2 billion points or cell list
 entries; use an XML format for larger meshes.
 
+A snapshot with no particles, grid cells or surface elements still
+lists its data arrays, so a time series keeps them in ParaView.  The
+exception is an ASCII legacy file: VTK's reader drops all arrays of an
+empty mesh from it, so use binary or an XML format if snapshots can be
+empty, e.g. a particle dump on step 0 before any particle is inserted.
+
 For dump grid/vtk, split grid cells (cells cut by a surface into
 multiple sub-cells) are written as multiple VTK cells that share the
 same bounding box, since each sub-cell occupies the same box as its
