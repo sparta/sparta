@@ -33,11 +33,11 @@ dump surf/vtk command
 
 .. code-block:: SPARTA
 
-   dump 1 particle/vtk 100 dump.*.vtu all x y z vx vy vz
+   dump 1 particle/vtk all 100 dump.*.vtu id type x y z vx vy vz
 
-   dump 2 grid/vtk 100 tmp.grid.*.vtu all id proc vol
+   dump 2 grid/vtk all 100 tmp.grid.*.vtu id proc vol
 
-   dump 3 surf/vtk 100 tmp.surf.%.*.vtp all id type
+   dump 3 surf/vtk all 100 tmp.surf.%.*.vtp id type
 
 **Description:**
 
