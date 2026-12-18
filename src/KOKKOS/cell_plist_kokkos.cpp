@@ -37,8 +37,8 @@ static int flat_capacity(const int count, const double extra, const int pad)
 void CellPList::realloc_dense(int n, int w)
 {
   flat = 0;
-  d_flat = DAT::t_int_1d();
-  d_offset = t_plist_offset_1d();
+  d_flat = DAT::t_int_1d("particle:dummy_flat",w+1);
+  d_offset = t_plist_offset_1d("particle:dummy_offset",n+1);
   ncell = nchunk = nslot = 0;
   d_dense = DAT::t_int_2d_big();
   MemKK::realloc_kokkos(d_dense,"particle:plist",n,w);
@@ -49,6 +49,10 @@ void CellPList::realloc_dense(int n, int w)
 void CellPList::grow_dense(int n, int w)
 {
   Kokkos::resize(d_dense,n,w);
+  if (int(d_offset.extent(0)) < n+1)
+    d_offset = t_plist_offset_1d("particle:dummy_offset",n+1);
+  if (int(d_flat.extent(0)) < w+1)
+    d_flat = DAT::t_int_1d("particle:dummy_flat",w+1);
 }
 
 /* ----------------------------------------------------------------------

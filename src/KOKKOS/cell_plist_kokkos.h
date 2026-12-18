@@ -102,6 +102,9 @@ struct CellPList {
   }
 
   // dense layout: (re)allocate, contents not preserved
+  //   the unused flat views are allocated, not left null: the compiler may
+  //   hoist the flat branch's d_offset(b) load above the "if (flat)", and a
+  //   load through a null view faults the GPU (MI300A, ROCm 6.4)
   void realloc_dense(int n, int w);
 
   // dense layout: grow, contents preserved
@@ -177,11 +180,14 @@ struct CellSlots {
                    int extra_in = 0, int dense_width = -1) {
     flat = plist.flat;
     if (!flat) {
-      d_flat = t_flat();
-      d_offset = t_plist_offset_1d();
       extra = 0;
       const int w = (dense_width >= 0) ? dense_width :
         int(plist.d_dense.extent(1)) + extra_in;
+      // keep the unused flat views non-null, see CellPList::realloc_dense
+      if (int(d_offset.extent(0)) < n+1 || int(d_flat.extent(0)) < w+1) {
+        d_offset = t_plist_offset_1d("collide:dummy_offset",n+1);
+        d_flat = t_flat("collide:dummy_flat",w+1);
+      }
       if (int(d_dense.extent(0)) < n || int(d_dense.extent(1)) < w) {
         d_dense = t_dense();
         d_dense = t_dense(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),n,w);
@@ -272,9 +278,11 @@ struct CellGroupSlots {
     flat = plist.flat;
     ngroup = ngroup_in;
     if (!flat) {
-      d_flat = t_flat();
-      d_offset = t_plist_offset_1d();
       const int w = plist.d_dense.extent(1);
+      if (int(d_offset.extent(0)) < n+1 || int(d_flat.extent(0)) < w+1) {
+        d_offset = t_plist_offset_1d("collide:dummy_offset",n+1);
+        d_flat = t_flat("collide:dummy_flat",w+1);
+      }
       if (int(d_dense.extent(0)) < n || int(d_dense.extent(1)) < ngroup ||
           int(d_dense.extent(2)) < w) {
         d_dense = t_dense();
