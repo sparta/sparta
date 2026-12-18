@@ -34,8 +34,6 @@ env:
 # enable the FFT package (PKG_FFT). All jobs except for bigbig and
 # kokkos-stubs run ctest; kokkos-stubs only compiles KOKKOS against the
 # MPI STUBS, a combination no other job builds.
-# The mpi job also enables the VTK package (PKG_VTK) and runs its
-# examples/vtk tests.
 # The mpi-kokkos-exact job runs the regression tests under KOKKOS
 # ("-k on -sf kk") using the Serial backend and SPARTA_KOKKOS_EXACT so results
 # match the non-KOKKOS gold-standard logs. It uses a real MPI build so the
@@ -155,7 +153,6 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DPKG_FFT=ON \
           -DPKG_PYTHON=ON \
-          -DPKG_VTK=ON \
           ../cmake
 
     - name: Build

@@ -179,7 +179,7 @@ this keyword has no further effect.
 ----------
 
 
-The *binary* keyword applies only to the :doc:`dump particle/vtk, dump grid/vtk, and dump surf/vtk <dump_vtk>` styles of the VTK package.  If specified as *yes*\ ,
+The *binary* keyword applies only to the :doc:`dump particle/vtk, dump grid/vtk, and dump surf/vtk <dump_vtk>` styles.  If specified as *yes*\ ,
 the VTK data is written in compact binary form; if *no* (the default), it is
 written as ASCII which is human-readable but typically requires larger file
 sizes than binary. This is a per-dump setting because the VTK styles select

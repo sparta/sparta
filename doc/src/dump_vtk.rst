@@ -47,9 +47,8 @@ data in a native VTK file format that can be visualized directly in
 ParaView or VisIt, without the offline conversion done by the scripts
 in the tools/paraview directory.
 
-They are part of the VTK package.  SPARTA writes the VTK files itself,
-so no VTK library is needed.  See the `Section 2.2 <Section_packages.html#VTK>`_ doc page for how to build SPARTA with
-the VTK package.
+SPARTA writes the VTK files itself, so these styles are always
+available and need no VTK library.
 
 The geometry written for each style is:
 
@@ -116,10 +115,6 @@ For dump particle/vtk the :doc:`dump\_modify <dump_modify>` *region* and
 *thresh* keywords are also supported, exactly as for :doc:`dump particle <dump>`, to restrict which particles are written.
 
 **Restrictions:**
-
-These styles are part of the VTK package.  They are only enabled if
-SPARTA was built with that package.  See the `Section 2.2 <Section_packages.html#VTK>`_ doc page for details.  The
-VTK package must be built with CMake.
 
 The legacy .vtk format stores the cell lists as 32-bit integers, so a
 legacy file can hold at most about 2 billion points or cell list

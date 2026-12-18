@@ -211,17 +211,6 @@ endif()
   # PKG_KOKKOS depends on BUILD_KOKKOS
   set(BUILD_KOKKOS ON)
 endif()
-
-if(PKG_VTK)
-  set(TARGET_SPARTA_PKG_VTK pkg_vtk)
-  list(APPEND TARGET_SPARTA_PKGS ${TARGET_SPARTA_PKG_VTK})
-  set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DSPARTA_VTK
-                                       ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
-  # the examples/vtk regression suite requires the VTK dump styles
-  if(SPARTA_ENABLE_TESTING)
-    set(SPARTA_ENABLED_TEST_SUITES ${SPARTA_ENABLED_TEST_SUITES} "vtk")
-  endif()
-endif()
 # ################### END PROCESS PKGS ####################
 
 # ################### BEGIN PROCESS TPLS ####################

@@ -28,10 +28,6 @@ sparta_option(
 sparta_option(
   PKG_PYTHON "Enable or disable sparta python package. Default: OFF." OFF
   SPARTA_PKG_LIST)
-
-sparta_option(
-  PKG_VTK "Enable or disable sparta vtk dump package. Default: OFF." OFF
-  SPARTA_PKG_LIST)
 # ######### END   SPARTA OPTIONAL DEPENDENCIES ##########
 
 # ######### BEGIN SPARTA TPL DEPENDENCIES ##########

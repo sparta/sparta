@@ -57,8 +57,9 @@ if(SPARTA_ENABLE_TESTING)
       "mfp_mct"
       "optmove"
       "torque"
-      "forcing")
-  # suites whose inputs need an optional package (fft, python, vtk) are
+      "forcing"
+      "vtk")
+  # suites whose inputs need an optional package (fft, python) are
   # added in common/process/sparta_build_options.cmake when it is enabled
 
   # Tests that are not run.  Every other input in an enabled suite runs, in
@@ -75,18 +76,6 @@ if(SPARTA_ENABLE_TESTING)
   )
   # Tests that read files another test writes run after it; see
   # sparta_test_chain() in examples/CMakeLists.txt.
-
-  # When running the KOKKOS regression tests (SPARTA_KOKKOS_EXACT, run with
-  # "-k on -sf kk"), skip the inputs that use features which are not yet
-  # KOKKOS-enabled and would error out at run time. These tests still run in
-  # the non-KOKKOS configurations.
-  if(SPARTA_KOKKOS_EXACT)
-    list(APPEND SPARTA_DISABLED_TESTS
-        # VTK dump styles have no KOKKOS variant
-        "in.vtk"
-        "in.vtk.3d"
-    )
-  endif()
 
   list(APPEND __DEFAULT_MPI_RANKS "1")
   list(APPEND __DEFAULT_MPI_RANKS "4")

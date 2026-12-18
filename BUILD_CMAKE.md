@@ -55,8 +55,6 @@ so `-g` is only used for `RelWithDebInfo` and `Debug` builds:
   * Whether to enable the SPARTA KOKKOS package.
 * PKG_MPI_STUBS
   * Whether to enable the SPARTA MPI_STUBS package.
-* PKG_VTK
-  * Whether to enable the SPARTA VTK dump package.
 
 ## Third Party Library (TPL) options
 * BUILD_KOKKOS

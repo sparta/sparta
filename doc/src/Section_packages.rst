@@ -58,8 +58,6 @@ and use the package:
 +---------------------+-------------------------------+-----------------------------------------------------------+-----------------------------------------------------+------------+
 | `KOKKOS <#KOKKOS>`_ | Kokkos-enabled styles         | `Section 5.3 <Section_accelerate.html#acc_3>`_            | `Benchmarks <https://sparta.github.io/bench.html>`_ |\-          |
 +---------------------+-------------------------------+-----------------------------------------------------------+-----------------------------------------------------+------------+
-| `VTK <#VTK>`_       | native VTK-format dump output | :doc:`dump particle/vtk <dump_vtk>`                       |\-                                                   | ext        |
-+---------------------+-------------------------------+-----------------------------------------------------------+-----------------------------------------------------+------------+
 
 
 ----------
@@ -258,60 +256,6 @@ To uninstall (disable) the KOKKOS package:
 * `Section 2.6 -pk kokkos <Section_start.html#start_7>`_
 * :doc:`package kokkos <package>`
 * `Benchmarks page <https://sparta.github.io/bench.html>`_ of web site
-
-
-----------
-
-
-.. raw:: html
-
-   <span id="VTK"></span>
-
-VTK package
------------
-
-**Contents:**
-
-Dump styles that write native VTK files (legacy .vtk, XML .vtp/.vtu,
-and their parallel .pvtp/.pvtu variants) for direct visualization of
-SPARTA data in ParaView or VisIt. The package adds three dump styles:
-"particle/vtk", "grid/vtk", and "surf/vtk", which write particles as
-points, grid cells as voxels/pixels, and surface elements as
-triangles/lines, respectively, with requested per-particle, per-grid,
-or per-surf attributes attached as data arrays.
-
-SPARTA writes the VTK files itself, so the package needs no external
-library; the files can be read by any `VTK <https://vtk.org>`_-based
-tool. It is distinct from the "tools/paraview" Python converters, which
-post-process existing SPARTA dump files rather than writing VTK
-directly.
-
-IMPORTANT NOTE: The VTK package must be built using CMake. GNU Makefile
-builds are not supported.
-
-**Install or un-install with CMake:**
-
-Enable the package:
-
-
-.. parsed-literal::
-
-   cd build
-   cmake -C /path/to/sparta/cmake/presets/machine.cmake   -DPKG_VTK=ON /path/to/sparta/cmake
-   make
-
-To uninstall (disable) the VTK package:
-
-
-.. parsed-literal::
-
-   cmake -C /path/to/sparta/cmake/presets/machine.cmake   -DPKG_VTK=OFF /path/to/sparta/cmake
-   make
-
-**Supporting info:**
-
-* src/VTK: filenames -> commands
-* :doc:`dump particle/vtk, dump grid/vtk, dump surf/vtk <dump_vtk>`
 
 
 .. _sws: https://sparta.github.io
