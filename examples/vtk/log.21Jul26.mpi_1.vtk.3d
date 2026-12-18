@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 1 MPI task(s)
 # 3d flow around a sphere, writing native VTK dump files
 # exercises dump grid/vtk (voxels) and surf/vtk (triangles) in 3d
@@ -13,12 +13,12 @@ create_box  -2 2 -2 2 -2 2
 Created orthogonal box = (-2 -2 -2) to (2 2 2)
 create_grid 20 20 20
 Created 8000 child grid cells
-  CPU time = 0.00345399 secs
-  create/ghost percent = 39.7853 60.2147
+  CPU time = 0.0019251 secs
+  create/ghost percent = 45.7439 54.2561
 balance_grid rcb cell
 Balance grid migrated 0 cells
-  CPU time = 0.00193998 secs
-  reassign/sort/migrate/ghost percent = 33.2581 1.70414 7.43957 57.5982
+  CPU time = 0.00118059 secs
+  reassign/sort/migrate/ghost percent = 45.4259 1.87143 5.99394 46.7088
 
 global      nrho 1.0 fnum 0.0005
 
@@ -36,10 +36,10 @@ read_surf   data.sphere
   7256 304 440 = cells outside/inside/overlapping surfs
   440 = surf cells with 1,2,etc splits
   59.8617 59.8617 = cell-wise and global flow volume
-  CPU time = 0.0207003 secs
-  read/check/sort/surf2grid/ghost/inout/particle percent = 2.97476 6.76615 0.807587 53.7693 35.6822 2.85146 0.00119322
-  surf2grid time = 0.0111304 secs
-  map/comm1/comm2/comm3/comm4/split percent = 17.6285 2.73838 6.47447 1.32767 3.14001 65.7691
+  CPU time = 0.0135096 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 4.29194 6.01716 0.773426 55.6226 33.2949 2.10808 0.00356043
+  surf2grid time = 0.0075144 secs
+  map/comm1/comm2/comm3/comm4/split percent = 13.0714 2.85238 4.52093 1.44026 1.74444 74.1118
 surf_collide 1 diffuse 300.0 0.0
 surf_modify all collide 1
 
@@ -54,6 +54,9 @@ dump        1 particle/vtk air 250 tmp.particle3d.*.vtu id type x y z
 dump        2 grid/vtk     all 250 tmp.grid3d.*.vtu     id proc vol
 dump        3 surf/vtk     all 250 tmp.surf3d.*.vtu     id type
 
+# binary output, zlib compressed if SPARTA was built with zlib
+dump_modify 2 binary yes
+
 stats       250
 stats_style step cpu np
 run         250
@@ -61,23 +64,25 @@ Memory usage per proc in Mbytes:
   particles (ave,min,max) = 0 0 0
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
   surf      (ave,min,max) = 0.151062 0.151062 0.151062
+  modify    (ave,min,max) = 0 0 0
   total     (ave,min,max) = 1.66486 1.66486 1.66486
 Step CPU Np 
        0            0        0 
-     250   0.95651247    66985 
-Loop time of 0.956522 on 1 procs for 250 steps with 66985 particles
-Performance: 261.364 timesteps/s, 17.507 Mparticle-step/s
+     250   0.61364177    66985 
+Loop time of 0.613675 on 1 procs for 250 steps with 66985 particles
+Performance: 407.382 timesteps/s, 27.288 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.55218    | 0.55218    | 0.55218    |   0.0 | 57.73
-Coll    | 0.074845   | 0.074845   | 0.074845   |   0.0 |  7.82
-Sort    | 0.091573   | 0.091573   | 0.091573   |   0.0 |  9.57
-Comm    | 0.0029043  | 0.0029043  | 0.0029043  |   0.0 |  0.30
-Modify  | 0.062262   | 0.062262   | 0.062262   |   0.0 |  6.51
-Output  | 0.1723     | 0.1723     | 0.1723     |   0.0 | 18.01
-Other   |            | 0.0004591  |            |       |  0.05
+Move    | 0.34767    | 0.34767    | 0.34767    |   0.0 | 56.65
+Coll    | 0.052443   | 0.052443   | 0.052443   |   0.0 |  8.55
+Sort    | 0.042317   | 0.042317   | 0.042317   |   0.0 |  6.90
+Comm    | 0.0018541  | 0.0018541  | 0.0018541  |   0.0 |  0.30
+Modify  | 0.031866   | 0.031866   | 0.031866   |   0.0 |  5.19
+Output  | 0.13708    | 0.13708    | 0.13708    |   0.0 | 22.34
+MPI Sync| 0.00035765 | 0.00035765 | 0.00035765 |   0.0 |  0.06
+Other   |            | 8.54e-05   |            |       |  0.01
 
 Particle moves    = 12342690 (12.3M)
 Cells touched     = 18442070 (18.4M)
@@ -93,7 +98,7 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 1.29037e+07
+Particle-moves/CPUsec/proc: 2.01127e+07
 Particle-moves/step: 49370.8
 Cell-touches/particle/step: 1.49417
 Particle comm iterations/step: 1

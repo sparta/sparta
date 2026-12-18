@@ -18,7 +18,8 @@ Run (serial or parallel):
 Each run writes a series of per-timestep files:
 
   tmp.particle.*.vtu   particle points with id/type/velocity point data
-  tmp.grid.*.vtu       grid cells (pixels in 2d, voxels in 3d) with cell data
+  tmp.grid.*.vtu       grid cells (pixels in 2d, voxels in 3d) with cell data;
+                       in 2d also flow fields averaged between dumps
   tmp.surf.*.vtp       surface elements (lines in 2d, triangles in 3d)
 
 For a parallel run, add a '%' to the file name (e.g. tmp.grid.%.*.vtu)
@@ -29,3 +30,14 @@ Open any of the .vtu/.vtp/.pvtu/.pvtp files in ParaView.  Color the
 grid cells by "proc" to see the domain decomposition, or by "vol" to
 see the flow volume; color particles by "type"; use the velocity "v"
 vector for glyphs.
+
+The 2d grid cells also hold the flow fields of fix ave/grid, averaged
+over 25 samples between dumps (all zero at step 0, before the first
+average), as arrays named after the fix columns:
+
+  f_avg[1]   number density (nrho)
+  f_avg[2]   mass density (massrho)
+  f_avg[3]   x stream velocity (u)
+  f_avg[4]   y stream velocity (v)
+  f_avg[5]   thermal temperature (compute thermal/grid temp)
+  f_avg[6]   thermal pressure (compute thermal/grid press)
