@@ -105,6 +105,14 @@ before running cmake.
   * Path to ParaView bin directory containing pvbatch and pvpython.
 * SPARTA_PARAVIEW_MPIEXEC
   * Path to program used to start ParaView mpi jobs, typically mpiexec in SPARTA_PARAVIEW_BIN_DIR.
+* SPARTA_ENABLE_VTK_READBACK_TESTING
+  * Add a test that writes every VTK dump style, format and encoding and
+    reads the files back with the readers of the vtk Python package
+    (`pip install --no-deps vtk` is enough), at 1 and 4 MPI ranks.
+    Default: OFF.
+* SPARTA_VTK_READBACK_PYTHON
+  * Python interpreter that has the vtk package, e.g. that of a virtual
+    environment. Default: the Python that CMake finds.
 * SPARTA_DSMC_TESTING_PATH
   * Add tests in SPARTA_DSMC_TESTING_PATH/examples to be run via ctest.
   * Run all tests via SPARTA_DSMC_TESTING_PATH/regression.py.

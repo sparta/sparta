@@ -35,7 +35,10 @@ env:
 # kokkos-stubs run ctest; kokkos-stubs only compiles KOKKOS against the
 # MPI STUBS, a combination no other job builds.
 # The mpi job also enables zlib (BUILD_ZLIB), so the binary grid dump of
-# examples/vtk/in.vtk.3d is compressed there and uncompressed elsewhere.
+# examples/vtk/in.vtk.3d is compressed there and uncompressed elsewhere,
+# and runs the VTK read-back test, which reads every VTK dump format back
+# with the latest vtk Python package, so a VTK release whose readers stop
+# accepting SPARTA's files fails here.
 # The mpi-kokkos-exact job runs the regression tests under KOKKOS
 # ("-k on -sf kk") using the Serial backend and SPARTA_KOKKOS_EXACT so results
 # match the non-KOKKOS gold-standard logs. It uses a real MPI build so the
@@ -122,8 +125,8 @@ jobs:
       uses: actions/cache@v6
       with:
         path: /var/cache/apt/archives
-        key: apt-archives-ubuntu-24.04-openmpi-python3-zlib-ccache-${{ steps.week.outputs.week }}
-        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-zlib-ccache
+        key: apt-archives-ubuntu-24.04-openmpi-python3-venv-zlib-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-venv-zlib-ccache
 
     - name: Cache ccache
       uses: actions/cache@v6
@@ -140,10 +143,27 @@ jobs:
         # sudo resets the environment, so set DEBIAN_FRONTEND on the command
         sudo DEBIAN_FRONTEND=noninteractive apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-          openmpi-bin libopenmpi-dev python3-dev zlib1g-dev ccache
+          openmpi-bin libopenmpi-dev python3-dev python3-venv zlib1g-dev \
+          ccache
         # drop .debs of versions the mirror no longer has, so the cache
         # carried from week to week does not keep growing
         sudo apt-get autoclean
+
+    # The vtk wheel and its dependencies, for the VTK read-back test; the
+    # weekly key keeps the downloads while pip still installs the latest
+    # vtk release
+    - name: Cache pip downloads
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-vtk-${{ steps.week.outputs.week }}
+        restore-keys: pip-vtk-
+
+    - name: Install the vtk Python package
+      run: |
+        python3 -m venv "$HOME/vtkenv"
+        # the readers need no numpy or matplotlib, the dependencies of vtk
+        "$HOME/vtkenv/bin/pip" install --no-deps vtk
 
     - name: Configure
       run: |
@@ -156,6 +176,8 @@ jobs:
           -DPKG_FFT=ON \
           -DPKG_PYTHON=ON \
           -DBUILD_ZLIB=ON \
+          -DSPARTA_ENABLE_VTK_READBACK_TESTING=ON \
+          -DSPARTA_VTK_READBACK_PYTHON="$HOME/vtkenv/bin/python" \
           ../cmake
 
     - name: Build
