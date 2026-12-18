@@ -91,10 +91,11 @@ SPARTA is built without zlib by default, so binary XML files are
 written uncompressed.  Building with zlib reduces their size: their
 data is then compressed, as VTK's own writers do by default.  With
 CMake, build with ``-DBUILD_ZLIB=ON``; with the GNU Makefiles, add
-``-DSPARTA_ZLIB`` to ``SPARTA_INC`` and ``-lz`` to the libraries in
-your Makefile.machine.  Grid data typically compresses to about a
-fifth; particle data, with its random positions and velocities, only to
-about two thirds, at several times the cost of writing it uncompressed.
+``-DSPARTA_ZLIB`` to ``SPARTA_INC`` and set ``ZLIB_LIB = -lz`` in your
+Makefile.machine (see `Section 2.2 <Section_start.html#start_2>`_).
+Grid data typically compresses to about a fifth; particle data, with
+its random positions and velocities, only to about two thirds, at
+several times the cost of writing it uncompressed.
 The :doc:`dump\_modify <dump_modify>` *compress* keyword turns
 compression off or on per dump.
 

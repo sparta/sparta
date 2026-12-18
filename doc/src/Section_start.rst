@@ -234,7 +234,7 @@ SPARTA with a PNG library, as described below.
 
 If you use -DSPARTA\_ZLIB, the VTK dump styles of the :doc:`dump vtk
 <dump_vtk>` command compress binary XML files with zlib.  You must
-then also link SPARTA with the zlib library (-lz).
+then also link SPARTA with the zlib library, as described below.
 
 If you use -DSPARTA\_FFMPEG, the :doc:`dump movie <dump_image>` command
 will be available to support on-the-fly generation of rendered movies
@@ -422,6 +422,13 @@ have on your platform, you'll need to set the appropriate JPG\_INC,
 JPG\_PATH, and JPG\_LIB variables, so that the compiler and linker can
 find it.
 
+The 3 ZLIB variables work the same way for the zlib library, which the
+:doc:`dump vtk <dump_vtk>` styles use to compress binary XML files.
+They can be left blank if you do not use the -DSPARTA\_ZLIB switch
+discussed above in Step 4.  A standard zlib library usually goes by
+the name ``libz.a`` or ``libz.so`` and has an associated header file
+``zlib.h``, so ``ZLIB_LIB = -lz`` is often all that is needed.
+
 As before, if these header and library files are in the usual place on
 your machine, you may not need to set these variables.
 
@@ -596,6 +603,7 @@ that turn on ifdefs within the SPARTA code.  The options that are currently reco
 * -DSPARTA\_GZIP
 * -DSPARTA\_JPEG
 * -DSPARTA\_PNG
+* -DSPARTA\_ZLIB
 * -DSPARTA\_FFMPEG
 * -DSPARTA\_MAP
 * -DSPARTA\_UNORDERED\_MAP
@@ -613,6 +621,10 @@ image files respectively. If not, it will only be able to write out
 PPM image files.  For JPEG files, you must also link SPARTA with a
 JPEG library, as described below.  For PNG files, you must also link
 SPARTA with a PNG library, as described below.
+
+If you use -DSPARTA\_ZLIB, the VTK dump styles of the :doc:`dump vtk
+<dump_vtk>` command compress binary XML files with zlib; with CMake,
+select the ZLIB TPL described below rather than setting it yourself.
 
 If you use -DSPARTA\_FFMPEG, the :doc:`dump movie <dump_image>` command
 will be available to support on-the-fly generation of rendered movies
@@ -834,6 +846,16 @@ If you'd like to use a custom jpeg or png installation, please see
 https://cmake.org/cmake/help/v3.12/module/FindJPEG.html or
 https://cmake.org/cmake/help/v3.12/module/FindPNG.html. Note that these
 documentation links are for CMake version 3.12.
+
+A third TPL, ZLIB, lets the :doc:`dump vtk <dump_vtk>` styles
+compress their binary XML files, which typically shrinks grid data to
+about a fifth.  It adds -DSPARTA\_ZLIB and links SPARTA with the zlib
+that CMake finds:
+
+
+.. parsed-literal::
+
+   cmake -DBUILD_ZLIB=ON /path/to/sparta/cmake
 
 **Step 9**
 
