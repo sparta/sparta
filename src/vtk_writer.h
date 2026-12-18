@@ -56,6 +56,7 @@ class VTKWriter {
 
   VTKWriter(int, int);
   int add_array(const std::string &, int, int, int);
+  void reserve(int64_t);
   void clear();
 
   // append one point, one cell, or values to array iarray

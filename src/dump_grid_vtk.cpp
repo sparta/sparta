@@ -211,7 +211,11 @@ void DumpGridVTK::init_style()
 // the VTK writer manages its own files; see dump_particle_vtk.cpp
 void DumpGridVTK::openfile() {}
 
-void DumpGridVTK::write_header(bigint) { n_calls_ = 0; }
+void DumpGridVTK::write_header(bigint ndump)
+{
+  n_calls_ = 0;
+  vtk->reserve(ndump);
+}
 
 /* ----------------------------------------------------------------------
    pack the user data columns via the inherited pack functions, then pack

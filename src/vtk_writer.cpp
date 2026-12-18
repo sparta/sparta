@@ -258,18 +258,38 @@ int VTKWriter::add_array(const std::string &name, int type, int ncomp,
 }
 
 /* ----------------------------------------------------------------------
-   drop all points, cells and array values, keep the array definitions
+   allocate the mesh of n cells at once, each with ncorner points of its
+   own as the dumps add them, so it does not grow by reallocation
+------------------------------------------------------------------------- */
+
+void VTKWriter::reserve(int64_t n)
+{
+  points.reserve(3*ncorner*n);
+  connectivity.reserve(ncorner*n);
+  for (size_t k = 0; k < arrays.size(); k++) {
+    Array &a = arrays[k];
+    int64_t ntuple = (a.location == POINT_DATA) ? ncorner*n : n;
+    if (a.type == FLOAT64) a.d.reserve(ntuple*a.ncomp);
+    else if (a.type == INT64) a.i.reserve(ntuple*a.ncomp);
+    else a.s.reserve(ntuple);
+  }
+}
+
+/* ----------------------------------------------------------------------
+   drop all points, cells and array values and free their memory, keep
+   the array definitions; a dump keeps its writer from one snapshot to
+   the next, so clear() alone would hold the largest mesh for the run
 ------------------------------------------------------------------------- */
 
 void VTKWriter::clear()
 {
   npoints = ncells = 0;
-  points.clear();
-  connectivity.clear();
+  std::vector<double>().swap(points);
+  std::vector<int64_t>().swap(connectivity);
   for (size_t k = 0; k < arrays.size(); k++) {
-    arrays[k].d.clear();
-    arrays[k].i.clear();
-    arrays[k].s.clear();
+    std::vector<double>().swap(arrays[k].d);
+    std::vector<int64_t>().swap(arrays[k].i);
+    std::vector<std::string>().swap(arrays[k].s);
   }
 }
 

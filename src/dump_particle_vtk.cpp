@@ -181,14 +181,19 @@ void DumpParticleVTK::init_style()
 /* ----------------------------------------------------------------------
    the VTK writer manages its own files, so suppress the base class's
    FILE* handling: openfile() is a no-op (fp stays NULL and Dump::write()
-   skips its fflush/fclose), and write_header() only resets the per-snapshot
-   accumulation counter (it is called once per snapshot on the filewriter,
-   just before Dump::gather_and_write() drives write_data()).
+   skips its fflush/fclose), and write_header() resets the per-snapshot
+   accumulation counter and allocates the mesh for the ndump entries of
+   the file (it is called once per snapshot on the filewriter, just before
+   Dump::gather_and_write() drives write_data()).
 ------------------------------------------------------------------------- */
 
 void DumpParticleVTK::openfile() {}
 
-void DumpParticleVTK::write_header(bigint) { n_calls_ = 0; }
+void DumpParticleVTK::write_header(bigint ndump)
+{
+  n_calls_ = 0;
+  vtk->reserve(ndump);
+}
 
 /* ----------------------------------------------------------------------
    accumulate the rows of all procs in my cluster, write the files once
