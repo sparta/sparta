@@ -44,6 +44,14 @@ DumpParticleVTK::DumpParticleVTK(SPARTA *sparta, int narg, char **arg) :
 
   n_calls_ = 0;
   vtk = NULL;
+
+  // binary XML data is zlib compressed by default if SPARTA has zlib
+
+#ifdef SPARTA_ZLIB
+  compress = 1;
+#else
+  compress = 0;
+#endif
   gx = gy = gz = -1;
 
   // determine which VTK file format from the filename extension
@@ -241,7 +249,7 @@ void DumpParticleVTK::write_files()
   int flag;
   if (vtk_file_format == VTK) flag = vtk->write_legacy(file.c_str(),dataset,
                                                        binary);
-  else flag = vtk->write_xml(file.c_str(),dataset,binary);
+  else flag = vtk->write_xml(file.c_str(),dataset,binary,compress);
   if (flag == 2)
     error->one(FLERR,"Dump particle/vtk mesh is too large for the legacy "
                ".vtk format; use .vtu or .vtp");
@@ -276,6 +284,18 @@ int DumpParticleVTK::modify_param(int narg, char **arg)
     if (strcmp(arg[1],"yes") == 0) binary = 1;
     else if (strcmp(arg[1],"no") == 0) binary = 0;
     else error->all(FLERR,"Illegal dump_modify command");
+    return 2;
+  }
+  if (strcmp(arg[0],"compress") == 0) {
+    if (narg < 2) error->all(FLERR,"Illegal dump_modify command");
+    if (strcmp(arg[1],"yes") == 0) compress = 1;
+    else if (strcmp(arg[1],"no") == 0) compress = 0;
+    else error->all(FLERR,"Illegal dump_modify command");
+#ifndef SPARTA_ZLIB
+    if (compress)
+      error->all(FLERR,"Dump_modify compress yes requires SPARTA to be "
+                 "built with zlib");
+#endif
     return 2;
   }
   return DumpParticle::modify_param(narg,arg);

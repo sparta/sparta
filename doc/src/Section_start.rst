@@ -213,6 +213,7 @@ within the SPARTA code.  The options that are currently recognized are:
 * -DSPARTA\_GZIP
 * -DSPARTA\_JPEG
 * -DSPARTA\_PNG
+* -DSPARTA\_ZLIB
 * -DSPARTA\_FFMPEG
 * -DSPARTA\_MAP
 * -DSPARTA\_UNORDERED\_MAP
@@ -230,6 +231,10 @@ image files respectively. If not, it will only be able to write out
 PPM image files.  For JPEG files, you must also link SPARTA with a
 JPEG library, as described below.  For PNG files, you must also link
 SPARTA with a PNG library, as described below.
+
+If you use -DSPARTA\_ZLIB, the VTK dump styles of the :doc:`dump vtk
+<dump_vtk>` command compress binary XML files with zlib.  You must
+then also link SPARTA with the zlib library (-lz).
 
 If you use -DSPARTA\_FFMPEG, the :doc:`dump movie <dump_image>` command
 will be available to support on-the-fly generation of rendered movies

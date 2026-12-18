@@ -160,6 +160,8 @@ installed on your machine:
   for the FFT package)
 * JPEG and PNG libraries (``BUILD_JPEG``, ``BUILD_PNG``, for the
   :doc:`dump image <dump_image>` command)
+* zlib (``BUILD_ZLIB``, to compress binary XML files of the
+  :doc:`dump vtk <dump_vtk>` styles)
 * Python (``PKG_PYTHON``, for the PYTHON package; also used to run the
   tests)
 * CUDA, HIP, SYCL, OpenMP, or hwloc, when the KOKKOS package is

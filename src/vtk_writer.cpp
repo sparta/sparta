@@ -17,12 +17,23 @@
 #include "stdlib.h"
 #include "spatype.h"      // limits.h, inttypes.h with PRId64
 
+#ifdef SPARTA_ZLIB
+#include <zlib.h>
+#endif
+
 using namespace SPARTA_NS;
 
 // number of values per line in ASCII output
 
 #define LEGACY_PER_LINE 9
 #define XML_PER_LINE 6
+
+// zlib compression of binary XML data, in blocks of BLOCKSIZE bytes as
+// vtkZLibDataCompressor writes them; level 1 compresses grid data almost
+// as well as zlib's default level 6 (4.8x vs 5.7x)
+
+#define BLOCKSIZE 32768
+#define ZLIB_LEVEL 1
 
 /* ----------------------------------------------------------------------
    local helpers
@@ -165,6 +176,59 @@ class Base64 {
     }
   }
 };
+
+/* ----------------------------------------------------------------------
+   write nbytes of data as the content of a binary XML DataArray
+   uncompressed: base64 of a UInt64 byte count followed by the data
+   zlib: base64 of the UInt64 header [# of blocks, block size, size of
+     the last block if partial else 0, compressed size of each block],
+     then base64 of the compressed blocks, as two separate streams
+   return 1 if zlib fails to compress, else 0
+------------------------------------------------------------------------- */
+
+static int write_binary(FILE *fp, const void *data, uint64_t nbytes,
+                         int compress)
+{
+#ifdef SPARTA_ZLIB
+  if (compress) {
+    const unsigned char *in = (const unsigned char *) data;
+    uint64_t nblocks = (nbytes + BLOCKSIZE-1) / BLOCKSIZE;
+    std::vector<uint64_t> header(3+nblocks);
+    header[0] = nblocks;
+    header[1] = BLOCKSIZE;
+    header[2] = nbytes % BLOCKSIZE;
+
+    std::vector<unsigned char> out;
+    for (uint64_t b = 0; b < nblocks; b++) {
+      uLong n = (b < nblocks-1 || header[2] == 0) ? BLOCKSIZE : header[2];
+      uLongf ncomp = compressBound(n);
+      size_t offset = out.size();
+      out.resize(offset + ncomp);
+      if (compress2(&out[offset],&ncomp,&in[b*BLOCKSIZE],n,ZLIB_LEVEL) != Z_OK)
+        return 1;
+      out.resize(offset + ncomp);
+      header[3+b] = ncomp;
+    }
+
+    Base64 b64header(fp);
+    b64header.add(header.data(),header.size()*sizeof(uint64_t));
+    b64header.finish();
+    Base64 b64data(fp);
+    b64data.add(out.data(),out.size());
+    b64data.finish();
+    fprintf(fp,"\n");
+    return 0;
+  }
+#else
+  (void) compress;    // write_xml() sets compress = 0 without zlib
+#endif
+  Base64 b64(fp);
+  b64.add(&nbytes,sizeof(uint64_t));
+  b64.add(data,nbytes);
+  b64.finish();
+  fprintf(fp,"\n");
+  return 0;
+}
 
 /* ----------------------------------------------------------------------
    celltype = VTK cell type of every cell, ncorner = points per cell
@@ -463,10 +527,18 @@ void VTKWriter::legacy_array(FILE *fp, const Array &a, int binary) const
    write the mesh as an XML VTK file
    dataset = POLYDATA (.vtp) or UNSTRUCTURED_GRID (.vtu)
    binary = 1 for inline base64 data, 0 for ASCII
+   compress = 1 to compress binary data with zlib, ignored without
+     SPARTA_ZLIB
+   return 1 also if zlib fails, as the file is then incomplete
 ------------------------------------------------------------------------- */
 
-int VTKWriter::write_xml(const char *file, int dataset, int binary) const
+int VTKWriter::write_xml(const char *file, int dataset, int binary,
+                         int compress) const
 {
+#ifndef SPARTA_ZLIB
+  compress = 0;
+#endif
+
   FILE *fp = fopen(file,"wb");
   if (!fp) return 1;
   setvbuf(fp,NULL,_IOFBF,1 << 20);
@@ -475,8 +547,11 @@ int VTKWriter::write_xml(const char *file, int dataset, int binary) const
 
   fprintf(fp,"<?xml version=\"1.0\"?>\n");
   fprintf(fp,"<VTKFile type=\"%s\" version=\"1.0\" byte_order=\"%s\" "
-          "header_type=\"UInt64\">\n",
+          "header_type=\"UInt64\"",
           type,little_endian() ? "LittleEndian" : "BigEndian");
+  if (binary && compress)
+    fprintf(fp," compressor=\"vtkZLibDataCompressor\"");
+  fprintf(fp,">\n");
   fprintf(fp,"  <%s>\n",type);
 
   if (dataset == POLYDATA) {
@@ -490,26 +565,29 @@ int VTKWriter::write_xml(const char *file, int dataset, int binary) const
     fprintf(fp,"    <Piece NumberOfPoints=\"%" PRId64 "\" "
             "NumberOfCells=\"%" PRId64 "\">\n",npoints,ncells);
 
+  int zerr = 0;
   for (int location = POINT_DATA; location <= CELL_DATA; location++) {
     const char *tag = (location == POINT_DATA) ? "PointData" : "CellData";
     fprintf(fp,"      <%s>\n",tag);
     for (size_t a = 0; a < arrays.size(); a++)
-      if (arrays[a].location == location) xml_array(fp,arrays[a],binary);
+      if (arrays[a].location == location)
+        zerr |= xml_array(fp,arrays[a],binary,compress);
     fprintf(fp,"      </%s>\n",tag);
   }
 
   fprintf(fp,"      <Points>\n");
-  xml_doubles(fp,"Points",3,points.data(),points.size(),binary);
+  zerr |= xml_doubles(fp,"Points",3,points.data(),points.size(),binary,
+                      compress);
   fprintf(fp,"      </Points>\n");
 
-  xml_cells(fp,dataset,binary);
+  zerr |= xml_cells(fp,dataset,binary,compress);
 
   fprintf(fp,"    </Piece>\n");
   fprintf(fp,"  </%s>\n",type);
   fprintf(fp,"</VTKFile>\n");
 
   int err = ferror(fp);
-  if (fclose(fp) || err) return 1;
+  if (fclose(fp) || err || zerr) return 1;
   return 0;
 }
 
@@ -518,27 +596,25 @@ int VTKWriter::write_xml(const char *file, int dataset, int binary) const
    Verts, Lines, Strips and Polys sections for PolyData
 ------------------------------------------------------------------------- */
 
-void VTKWriter::xml_cells(FILE *fp, int dataset, int binary) const
+int VTKWriter::xml_cells(FILE *fp, int dataset, int binary,
+                         int compress) const
 {
   std::vector<int64_t> offsets(ncells);
   for (int64_t c = 0; c < ncells; c++) offsets[c] = (c+1) * ncorner;
 
+  int err = 0;
   if (dataset == UNSTRUCTURED_GRID) {
     fprintf(fp,"      <Cells>\n");
-    xml_int64s(fp,"connectivity",connectivity.data(),connectivity.size(),
-               binary);
-    xml_int64s(fp,"offsets",offsets.data(),offsets.size(),binary);
+    err |= xml_int64s(fp,"connectivity",connectivity.data(),
+                      connectivity.size(),binary,compress);
+    err |= xml_int64s(fp,"offsets",offsets.data(),offsets.size(),binary,
+                      compress);
 
     fprintf(fp,"        <DataArray type=\"UInt8\" Name=\"types\" "
             "format=\"%s\">\n",binary ? "binary" : "ascii");
     if (binary) {
       std::vector<unsigned char> types(ncells,(unsigned char) celltype);
-      uint64_t nbytes = ncells;
-      Base64 b64(fp);
-      b64.add(&nbytes,sizeof(uint64_t));
-      b64.add(types.data(),types.size());
-      b64.finish();
-      fprintf(fp,"\n");
+      err |= write_binary(fp,types.data(),types.size(),compress);
     } else {
       for (int64_t c = 0; c < ncells; c++)
         fprintf(fp,"%d%c",celltype,
@@ -546,32 +622,36 @@ void VTKWriter::xml_cells(FILE *fp, int dataset, int binary) const
     }
     fprintf(fp,"        </DataArray>\n");
     fprintf(fp,"      </Cells>\n");
-    return;
+    return err;
   }
 
   const char *sections[4] = {"Verts","Lines","Strips","Polys"};
   for (int k = 0; k < 4; k++) {
     int mine = (strcmp(sections[k],polydata_section(0)) == 0);
     fprintf(fp,"      <%s>\n",sections[k]);
-    xml_int64s(fp,"connectivity",connectivity.data(),
-               mine ? connectivity.size() : 0,binary);
-    xml_int64s(fp,"offsets",offsets.data(),mine ? offsets.size() : 0,binary);
+    err |= xml_int64s(fp,"connectivity",connectivity.data(),
+                      mine ? connectivity.size() : 0,binary,compress);
+    err |= xml_int64s(fp,"offsets",offsets.data(),
+                      mine ? offsets.size() : 0,binary,compress);
     fprintf(fp,"      </%s>\n",sections[k]);
   }
+  return err;
 }
 
 /* ----------------------------------------------------------------------
    write one data array of point or cell data
 ------------------------------------------------------------------------- */
 
-void VTKWriter::xml_array(FILE *fp, const Array &a, int binary) const
+int VTKWriter::xml_array(FILE *fp, const Array &a, int binary,
+                         int compress) const
 {
   int64_t n = ntuples(a.location);
 
-  if (a.type == FLOAT64) {
-    xml_doubles(fp,a.name.c_str(),a.ncomp,a.d.data(),n*a.ncomp,binary);
-    return;
-  }
+  if (a.type == FLOAT64)
+    return xml_doubles(fp,a.name.c_str(),a.ncomp,a.d.data(),n*a.ncomp,
+                       binary,compress);
+
+  int err = 0;
 
   if (a.type == INT64) {
     std::string name = xml_escape(a.name);
@@ -579,20 +659,15 @@ void VTKWriter::xml_array(FILE *fp, const Array &a, int binary) const
     if (a.ncomp > 1) fprintf(fp," NumberOfComponents=\"%d\"",a.ncomp);
     fprintf(fp," format=\"%s\">\n",binary ? "binary" : "ascii");
     size_t nvalues = n * a.ncomp;
-    if (binary) {
-      uint64_t nbytes = nvalues * sizeof(int64_t);
-      Base64 b64(fp);
-      b64.add(&nbytes,sizeof(uint64_t));
-      b64.add(a.i.data(),nbytes);
-      b64.finish();
-      fprintf(fp,"\n");
-    } else {
+    if (binary)
+      err = write_binary(fp,a.i.data(),nvalues*sizeof(int64_t),compress);
+    else {
       for (size_t k = 0; k < nvalues; k++)
         fprintf(fp,"%" PRId64 "%c",a.i[k],
                 (k+1) % XML_PER_LINE && k+1 < nvalues ? ' ' : '\n');
     }
     fprintf(fp,"        </DataArray>\n");
-    return;
+    return err;
   }
 
   // string array: the characters of every string, each string ended by a
@@ -601,13 +676,10 @@ void VTKWriter::xml_array(FILE *fp, const Array &a, int binary) const
   fprintf(fp,"        <Array type=\"String\" Name=\"%s\" format=\"%s\">\n",
           xml_escape(a.name).c_str(),binary ? "binary" : "ascii");
   if (binary) {
-    uint64_t nbytes = 0;
-    for (int64_t k = 0; k < n; k++) nbytes += a.s[k].size() + 1;
-    Base64 b64(fp);
-    b64.add(&nbytes,sizeof(uint64_t));
-    for (int64_t k = 0; k < n; k++) b64.add(a.s[k].c_str(),a.s[k].size()+1);
-    b64.finish();
-    fprintf(fp,"\n");
+    std::string bytes;
+    for (int64_t k = 0; k < n; k++)
+      bytes.append(a.s[k].c_str(),a.s[k].size()+1);
+    err = write_binary(fp,bytes.data(),bytes.size(),compress);
   } else {
     for (int64_t k = 0; k < n; k++) {
       const std::string &s = a.s[k];
@@ -617,29 +689,25 @@ void VTKWriter::xml_array(FILE *fp, const Array &a, int binary) const
     }
   }
   fprintf(fp,"        </Array>\n");
+  return err;
 }
 
 /* ----------------------------------------------------------------------
    write a Float64 DataArray of n values with ncomp components per tuple
 ------------------------------------------------------------------------- */
 
-void VTKWriter::xml_doubles(FILE *fp, const char *name, int ncomp,
-                            const double *values, size_t n,
-                            int binary) const
+int VTKWriter::xml_doubles(FILE *fp, const char *name, int ncomp,
+                           const double *values, size_t n,
+                           int binary, int compress) const
 {
   fprintf(fp,"        <DataArray type=\"Float64\" Name=\"%s\"",
           xml_escape(name).c_str());
   if (ncomp > 1) fprintf(fp," NumberOfComponents=\"%d\"",ncomp);
   fprintf(fp," format=\"%s\">\n",binary ? "binary" : "ascii");
 
-  if (binary) {
-    uint64_t nbytes = n * sizeof(double);
-    Base64 b64(fp);
-    b64.add(&nbytes,sizeof(uint64_t));
-    b64.add(values,nbytes);
-    b64.finish();
-    fprintf(fp,"\n");
-  } else {
+  int err = 0;
+  if (binary) err = write_binary(fp,values,n*sizeof(double),compress);
+  else {
     DoubleFormat format;
     for (size_t k = 0; k < n; k++) {
       fputs(format(values[k]),fp);
@@ -647,30 +715,27 @@ void VTKWriter::xml_doubles(FILE *fp, const char *name, int ncomp,
     }
   }
   fprintf(fp,"        </DataArray>\n");
+  return err;
 }
 
 /* ----------------------------------------------------------------------
    write an Int64 DataArray of n values with one component
 ------------------------------------------------------------------------- */
 
-void VTKWriter::xml_int64s(FILE *fp, const char *name, const int64_t *values,
-                           size_t n, int binary) const
+int VTKWriter::xml_int64s(FILE *fp, const char *name, const int64_t *values,
+                          size_t n, int binary, int compress) const
 {
   fprintf(fp,"        <DataArray type=\"Int64\" Name=\"%s\" format=\"%s\">\n",
           name,binary ? "binary" : "ascii");
-  if (binary) {
-    uint64_t nbytes = n * sizeof(int64_t);
-    Base64 b64(fp);
-    b64.add(&nbytes,sizeof(uint64_t));
-    b64.add(values,nbytes);
-    b64.finish();
-    fprintf(fp,"\n");
-  } else {
+  int err = 0;
+  if (binary) err = write_binary(fp,values,n*sizeof(int64_t),compress);
+  else {
     for (size_t k = 0; k < n; k++)
       fprintf(fp,"%" PRId64 "%c",values[k],
               (k+1) % XML_PER_LINE && k+1 < n ? ' ' : '\n');
   }
   fprintf(fp,"        </DataArray>\n");
+  return err;
 }
 
 /* ----------------------------------------------------------------------

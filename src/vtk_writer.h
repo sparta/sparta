@@ -21,7 +21,7 @@
    cells; it can be written as
      legacy .vtk (version 4.2), ASCII or binary (big-endian)
      XML .vtp (PolyData) or .vtu (UnstructuredGrid), ASCII or binary
-       (base64, uncompressed, UInt64 headers)
+       (base64, UInt64 headers, zlib compressed if built with SPARTA_ZLIB)
      XML .pvtp/.pvtu parallel summary of per-processor XML pieces
    the file formats are described in "The VTK User's Guide", chapter 19,
    and at https://docs.vtk.org/en/latest/design_documents/VTKFileFormats.html
@@ -79,7 +79,7 @@ class VTKWriter {
   // 2 if the mesh is too large for legacy format (32-bit cell entries)
 
   int write_legacy(const char *, int, int) const;
-  int write_xml(const char *, int, int) const;
+  int write_xml(const char *, int, int, int) const;
   int write_parallel_xml(const char *, int,
                          const std::vector<std::string> &) const;
 
@@ -102,11 +102,12 @@ class VTKWriter {
   const char *polydata_section(int) const;
 
   void legacy_array(FILE *, const Array &, int) const;
-  void xml_array(FILE *, const Array &, int) const;
-  void xml_doubles(FILE *, const char *, int, const double *, size_t,
-                   int) const;
-  void xml_int64s(FILE *, const char *, const int64_t *, size_t, int) const;
-  void xml_cells(FILE *, int, int) const;
+  int xml_array(FILE *, const Array &, int, int) const;
+  int xml_doubles(FILE *, const char *, int, const double *, size_t,
+                  int, int) const;
+  int xml_int64s(FILE *, const char *, const int64_t *, size_t, int,
+                 int) const;
+  int xml_cells(FILE *, int, int, int) const;
 
   static std::string substitute_percent(const char *, int);
   static std::string substitute_star(const char *, int64_t, int);

@@ -51,6 +51,7 @@ class DumpSurfVTK : public DumpSurf {
 
   int n_calls_;
   class VTKWriter *vtk;      // mesh accumulated across write_data() calls
+  int compress;              // 1 to zlib compress binary XML data
 
   void init_style();
   void openfile();
@@ -95,5 +96,10 @@ E: Dump surf/vtk mesh is too large for the legacy .vtk format; use .vtu or .vtp
 
 The legacy format stores point indices as 32-bit integers.  Use an XML
 format for meshes with more than about 2 billion points.
+
+E: Dump_modify compress yes requires SPARTA to be built with zlib
+
+Build SPARTA with the zlib library to compress binary XML VTK files,
+see the dump vtk doc page.
 
 */

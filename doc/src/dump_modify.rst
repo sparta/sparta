@@ -13,13 +13,14 @@ dump\_modify command
 * dump-ID = ID of dump to modify
 * one or more keyword/value pairs may be appended
 * these keywords apply to various dump styles
-* keyword = *append* or *binary* or *buffer* or *every* or *fileper* or *first* or *flush* or *format* or *nfile* or *pad* or *region* or *thresh*
+* keyword = *append* or *binary* or *buffer* or *compress* or *every* or *fileper* or *first* or *flush* or *format* or *nfile* or *pad* or *region* or *thresh*
   
   .. parsed-literal::
   
        append arg = yes or no
        binary arg = yes or no
        buffer arg = yes or no
+       compress arg = yes or no
        every arg = N
          N = dump every this many timesteps
          N can be a variable (see below)
@@ -204,6 +205,16 @@ The buffering mode is typically faster since each processor does the
 relatively expensive task of formatting the output for its own atoms.
 However it requires about twice the memory (per processor) for the
 extra buffering.
+
+
+----------
+
+
+The *compress* keyword applies only to the :doc:`dump particle/vtk, dump grid/vtk, and dump surf/vtk <dump_vtk>` styles, and only to their
+binary XML files (.vtp, .vtu).  If specified as *yes*\ , their data is
+compressed with zlib; if *no*\ , it is written uncompressed, which is
+faster.  It can be *yes* only if SPARTA was built with zlib, see the
+:doc:`dump vtk <dump_vtk>` doc page.
 
 
 ----------
@@ -917,6 +928,7 @@ The option defaults are
 
 * append = no
 * buffer = yes for all dump styles except *image* and *movie*
+* compress = yes if SPARTA was built with zlib, else no
 * axestrans = 1.0
 * backcolor = black
 * backcolor2 = none

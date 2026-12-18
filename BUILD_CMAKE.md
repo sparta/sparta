@@ -65,6 +65,10 @@ so `-g` is only used for `RelWithDebInfo` and `Debug` builds:
   * Whether to enable the SPARTA JPEG TPL.
 * BUILD_PNG
   * Whether to enable the SPARTA PNG TPL.
+* BUILD_ZLIB
+  * Whether to enable the zlib TPL, which compresses binary XML VTK dumps
+    (grid dumps to about a fifth of their size). Default: OFF, so binary
+    XML VTK dumps are written uncompressed.
 * BUILD_MPI
   * Whether to enable the SPARTA MPI TPL.
 * FFT

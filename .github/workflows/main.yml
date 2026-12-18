@@ -34,6 +34,8 @@ env:
 # enable the FFT package (PKG_FFT). All jobs except for bigbig and
 # kokkos-stubs run ctest; kokkos-stubs only compiles KOKKOS against the
 # MPI STUBS, a combination no other job builds.
+# The mpi job also enables zlib (BUILD_ZLIB), so the binary grid dump of
+# examples/vtk/in.vtk.3d is compressed there and uncompressed elsewhere.
 # The mpi-kokkos-exact job runs the regression tests under KOKKOS
 # ("-k on -sf kk") using the Serial backend and SPARTA_KOKKOS_EXACT so results
 # match the non-KOKKOS gold-standard logs. It uses a real MPI build so the
@@ -120,8 +122,8 @@ jobs:
       uses: actions/cache@v6
       with:
         path: /var/cache/apt/archives
-        key: apt-archives-ubuntu-24.04-openmpi-python3-ccache-${{ steps.week.outputs.week }}
-        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-ccache
+        key: apt-archives-ubuntu-24.04-openmpi-python3-zlib-ccache-${{ steps.week.outputs.week }}
+        restore-keys: apt-archives-ubuntu-24.04-openmpi-python3-zlib-ccache
 
     - name: Cache ccache
       uses: actions/cache@v6
@@ -138,7 +140,7 @@ jobs:
         # sudo resets the environment, so set DEBIAN_FRONTEND on the command
         sudo DEBIAN_FRONTEND=noninteractive apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-          openmpi-bin libopenmpi-dev python3-dev ccache
+          openmpi-bin libopenmpi-dev python3-dev zlib1g-dev ccache
         # drop .debs of versions the mirror no longer has, so the cache
         # carried from week to week does not keep growing
         sudo apt-get autoclean
@@ -153,6 +155,7 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DPKG_FFT=ON \
           -DPKG_PYTHON=ON \
+          -DBUILD_ZLIB=ON \
           ../cmake
 
     - name: Build

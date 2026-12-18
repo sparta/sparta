@@ -86,6 +86,17 @@ value.  Binary legacy files store each value with its most significant
 byte first, as the format requires.  Binary XML files hold the data
 inline, base64 encoded.
 
+SPARTA is built without zlib by default, so binary XML files are
+written uncompressed.  Building with zlib reduces their size: their
+data is then compressed, as VTK's own writers do by default.  With
+CMake, build with ``-DBUILD_ZLIB=ON``; with the GNU Makefiles, add
+``-DSPARTA_ZLIB`` to ``SPARTA_INC`` and ``-lz`` to the libraries in
+your Makefile.machine.  Grid data typically compresses to about a
+fifth; particle data, with its random positions and velocities, only to
+about two thirds, at several times the cost of writing it uncompressed.
+The :doc:`dump\_modify <dump_modify>` *compress* keyword turns
+compression off or on per dump.
+
 Because VTK writes one file per snapshot, the filename must contain a
 "\*" wildcard, which is replaced with the timestep (see :doc:`dump <dump>`
 for "\*" and padding rules).
@@ -100,8 +111,8 @@ grid/vtk supports only the .vtu / .pvtu (and legacy .vtk) formats, not
 
 **Dump modify options:**
 
-The :doc:`dump\_modify <dump_modify>` *binary* keyword is specific to
-these styles:
+The :doc:`dump\_modify <dump_modify>` *binary* and *compress* keywords
+are specific to these styles:
 
 
 .. code-block:: SPARTA
@@ -110,6 +121,13 @@ these styles:
 
 writes the VTK data in binary (yes) or ASCII (no, the default) form.
 Binary files are smaller and much faster to write and read.
+
+
+.. code-block:: SPARTA
+
+   dump_modify ID compress no
+
+writes binary XML data uncompressed even if SPARTA was built with zlib.
 
 For dump particle/vtk the :doc:`dump\_modify <dump_modify>` *region* and
 *thresh* keywords are also supported, exactly as for :doc:`dump particle <dump>`, to restrict which particles are written.
@@ -136,7 +154,7 @@ Dump grid/vtk writes the *idstr* attribute as a VTK string array.
 
 **Default:**
 
-binary no (ASCII).
+binary no (ASCII), compress yes if SPARTA was built with zlib.
 
 
 .. _sws: https://sparta.github.io

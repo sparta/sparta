@@ -245,6 +245,14 @@ if(BUILD_PNG)
                                        ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
 endif()
 
+if(BUILD_ZLIB)
+  find_package(ZLIB REQUIRED)
+  set(TARGET_SPARTA_BUILD_ZLIB ZLIB::ZLIB)
+  list(APPEND TARGET_SPARTA_BUILD_TPLS ${TARGET_SPARTA_BUILD_ZLIB})
+  set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DSPARTA_ZLIB
+                                       ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
+endif()
+
 if(PKG_PYTHON)
 
   set(TARGET_SPARTA_PKG_PYTHON pkg_python)
