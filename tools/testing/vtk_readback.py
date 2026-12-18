@@ -3,11 +3,13 @@
 Runs SPARTA on a 2d (circle) and a 3d (sphere) input that write every
 VTK dump style (particle/vtk, grid/vtk, surf/vtk) in every format
 (legacy .vtk, XML .vtu/.vtp, '%' pieces with a .pvtu/.pvtp summary) and
-encoding (ASCII, binary, zlib compressed or not), plus text dumps of the
-same attributes and the geometry at full precision.  Each VTK file is
+encoding (ASCII, binary, zlib compressed or not, Float64 or with
+"dump_modify double no" Float32), plus text dumps of the same
+attributes and the geometry at full precision.  Each VTK file is
 loaded with VTK's readers (the "vtk" Python package) and must read
 without errors or warnings; its points, cell types and corners and all
-of its data arrays must equal the text dumps bit for bit.  Empty meshes
+of its data arrays must equal the text dumps bit for bit (Float32 ones
+the text values rounded to float).  Empty meshes
 (no particles yet at step 0, an empty grid and surf group) must keep
 their arrays, except in legacy ASCII files, where VTK's reader drops
 them (dump_vtk.rst says so).
@@ -29,6 +31,7 @@ import collections
 import os
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -114,6 +117,20 @@ def variants(style, nprocs, zlib):
                     ["binary", "no"], False))
         out.append(("pieces.%s.bin" % ext, "%.*." + ext,
                     ["binary", "yes"], zlib))
+
+    # Float32: both legacy encodings, ASCII and binary XML, and the types
+    # a summary declares for its pieces
+
+    single = ["double", "no"]
+    out.append(("vtk.ascii.single", "*.vtk", ["binary", "no"] + single, False))
+    out.append(("vtk.bin.single", "*.vtk", ["binary", "yes"] + single, False))
+    out.append(("%s.ascii.single" % xml[0], "*." + xml[0],
+                ["binary", "no"] + single, False))
+    for ext in xml:
+        out.append(("%s.bin.single" % ext, "*." + ext,
+                    ["binary", "yes"] + single, zlib))
+    out.append(("pieces.%s.bin.single" % xml[0], "%.*." + xml[0],
+                ["binary", "yes"] + single, zlib))
     if nprocs >= 2:
         out.append(("nfile2.%s" % xml[0], "%.*." + xml[0],
                     ["binary", "yes", "nfile", "2", "pad", "6"], zlib))
@@ -135,12 +152,14 @@ def write_input(dim, nprocs, zlib):
         lines.append("dump d%d %s/vtk %s %d %s %s" %
                      (ndump, style, group, every, prefix + pattern, attrs))
         lines.append("dump_modify d%d %s" % (ndump, " ".join(modify)))
+        opts = dict(zip(modify[::2], modify[1::2]))
         dumps.append(dict(style=style, group=group, attrs=attrs.split(),
                           prefix=prefix, pattern=pattern,
                           legacy=pattern.endswith(".vtk"),
-                          binary=modify[1] == "yes",
+                          binary=opts["binary"] == "yes",
                           compressed=compressed,
-                          pad="pad" in modify))
+                          pad="pad" in opts,
+                          single=opts.get("double") == "no"))
 
     for style, groups, attrs in (
             ("particle", ["air"], PARTICLE_ATTRS),
@@ -236,7 +255,7 @@ def array_values(array, k):
     if isinstance(array, vtk.vtkStringArray):
         return array.GetValue(k)
     tup = array.GetTuple(k)
-    if array.GetDataType() != vtk.VTK_DOUBLE:
+    if array.GetDataType() not in (vtk.VTK_DOUBLE, vtk.VTK_FLOAT):
         tup = tuple(int(v) for v in tup)
     return tup[0] if len(tup) == 1 else tup
 
@@ -291,7 +310,18 @@ INT_ATTRS = ("id", "type", "proc")
 STRING_ATTRS = ("idstr",)
 
 
-def array_type_ok(name, array):
+def real_type(single):
+    return vtk.VTK_FLOAT if single else vtk.VTK_DOUBLE
+
+
+def to_float(value):
+    """a double rounded to the nearest float, as SPARTA writes Float32"""
+    if isinstance(value, tuple):
+        return tuple(to_float(v) for v in value)
+    return struct.unpack("f", struct.pack("f", value))[0]
+
+
+def array_type_ok(name, array, single):
     if name in STRING_ATTRS:
         return isinstance(array, vtk.vtkStringArray)
     if isinstance(array, vtk.vtkStringArray):
@@ -299,7 +329,7 @@ def array_type_ok(name, array):
     if name in INT_ATTRS:
         return array.GetDataTypeSize() == 8 and array.GetDataType() in (
             vtk.VTK_LONG, vtk.VTK_LONG_LONG, vtk.VTK_ID_TYPE)
-    return array.GetDataType() == vtk.VTK_DOUBLE
+    return array.GetDataType() == real_type(single)
 
 
 def dataset_class(style, path):
@@ -355,7 +385,8 @@ def check_file(path, d, dim, step, columns, rows, fail, piece=False):
              (path, sorted(present), sorted(expected)))
         return
     for n in present:
-        if not array_type_ok(n, location.GetAbstractArray(present[n])):
+        if not array_type_ok(n, location.GetAbstractArray(present[n]),
+                             d["single"]):
             fail("%s: array %s has type %s" % (
                 path, n, location.GetAbstractArray(present[n]).GetClassName()))
             return
@@ -370,8 +401,9 @@ def check_file(path, d, dim, step, columns, rows, fail, piece=False):
              (path, ds.GetNumberOfPoints(), ds.GetNumberOfCells()))
         return
     if ds.GetNumberOfPoints() and \
-            ds.GetPoints().GetDataType() != vtk.VTK_DOUBLE:
-        fail("%s: points are not Float64" % path)
+            ds.GetPoints().GetDataType() != real_type(d["single"]):
+        fail("%s: points are not %s" %
+             (path, "Float32" if d["single"] else "Float64"))
     if piece:
         return
     if ds.GetNumberOfCells() != len(rows):
@@ -405,8 +437,15 @@ def check_file(path, d, dim, step, columns, rows, fail, piece=False):
             cols = expected[n]
             v = row[cols[0]] if len(cols) == 1 else \
                 tuple(row[col] for col in cols)
-            values.append(str(v) if n == "idstr" else v)
-        want[(tuple(corners(d["style"], dim, row)), tuple(values))] += 1
+            if n in STRING_ATTRS:
+                v = str(v)
+            elif n not in INT_ATTRS and d["single"]:
+                v = to_float(v)
+            values.append(v)
+        expect = corners(d["style"], dim, row)
+        if d["single"]:
+            expect = [to_float(p) for p in expect]
+        want[(tuple(expect), tuple(values))] += 1
 
     if got != want:
         extra = list((got - want).elements())[:2]

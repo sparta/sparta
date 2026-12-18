@@ -53,6 +53,8 @@ class DumpGridVTK : public DumpGrid {
   int n_calls_;
   class VTKWriter *vtk;      // mesh accumulated across write_data() calls
   int compress;              // 1 to zlib compress binary XML data
+  int single;                // 1 to write reals as Float32 (double no)
+  int single_checked;        // 1 once the Float32 resolution was checked
 
   void init_style();
   void openfile();
@@ -112,5 +114,10 @@ E: Dump_modify compress yes requires SPARTA to be built with zlib
 
 Build SPARTA with the zlib library to compress binary XML VTK files,
 see the dump vtk doc page.
+
+W: Dump grid/vtk with double no resolves coordinates only to %g
+
+Float32 resolves about 7 significant digits, which for this box is
+coarser than 1e-6 of its size.  Use dump_modify double yes.
 
 */

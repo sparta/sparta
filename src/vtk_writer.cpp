@@ -15,6 +15,8 @@
 #include "vtk_writer.h"
 #include "string.h"
 #include "stdlib.h"
+#include "math.h"
+#include "float.h"
 #include "spatype.h"      // limits.h, inttypes.h with PRId64
 
 #ifdef SPARTA_ZLIB
@@ -67,36 +69,50 @@ static void write_big_endian(FILE *fp, const void *data, size_t nbytes,
 }
 
 /* ----------------------------------------------------------------------
-   ASCII form of doubles: the shortest of %.15g, %.16g, %.17g that reads
-   back as the same double; a direct-mapped cache of recent values saves
-   the formatting for repeated values such as the shared corner
-   coordinates of grid cells
+   ASCII form of reals: the shortest of %.15g, %.16g, %.17g that reads
+   back as the same double, or with single = 1 the shortest of %.6g to
+   %.9g that reads back as the same float; a direct-mapped cache of recent
+   values saves the formatting for repeated values such as the shared
+   corner coordinates of grid cells
 ------------------------------------------------------------------------- */
 
-class DoubleFormat {
+class RealFormat {
  public:
-  DoubleFormat() : bits(NCACHE,0), valid(NCACHE,0), str(NCACHE*SIZE) {}
+  RealFormat(int single_caller) : single(single_caller), bits(NCACHE,0),
+    valid(NCACHE,0), str(NCACHE*SIZE) {}
   const char *operator()(double value) {
     uint64_t key;
     memcpy(&key,&value,sizeof(double));
     size_t slot = (key ^ (key >> 29) ^ (key >> 41)) & (NCACHE-1);
     char *s = &str[slot*SIZE];
     if (valid[slot] && bits[slot] == key) return s;
-    int precision;
-    for (precision = 15; precision < 17; precision++) {
-      snprintf(s,SIZE,"%.*g",precision,value);
-      if (strtod(s,NULL) == value) break;
-    }
-    if (precision == 17) snprintf(s,SIZE,"%.17g",value);
+    if (single) format_float(s,(float) value);
+    else format_double(s,value);
     bits[slot] = key;
     valid[slot] = 1;
     return s;
   }
  private:
   enum{NCACHE = 4096, SIZE = 32};
+  int single;
   std::vector<uint64_t> bits;
   std::vector<char> valid;
   std::vector<char> str;
+
+  static void format_double(char *s, double value) {
+    for (int precision = 15; precision < 17; precision++) {
+      snprintf(s,SIZE,"%.*g",precision,value);
+      if (strtod(s,NULL) == value) return;
+    }
+    snprintf(s,SIZE,"%.17g",value);
+  }
+  static void format_float(char *s, float value) {
+    for (int precision = 6; precision < 9; precision++) {
+      snprintf(s,SIZE,"%.*g",precision,(double) value);
+      if (strtof(s,NULL) == value) return;
+    }
+    snprintf(s,SIZE,"%.9g",(double) value);
+  }
 };
 
 // legacy format: VTK escapes characters that would break the
@@ -235,8 +251,31 @@ static int write_binary(FILE *fp, const void *data, uint64_t nbytes,
 ------------------------------------------------------------------------- */
 
 VTKWriter::VTKWriter(int celltype_caller, int ncorner_caller) :
-  celltype(celltype_caller), ncorner(ncorner_caller), npoints(0), ncells(0)
+  celltype(celltype_caller), ncorner(ncorner_caller), single(0), npoints(0),
+  ncells(0)
 {
+}
+
+/* ----------------------------------------------------------------------
+   resolution of Float32 coordinates in the box lo to hi in dim dimensions
+   if it is coarser than 1e-6 of the box, else 0.0; Float32 resolves about
+   1 part in 1e7 of a coordinate, so a small box far from the origin loses
+   resolution in single precision
+------------------------------------------------------------------------- */
+
+double VTKWriter::single_resolution(const double *lo, const double *hi,
+                                    int dim)
+{
+  double maxcoord = 0.0;
+  double length = 0.0;
+  for (int i = 0; i < dim; i++) {
+    if (fabs(lo[i]) > maxcoord) maxcoord = fabs(lo[i]);
+    if (fabs(hi[i]) > maxcoord) maxcoord = fabs(hi[i]);
+    if (hi[i]-lo[i] > length) length = hi[i]-lo[i];
+  }
+  double resolution = maxcoord * FLT_EPSILON;
+  if (resolution <= 1.0e-6 * length) return 0.0;
+  return resolution;
 }
 
 /* ----------------------------------------------------------------------
@@ -426,17 +465,8 @@ int VTKWriter::write_legacy(const char *file, int dataset, int binary) const
 
   // points
 
-  DoubleFormat format;
-  fprintf(fp,"POINTS %" PRId64 " double\n",npoints);
-  if (binary) {
-    write_big_endian(fp,points.data(),sizeof(double),points.size());
-    fprintf(fp,"\n");
-  } else {
-    for (size_t k = 0; k < points.size(); k++) {
-      fputs(format(points[k]),fp);
-      fputc((k+1) % LEGACY_PER_LINE && k+1 < points.size() ? ' ' : '\n',fp);
-    }
-  }
+  fprintf(fp,"POINTS %" PRId64 " %s\n",npoints,single ? "float" : "double");
+  legacy_reals(fp,points.data(),points.size(),binary);
 
   // cells, each as its corner count followed by its point indices
   // an empty mesh has no cell section: VTK's reader fails on a
@@ -497,13 +527,41 @@ int VTKWriter::write_legacy(const char *file, int dataset, int binary) const
 }
 
 /* ----------------------------------------------------------------------
+   write n reals of a legacy file as doubles, or as floats if single
+------------------------------------------------------------------------- */
+
+void VTKWriter::legacy_reals(FILE *fp, const double *values, size_t n,
+                             int binary) const
+{
+  if (binary) {
+    if (!single) write_big_endian(fp,values,sizeof(double),n);
+    else {
+      float chunk[1024];
+      for (size_t k = 0; k < n; k += 1024) {
+        size_t m = (n-k < 1024) ? n-k : 1024;
+        for (size_t j = 0; j < m; j++) chunk[j] = (float) values[k+j];
+        write_big_endian(fp,chunk,sizeof(float),m);
+      }
+    }
+    fprintf(fp,"\n");
+    return;
+  }
+
+  RealFormat format(single);
+  for (size_t k = 0; k < n; k++) {
+    fputs(format(values[k]),fp);
+    fputc((k+1) % LEGACY_PER_LINE && k+1 < n ? ' ' : '\n',fp);
+  }
+}
+
+/* ----------------------------------------------------------------------
    write one array of a legacy FIELD
 ------------------------------------------------------------------------- */
 
 void VTKWriter::legacy_array(FILE *fp, const Array &a, int binary) const
 {
   int64_t n = ntuples(a.location);
-  const char *type = "double";
+  const char *type = single ? "float" : "double";
   if (a.type == INT64) type = "vtktypeint64";
   else if (a.type == STRING) type = "string";
   fprintf(fp,"%s %d %" PRId64 " %s\n",legacy_encode(a.name).c_str(),
@@ -536,21 +594,21 @@ void VTKWriter::legacy_array(FILE *fp, const Array &a, int binary) const
   }
 
   size_t nvalues = n * a.ncomp;
+  if (a.type == FLOAT64) {
+    legacy_reals(fp,a.d.data(),nvalues,binary);
+    return;
+  }
+
   if (binary) {
-    if (a.type == FLOAT64) write_big_endian(fp,a.d.data(),8,nvalues);
-    else write_big_endian(fp,a.i.data(),8,nvalues);
+    write_big_endian(fp,a.i.data(),8,nvalues);
     fprintf(fp,"\n");
     return;
   }
 
-  DoubleFormat format;
   char str[32];
   for (size_t k = 0; k < nvalues; k++) {
-    if (a.type == FLOAT64) fputs(format(a.d[k]),fp);
-    else {
-      snprintf(str,32,"%" PRId64,a.i[k]);
-      fputs(str,fp);
-    }
+    snprintf(str,32,"%" PRId64,a.i[k]);
+    fputs(str,fp);
     fputc((k+1) % LEGACY_PER_LINE && k+1 < nvalues ? ' ' : '\n',fp);
   }
 }
@@ -725,22 +783,27 @@ int VTKWriter::xml_array(FILE *fp, const Array &a, int binary,
 }
 
 /* ----------------------------------------------------------------------
-   write a Float64 DataArray of n values with ncomp components per tuple
+   write a Float64 DataArray of n values with ncomp components per tuple,
+   or a Float32 one if single
 ------------------------------------------------------------------------- */
 
 int VTKWriter::xml_doubles(FILE *fp, const char *name, int ncomp,
                            const double *values, size_t n,
                            int binary, int compress) const
 {
-  fprintf(fp,"        <DataArray type=\"Float64\" Name=\"%s\"",
-          xml_escape(name).c_str());
+  fprintf(fp,"        <DataArray type=\"%s\" Name=\"%s\"",
+          single ? "Float32" : "Float64",xml_escape(name).c_str());
   if (ncomp > 1) fprintf(fp," NumberOfComponents=\"%d\"",ncomp);
   fprintf(fp," format=\"%s\">\n",binary ? "binary" : "ascii");
 
   int err = 0;
-  if (binary) err = write_binary(fp,values,n*sizeof(double),compress);
-  else {
-    DoubleFormat format;
+  if (binary && !single)
+    err = write_binary(fp,values,n*sizeof(double),compress);
+  else if (binary) {
+    std::vector<float> floats(values,values+n);
+    err = write_binary(fp,floats.data(),n*sizeof(float),compress);
+  } else {
+    RealFormat format(single);
     for (size_t k = 0; k < n; k++) {
       fputs(format(values[k]),fp);
       fputc((k+1) % XML_PER_LINE && k+1 < n ? ' ' : '\n',fp);
@@ -786,6 +849,7 @@ int VTKWriter::write_parallel_xml(const char *file, int dataset,
 
   const char *type =
     (dataset == POLYDATA) ? "PPolyData" : "PUnstructuredGrid";
+  const char *real = single ? "Float32" : "Float64";
 
   fprintf(fp,"<?xml version=\"1.0\"?>\n");
   fprintf(fp,"<VTKFile type=\"%s\" version=\"1.0\" byte_order=\"%s\" "
@@ -805,7 +869,7 @@ int VTKWriter::write_parallel_xml(const char *file, int dataset,
                 name.c_str());
       else {
         fprintf(fp,"      <PDataArray type=\"%s\" Name=\"%s\"",
-                a.type == FLOAT64 ? "Float64" : "Int64",name.c_str());
+                a.type == FLOAT64 ? real : "Int64",name.c_str());
         if (a.ncomp > 1) fprintf(fp," NumberOfComponents=\"%d\"",a.ncomp);
         fprintf(fp,"/>\n");
       }
@@ -814,8 +878,8 @@ int VTKWriter::write_parallel_xml(const char *file, int dataset,
   }
 
   fprintf(fp,"    <PPoints>\n");
-  fprintf(fp,"      <PDataArray type=\"Float64\" Name=\"Points\" "
-          "NumberOfComponents=\"3\"/>\n");
+  fprintf(fp,"      <PDataArray type=\"%s\" Name=\"Points\" "
+          "NumberOfComponents=\"3\"/>\n",real);
   fprintf(fp,"    </PPoints>\n");
 
   for (size_t k = 0; k < pieces.size(); k++)

@@ -13,7 +13,7 @@ dump\_modify command
 * dump-ID = ID of dump to modify
 * one or more keyword/value pairs may be appended
 * these keywords apply to various dump styles
-* keyword = *append* or *binary* or *buffer* or *compress* or *every* or *fileper* or *first* or *flush* or *format* or *nfile* or *pad* or *region* or *thresh*
+* keyword = *append* or *binary* or *buffer* or *compress* or *double* or *every* or *fileper* or *first* or *flush* or *format* or *nfile* or *pad* or *region* or *thresh*
   
   .. parsed-literal::
   
@@ -21,6 +21,7 @@ dump\_modify command
        binary arg = yes or no
        buffer arg = yes or no
        compress arg = yes or no
+       double arg = yes or no
        every arg = N
          N = dump every this many timesteps
          N can be a variable (see below)
@@ -215,6 +216,16 @@ binary XML files (.vtp, .vtu).  If specified as *yes*\ , their data is
 compressed with zlib; if *no*\ , it is written uncompressed, which is
 faster.  It can be *yes* only if SPARTA was built with zlib, see the
 :doc:`dump vtk <dump_vtk>` doc page.
+
+
+----------
+
+
+The *double* keyword applies only to the :doc:`dump particle/vtk, dump grid/vtk, and dump surf/vtk <dump_vtk>` styles.  If specified as *yes*\ ,
+the default, the point coordinates and the floating-point attributes are
+written as 64-bit doubles (Float64); if *no*\ , as 32-bit floats
+(Float32), which halves their size but keeps only about 7 significant
+digits, see the :doc:`dump vtk <dump_vtk>` doc page.
 
 
 ----------
@@ -929,6 +940,7 @@ The option defaults are
 * append = no
 * buffer = yes for all dump styles except *image* and *movie*
 * compress = yes if SPARTA was built with zlib, else no
+* double = yes
 * axestrans = 1.0
 * backcolor = black
 * backcolor2 = none

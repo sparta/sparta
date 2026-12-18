@@ -81,9 +81,11 @@ must be one of these:
 * .vtu = XML UnstructuredGrid
 
 Point coordinates and floating-point attributes are written as 64-bit
-doubles, integer attributes as 64-bit integers.  ASCII files hold each
-double with the fewest digits (at most 17) that read back as the same
-value.  Binary legacy files store each value with its most significant
+doubles, or as 32-bit floats with the :doc:`dump\_modify <dump_modify>`
+*double* keyword (see below), integer attributes as 64-bit integers.
+ASCII files hold each double with the fewest digits (at most 17), and
+each float with the fewest digits (at most 9), that read back as the
+same value.  Binary legacy files store each value with its most significant
 byte first, as the format requires.  Binary XML files hold the data
 inline, base64 encoded.
 
@@ -115,8 +117,8 @@ grid/vtk supports only the .vtu / .pvtu (and legacy .vtk) formats, not
 
 **Dump modify options:**
 
-The :doc:`dump\_modify <dump_modify>` *binary* and *compress* keywords
-are specific to these styles:
+The :doc:`dump\_modify <dump_modify>` *binary*, *compress* and *double*
+keywords are specific to these styles:
 
 
 .. code-block:: SPARTA
@@ -132,6 +134,21 @@ Binary files are smaller and much faster to write and read.
    dump_modify ID compress no
 
 writes binary XML data uncompressed even if SPARTA was built with zlib.
+
+
+.. code-block:: SPARTA
+
+   dump_modify ID double no
+
+writes the point coordinates and the floating-point attributes as 32-bit
+floats (Float32) instead of 64-bit doubles (Float64, the default).  This
+halves their size, which helps most for particle data, which zlib
+barely compresses, and matches the precision visualization programs
+use internally.  A float holds about 7 significant digits, and
+magnitudes from about 1e-38 to 3e38: smaller values become 0, larger
+ones infinity.  SPARTA warns if Float32 resolves the coordinates more
+coarsely than 1e-6 of the simulation box, which happens for a small box
+far from the origin.
 
 For dump particle/vtk the :doc:`dump\_modify <dump_modify>` *region* and
 *thresh* keywords are also supported, exactly as for :doc:`dump particle <dump>`, to restrict which particles are written.
@@ -164,7 +181,8 @@ Dump grid/vtk writes the *idstr* attribute as a VTK string array.
 
 **Default:**
 
-binary no (ASCII), compress yes if SPARTA was built with zlib.
+binary no (ASCII), compress yes if SPARTA was built with zlib, double
+yes (Float64).
 
 
 .. _sws: https://sparta.github.io

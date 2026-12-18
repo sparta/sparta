@@ -47,6 +47,8 @@ DumpSurfVTK::DumpSurfVTK(SPARTA *sparta, int narg, char **arg) :
 #else
   compress = 0;
 #endif
+  single = 0;
+  single_checked = 0;
 
   // surf element geometry: line (2d) or triangle (3d)
 
@@ -192,6 +194,20 @@ void DumpSurfVTK::init_style()
   // owned-element lists; multifile is enforced, so no dump file is opened
 
   DumpSurf::init_style();
+
+  // Float32 coordinates resolve only so much of a box far from the origin
+
+  if (single && !single_checked) {
+    single_checked = 1;
+    double res = VTKWriter::single_resolution(domain->boxlo,domain->boxhi,
+                                              domain->dimension);
+    if (res > 0.0 && me == 0) {
+      char str[128];
+      snprintf(str,128,"Dump surf/vtk with double no resolves coordinates "
+               "only to %g",res);
+      error->warning(FLERR,str);
+    }
+  }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -286,6 +302,8 @@ void DumpSurfVTK::write_files()
   int dataset = (vtk_file_format == VTP || vtk_file_format == PVTP) ?
     VTKWriter::POLYDATA : VTKWriter::UNSTRUCTURED_GRID;
 
+  vtk->set_single(single);
+
   int flag;
   if (vtk_file_format == VTK) flag = vtk->write_legacy(file.c_str(),dataset,
                                                        binary);
@@ -318,6 +336,13 @@ int DumpSurfVTK::modify_param(int narg, char **arg)
     if (narg < 2) error->all(FLERR,"Illegal dump_modify command");
     if (strcmp(arg[1],"yes") == 0) binary = 1;
     else if (strcmp(arg[1],"no") == 0) binary = 0;
+    else error->all(FLERR,"Illegal dump_modify command");
+    return 2;
+  }
+  if (strcmp(arg[0],"double") == 0) {
+    if (narg < 2) error->all(FLERR,"Illegal dump_modify command");
+    if (strcmp(arg[1],"yes") == 0) single = 0;
+    else if (strcmp(arg[1],"no") == 0) single = 1;
     else error->all(FLERR,"Illegal dump_modify command");
     return 2;
   }

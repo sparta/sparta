@@ -18,7 +18,8 @@
 
    a mesh is a list of points plus cells that all have the same VTK cell
    type and number of corners, with named data arrays on the points or the
-   cells; it can be written as
+   cells; its coordinates and FLOAT64 arrays are written as Float64, or as
+   Float32 after set_single(1); it can be written as
      legacy .vtk (version 4.2), ASCII or binary (big-endian)
      XML .vtp (PolyData) or .vtu (UnstructuredGrid), ASCII or binary
        (base64, UInt64 headers, zlib compressed if built with SPARTA_ZLIB)
@@ -58,6 +59,8 @@ class VTKWriter {
   int add_array(const std::string &, int, int, int);
   void reserve(int64_t);
   void clear();
+  void set_single(int flag) { single = flag; }
+  static double single_resolution(const double *, const double *, int);
 
   // append one point, one cell, or values to array iarray
 
@@ -95,6 +98,7 @@ class VTKWriter {
  private:
   int celltype;                         // VTK cell type of all cells
   int ncorner;                          // # of corner points per cell
+  int single;                           // 1 to write reals as Float32
   int64_t npoints,ncells;
   std::vector<double> points;           // 3 coords per point
   std::vector<int64_t> connectivity;    // ncorner point indices per cell
@@ -103,6 +107,7 @@ class VTKWriter {
   int64_t ntuples(int) const;
   const char *polydata_section(int) const;
 
+  void legacy_reals(FILE *, const double *, size_t, int) const;
   void legacy_array(FILE *, const Array &, int) const;
   int xml_array(FILE *, const Array &, int, int) const;
   int xml_doubles(FILE *, const char *, int, const double *, size_t,
