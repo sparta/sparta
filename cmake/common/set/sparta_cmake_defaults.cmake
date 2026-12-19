@@ -74,6 +74,8 @@ if(SPARTA_ENABLE_TESTING)
       # needs binary.101x101x101 (tools/implicit_grid.py, see implicit/README)
       # and runs about 2.5 minutes at one rank
       "in.implicit.3d.big"
+      # tracks about 7 million particles in 1 GB of memory
+      "in.macro.slit"
   )
   # Tests that are not run when SPARTA_SPA_ARGS turns KOKKOS on, since
   # they use commands which are not yet supported with KOKKOS.

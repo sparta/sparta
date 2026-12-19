@@ -1,0 +1,128 @@
+################################################################################
+# 2d argon flow from a dense reservoir through a slit, output on a macro grid
+#
+# Argon flows from a reservoir through a slit of width 2.4 mm in a wall
+# of thickness 0.3 mm into a vacuum chamber, and expands into a jet.  The
+# lower boundary is the symmetry plane of the slit, a specular wall.
+# The left boundary emits argon at rest at 101 Pa and 300 K, as if the
+# reservoir were connected to a larger one.  With the outflow through
+# the slit, the reservoir settles at about 90 Pa and 290 to 300 K, with a
+# mean free path of 0.06 mm, so the slit is 40 mean free paths wide.  The
+# gas accelerates to Mach 1 just behind the slit and expands to Mach 4
+# and 40 K at the outlet of the chamber.
+#
+# fix adapt refines the collision grid until every cell is 2 to 4.5
+# times smaller than the local mean free path.  The reservoir then holds
+# about 250000 cells of 0.019 mm, with about 27 particles each, although
+# its flow only changes near the slit, on the scale of the slit width.
+# In the jet, the density drops and the cells grow again.
+#
+# Once the flow is steady, fix adapt/macro merges cells whose density,
+# temperature and flow velocity agree with their parent cell within 5%
+# (10 m/s for the velocity), or within 3 times their statistical noise.
+# The averages are running averages of the steady flow, so their noise
+# decreases from one adaptation to the next and the macro grid converges.
+# The grid is hierarchical, 2x2 per level, so a macro cell can be up to
+# 9.6 mm wide, 512 reservoir cells across.  Cells with surface
+# elements stay their own macro cell.
+#
+# The macro grid is then frozen, the flow is averaged once more, and the
+# grid and the macro grid are written with the same columns, as text
+# dumps and as VTK files, together with the wall as a VTK file.  The
+# stats output compares the # of grid cells (ngrid) with the # of macro
+# cells (f_macro[3]).
+#
+# The run tracks about 7 million particles and needs about 1 GB of
+# memory; it is not part of the regression tests.  check_macro.py
+# compares the two text dumps:
+#   python3 check_macro.py tmp.grid.slit.7000 tmp.grid.slit.macro.7000 \
+#     2.86e11 500 -0.0048 2.44e22 300
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed	    	    12345
+dimension   	    2
+global		    nrho 2.44e22 fnum 2.86e11 gridcut 0.0 comm/sort yes
+timestep            4e-8
+
+boundary	    o ro p
+create_box          -0.0096 0.0192 0.0 0.0096 -0.5 0.5
+create_grid         3 1 1 levels 6 subset 2*6 * * * 2 2 1
+balance_grid        rcb cell
+
+species             ar.species Ar
+mixture             all nrho 2.44e22 temp 300.0
+collide             vss all ar.vss
+
+read_surf	    slit.surf clip
+surf_collide        1 diffuse 300.0 1.0
+surf_modify         all collide 1
+
+# reservoir filled at the start, chamber empty
+# the left boundary emits the gas of the reservoir at rest
+
+region              reservoir block -0.0096 0.0 0.0 0.0090 INF INF
+create_particles    all n 0 region reservoir twopass
+fix                 in emit/face all xlo twopass
+
+compute             g grid all all n nrho u v
+compute             t thermal/grid all all temp
+
+# refine the collision grid to the mean free path, as the flow develops
+
+fix                 3 ave/grid all 1 250 250 c_g[2] c_t[1] ave one
+compute             lam lambda/grid f_3[1] f_3[2] lambda knall
+fix                 10 adapt 250 all refine coarsen value c_lam[2] 2.0 4.5 &
+                    combine min thresh less more cells 2 2 1 maxlevel 10
+fix                 lb balance 250 1.1 rcb part
+
+stats_style         step cpu np nattempt ncoll ngrid maxlevel
+stats               250
+run                 3000
+
+# keep the collision grid, let the flow settle
+
+unfix               10
+uncompute           lam
+unfix               3
+
+run                 1000
+
+# adapt the macro grid on running averages sampled every 2nd step,
+# about the time a particle needs to cross a reservoir cell, so that the
+# samples are nearly independent, as the noise estimate assumes
+
+fix                 ave ave/grid all 2 250 500 c_g[*] c_t[*] ave running
+fix                 macro adapt/macro 500 all coarsen refine &
+                    variation f_ave[2] 0.05 0.0 f_ave[5] 0.05 0.0 &
+                    f_ave[3] 0.05 10.0 f_ave[4] 0.05 10.0 &
+                    noise f_ave[1] 3.0 iterate 9
+
+stats_style         step cpu np nattempt ncoll ngrid f_macro[*]
+stats               500
+run                 2000
+
+# freeze the macro grid, average once more and write both grids and
+# the wall, on the last step only
+
+unfix               macro
+unfix               ave
+fix                 ave ave/grid all 2 500 1000 c_g[*] c_t[*] ave one
+
+dump                1 grid all 7000 tmp.grid.slit.* id xlo ylo xhi yhi vol f_ave[*]
+dump                2 grid all 7000 tmp.grid.slit.macro.* id xlo ylo xhi yhi vol f_ave[*]
+dump_modify         2 macro yes
+dump                3 grid/vtk all 7000 tmp.grid.slit.*.vtu id vol f_ave[*]
+dump                4 grid/vtk all 7000 tmp.grid.slit.macro.*.vtu id vol f_ave[*]
+dump_modify         4 macro yes
+dump                5 surf/vtk all 7000 tmp.surf.slit.*.vtp id
+
+stats_style         step cpu np nattempt ncoll ngrid
+stats               500
+run                 1000
+
+write_grid          tmp.grid.slit.macro macro yes
