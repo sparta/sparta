@@ -1,0 +1,91 @@
+################################################################################
+# 2d flow around a circle, output on a coarser macro grid
+#
+# The grid is refined twice near the circle and wherever there are many
+# particles, as it would be to resolve collisions.  Fix adapt/macro then
+# merges cells into coarser macro cells wherever the time-averaged density
+# and temperature agree with their parent cell within a tolerance, or
+# within the statistical noise of the averages.  Dump grid with the macro
+# keyword writes the same columns as before, on the macro grid, including
+# a grid-style variable for the flow speed, and write_grid writes the
+# macro grid in the format of read_grid.  After the fix is deleted, the
+# macro grid is frozen.
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed	    	    12345
+dimension   	    2
+global              gridcut 0.0 comm/sort yes
+
+boundary	    o r p
+
+create_box  	    0 10 0 10 -0.5 0.5
+create_grid 	    20 20 1
+balance_grid        rcb cell
+
+global		    nrho 1.0 fnum 0.001
+
+species		    air.species N O
+mixture		    air N O vstream 100.0 0 0
+
+read_surf           data.circle
+surf_collide	    1 diffuse 300.0 0.0
+surf_modify         all collide 1
+
+collide             vss air air.vss
+
+fix		    in emit/face air xlo twopass
+
+timestep 	    0.0001
+
+# refine the grid near the circle, and where there are many particles
+
+region              near block 2 8 2 8 INF INF
+adapt_grid          all refine random 1.0 0.0 region near one maxlevel 2
+
+compute             g grid all air n nrho u v
+compute             t thermal/grid all air temp
+fix                 ave ave/grid all 10 10 100 c_g[*] c_t[*]
+
+# macro grid: merge cells whose density and temperature agree with the
+# parent cell within 5% and 2%, or within twice the statistical noise
+# it is defined before fix adapt, so on steps both adapt, the macro grid
+# is adapted before fix adapt creates cells without averaged values,
+# whose macro cells are not adapted until the next fix ave/grid output
+
+fix                 macro adapt/macro 200 all coarsen refine &
+                    variation f_ave[2] 0.05 0.0 f_ave[5] 0.02 0.0 &
+                    noise f_ave[1] 2.0
+
+fix                 adapt adapt 200 all refine coarsen particle 60 10 maxlevel 3
+fix                 bal balance 200 1.1 rcb cell
+
+variable            speed grid sqrt(f_ave[3]^2+f_ave[4]^2)
+
+dump                1 grid all 500 tmp.grid.macro.* id xc yc vol f_ave[*] v_speed
+dump_modify         1 macro yes
+
+stats		    100
+stats_style	    step cpu np f_adapt[*] f_macro f_macro[*]
+
+run 		    1000
+
+# freeze the macro grid and coarsen it once more, between runs
+
+unfix               macro
+unfix               adapt
+unfix               bal
+
+stats_style	    step cpu np
+run                 500
+
+adapt_macro         all coarsen variation f_ave[2] 0.1 0.0 f_ave[5] 0.05 0.0 &
+                    noise f_ave[1] 2.0 iterate 3
+
+run                 500
+
+write_grid          tmp.grid.macro macro yes

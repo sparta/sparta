@@ -58,7 +58,8 @@ if(SPARTA_ENABLE_TESTING)
       "optmove"
       "torque"
       "forcing"
-      "vtk")
+      "vtk"
+      "macro")
   # suites whose inputs need an optional package (fft, python) are
   # added in common/process/sparta_build_options.cmake when it is enabled
 
@@ -73,6 +74,12 @@ if(SPARTA_ENABLE_TESTING)
       # needs binary.101x101x101 (tools/implicit_grid.py, see implicit/README)
       # and runs about 2.5 minutes at one rank
       "in.implicit.3d.big"
+  )
+  # Tests that are not run when SPARTA_SPA_ARGS turns KOKKOS on, since
+  # they use commands which are not yet supported with KOKKOS.
+  set(SPARTA_NO_KOKKOS_TESTS
+      "in.macro"
+      "in.macro.lambda"
   )
   # Tests that read files another test writes run after it; see
   # sparta_test_chain() in examples/CMakeLists.txt.

@@ -55,6 +55,11 @@ function(sparta_add_test sparta_in_file mpi_ranks config_name)
 
   if(SPARTA_SPA_ARGS${__config_name})
     string(REPLACE " " ";" __spa_args ${SPARTA_SPA_ARGS${__config_name}})
+    # skip inputs that do not run with KOKKOS when "-k on" is passed
+    if(" ${SPARTA_SPA_ARGS${__config_name}} " MATCHES " -(k|kokkos) on "
+       AND sparta_in_file IN_LIST SPARTA_NO_KOKKOS_TESTS)
+      return()
+    endif()
   endif()
   if(NOT BUILD_MPI)
     set(__test_name ${SPARTA_MACHINE}.${sparta_in_file}${__config_name})
