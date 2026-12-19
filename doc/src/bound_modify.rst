@@ -69,6 +69,10 @@ All boundaries of type "s" must be assigned to a surface collision
 model via the *collide* keyword before a simulation can be performed.
 Using a surface reaction model is optional.
 
+A surface collision model whose *Tsurf* is a surf-style variable or a
+custom per-surf attribute cannot be assigned to a box boundary; see
+the :doc:`surf\_collide <surf_collide>` command.
+
 **Related commands:**
 
 :doc:`boundary <boundary>`, :doc:`surf\_modify <surf_modify>`

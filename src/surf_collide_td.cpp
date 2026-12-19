@@ -154,17 +154,13 @@ collide(Particle::OnePart *&ip, double &,
 
   if (ip) {
     if (!velreset) td(ip,norm);
-    if (modify->n_update_custom) {
-      int i = ip - particle->particles;
-      modify->update_custom(i,tsurf,tsurf,tsurf,vstream);
-    }
+    if (modify->n_update_custom)
+      custom_update(ip,0,tsurf,tsurf,vstream,velreset,isr,reaction);
   }
   if (jp) {
     if (!velreset) td(jp,norm);
-    if (modify->n_update_custom) {
-      int j = jp - particle->particles;
-      modify->update_custom(j,tsurf,tsurf,tsurf,vstream);
-    }
+    if (modify->n_update_custom)
+      custom_update(jp,1,tsurf,tsurf,vstream,velreset,isr,reaction);
   }
 
   // call any fixes with a surf_react() method

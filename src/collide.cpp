@@ -96,6 +96,8 @@ Collide::Collide(SPARTA *sparta, int, char **arg) : Pointers(sparta)
   vremax = NULL;
   vremax_initial = NULL;
   remain = NULL;
+  species2group_last = NULL;
+  nspecies_last = 0;
   rotstyle = SMOOTH;
   vibstyle = NONE;
   nearcp = 0;
@@ -108,6 +110,7 @@ Collide::Collide(SPARTA *sparta, int, char **arg) : Pointers(sparta)
   ions = NULL;
   maxelectron = 0;
   elist = NULL;
+  elist_part = NULL;
 
   // used if near-neighbor model is invoked
 
@@ -157,6 +160,7 @@ Collide::~Collide()
   memory->destroy(vremax);
   memory->destroy(vremax_initial);
   memory->destroy(remain);
+  memory->destroy(species2group_last);
   memory->destroy(nn_last_partner);
   memory->destroy(nn_last_partner_igroup);
   memory->destroy(nn_last_partner_jgroup);
@@ -294,7 +298,6 @@ void Collide::init()
 
   // allocate vremax,remain if group count changed
   // will always be allocated on first run since oldgroups = 0
-  // set vremax_intitial via values calculated by collide style
 
   if (ngroups != oldgroups) {
     memory->destroy(vremax);
@@ -310,11 +313,20 @@ void Collide::init()
     // vremax is uninitialized, so force it to be set on this run
 
     vre_first = 1;
-
-    for (int igroup = 0; igroup < ngroups; igroup++)
-      for (int jgroup = 0; jgroup < ngroups; jgroup++)
-        vremax_initial[igroup][jgroup] = vremax_init(igroup,jgroup);
   }
+
+  // per-cell vremax and remain are per pair of groups, so also reset them
+  //   on this run if the species to group assignment changed
+
+  if (group_assignment_changed()) vre_first = 1;
+
+  // set vremax_initial via values calculated by collide style
+  // on every run, since they depend on the mixture's temperature and
+  //   group assignments, which can change between runs
+
+  for (int igroup = 0; igroup < ngroups; igroup++)
+    for (int jgroup = 0; jgroup < ngroups; jgroup++)
+      vremax_initial[igroup][jgroup] = vremax_init(igroup,jgroup);
 
   // allocate remain if remainflag was enabled after a previous run without it
   // remain is kept sized to nglocalmax whenever allocated, see grow_percell()
@@ -410,6 +422,35 @@ void Collide::init()
   // initialize running stats before each run
 
   ncollide_running = nattempt_running = nreact_running = 0;
+}
+
+/* ----------------------------------------------------------------------
+   return 1 if mixture->species2group differs from the previous call,
+     else 0, and store the current assignment for the next call
+   always 1 on the first call
+------------------------------------------------------------------------- */
+
+int Collide::group_assignment_changed()
+{
+  int nspecies = particle->nspecies;
+  int *species2group = mixture->species2group;
+
+  int changed = 0;
+  if (nspecies != nspecies_last || !species2group_last) changed = 1;
+  else {
+    for (int isp = 0; isp < nspecies; isp++)
+      if (species2group[isp] != species2group_last[isp]) changed = 1;
+  }
+
+  if (nspecies != nspecies_last) {
+    memory->destroy(species2group_last);
+    memory->create(species2group_last,nspecies,"collide:species2group_last");
+    nspecies_last = nspecies;
+  }
+  for (int isp = 0; isp < nspecies; isp++)
+    species2group_last[isp] = species2group[isp];
+
+  return changed;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -580,10 +621,7 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_one()
 
       if (!test_collision(icell,0,0,ipart,jpart)) continue;
 
-      if (NEARCP) {
-        nn_last_partner[i] = j+1;
-        nn_last_partner[j] = i+1;
-      }
+      if (NEARCP) nn_pair(nn_last_partner,nn_last_partner,i,j);
 
       // if recombination reaction is possible for this IJ pair
       // pick a 3rd particle to participate and set cell number density
@@ -634,7 +672,7 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_one()
         dellist[ndelete++] = plist[j];
         np--;
         plist[j] = plist[np];
-        if (NEARCP) nn_last_partner[j] = nn_last_partner[np];
+        if (NEARCP) nn_move(nn_last_partner,nn_last_partner,j,np);
         if (np < 2) break;
       }
 
@@ -943,8 +981,7 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
 
       if (!test_collision(icell,0,0,ipart,jpart)) continue;
 
-      nn_last_partner[i] = j+1;
-      nn_last_partner[j] = i+1;
+      nn_pair(nn_last_partner,nn_last_partner,i,j);
 
       // if recombination reaction is possible for this IJ pair
       // pick a 3rd particle to participate and set cell number density
@@ -995,7 +1032,7 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
         dellist[ndelete++] = plist[j];
         np--;
         plist[j] = plist[np];
-        nn_last_partner[j] = nn_last_partner[np];
+        nn_move(nn_last_partner,nn_last_partner,j,np);
         subcell_unbin_one(j,np);
         if (np < 2) break;
       }
@@ -1340,10 +1377,7 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
 
         if (!test_collision(icell,igroup,jgroup,ipart,jpart)) continue;
 
-        if (NEARCP) {
-          nn_igroup[i] = j+1;
-          nn_jgroup[j] = i+1;
-        }
+        if (NEARCP) nn_pair(nn_igroup,nn_jgroup,i,j);
 
         // if recombination reaction is possible for this IJ pair
         // pick a 3rd particle to participate and set cell number density
@@ -1400,6 +1434,8 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
           delgroup(igroup,i);
           ilist = glist[igroup];
           jlist = glist[jgroup];
+          // delgroup() moved the last I group particle into slot i
+          if (NEARCP) nn_move(nn_igroup,nn_jgroup,i,*ni);
           // this line needed if jgroup=igroup and delgroup() moved J particle
           if (jgroup == igroup && j == *ni) j = i;
         }
@@ -1421,6 +1457,8 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
             delgroup(jgroup,j);
             ilist = glist[igroup];
             jlist = glist[jgroup];
+            // delgroup() moved the last J group particle into slot j
+            if (NEARCP) nn_move(nn_jgroup,nn_igroup,j,*nj);
           }
 
         } else {
@@ -1439,7 +1477,7 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
           if (pindex < np-1) glist[p2g[pindex][0]][p2g[pindex][1]] = pindex;
           np--;
 
-          if (NEARCP) nn_jgroup[j] = nn_jgroup[*nj];
+          if (NEARCP) nn_move(nn_jgroup,nn_igroup,j,*nj);
         }
 
         // if kpart created, add to plist and group list
@@ -1457,8 +1495,8 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_group()
               nn_igroup = nn_last_partner_igroup;
               if (igroup == jgroup) nn_jgroup = nn_last_partner_igroup;
               else nn_jgroup = nn_last_partner_jgroup;
-              nn_igroup[n] = 0;
-              nn_jgroup[n] = 0;
+              if (newgroup == igroup) nn_igroup[n] = 0;
+              if (newgroup == jgroup) nn_jgroup[n] = 0;
             }
           }
 
@@ -1650,8 +1688,10 @@ template < int GASTALLY > void Collide::collisions_one_ambipolar()
       }
 
       jspecies = jpart->ispecies;
+      if (j >= np) mark_elist_part(jpart);
       setup_collision(ipart,jpart);
       reactflag = perform_collision(ipart,jpart,kpart);
+      elist_part = NULL;
       ncollide_one++;
 
       if (GASTALLY)
@@ -1743,7 +1783,7 @@ template < int GASTALLY > void Collide::collisions_one_ambipolar()
           int index = particle->nlocal-1;
           memcpy(&particles[index],jpart,nbytes);
           particles[index].id = MAXSMALLINT*random->uniform();
-          ionambi[index] = 0;
+          elist_to_particle(index);
 
           if (nelectron-1 != j-np) memcpy(&elist[j-np],&elist[nelectron-1],nbytes);
           nelectron--;
@@ -1996,12 +2036,15 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
         // pick a 3rd particle to participate and set cell number density
         // unless boost factor turns it off, or there is no 3rd particle
         // 3rd particle will never be an electron since plist has no electrons
-        // if jgroup == egroup, no need to check k for match to jj
+        // if jgroup == egroup, no need to check k for match to jj,
+        //   so 2 particles in plist suffice
 
         if (recombflag && recomb_ijflag[ipart->ispecies][jpart->ispecies]) {
           if (random->uniform() > react->recomb_boost_inverse)
             react->recomb_species = -1;
-          else if (np <= 2)
+          else if (np == 1)
+            react->recomb_species = -1;
+          else if (np == 2 && jgroup != egroup)
             react->recomb_species = -1;
           else {
             ii = ilist[i];
@@ -2026,8 +2069,10 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
 
         ispecies = ipart->ispecies;
         jspecies = jpart->ispecies;
+        if (jgroup == egroup) mark_elist_part(jpart);
         setup_collision(ipart,jpart);
         reactflag = perform_collision(ipart,jpart,kpart);
+        elist_part = NULL;
         ncollide_one++;
 
         if (GASTALLY)
@@ -2170,7 +2215,7 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
             int index = particle->nlocal-1;
             memcpy(&particles[index],jpart,nbytes);
             particles[index].id = MAXSMALLINT*random->uniform();
-            ionambi[index] = 0;
+            elist_to_particle(index);
 
             if (nelectron-1 != j) memcpy(&elist[j],&elist[nelectron-1],nbytes);
             nelectron--;
@@ -2243,6 +2288,37 @@ template < int GASTALLY > void Collide::collisions_group_ambipolar()
     if (melectron != nelectron)
       error->one(FLERR,"Collisions in cell did not conserve electron count");
   }
+}
+
+/* ----------------------------------------------------------------------
+   electron P in elist is about to collide as particle J
+   a reaction may turn it into a species with discrete vib modes,
+     vibmode_levels() then stores its levels in elist_vibmode
+------------------------------------------------------------------------- */
+
+void Collide::mark_elist_part(Particle::OnePart *p)
+{
+  elist_part = p;
+  for (int m = 0; m < Particle::MAXVIBMODE; m++) elist_vibmode[m] = 0;
+}
+
+/* ----------------------------------------------------------------------
+   a reaction turned an electron in elist into a neutral, which the caller
+     copied to the new particle INDEX
+   the slot may still hold custom values of a deleted particle, zero them,
+     which also sets ionambi = 0 for the neutral
+   then set its vibmode levels from elist_vibmode
+------------------------------------------------------------------------- */
+
+void Collide::elist_to_particle(int index)
+{
+  particle->zero_custom(index);
+
+  if (vibstyle != DISCRETE || index_vibmode < 0) return;
+
+  int nmode = particle->species[particle->particles[index].ispecies].nvibmode;
+  int *vibmode = particle->eiarray[particle->ewhich[index_vibmode]][index];
+  for (int m = 0; m < nmode; m++) vibmode[m] = elist_vibmode[m];
 }
 
 /* ----------------------------------------------------------------------

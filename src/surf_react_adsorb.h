@@ -40,6 +40,7 @@ class SurfReactAdsorb : public SurfReact {
 
   virtual void tally_update();
   void grid_changed();
+  void product_temp(int, int, int, double &, double &);
 
  protected:
   int me,nprocs;
@@ -187,6 +188,8 @@ class SurfReactAdsorb : public SurfReact {
   double *nu_react;              // scratch per-reaction rates (PS react)
   long int *nu_tau;             // scratch per-reaction counts (PS react)
   int *rxn_occur;               // scratch per-reaction flags (PS react)
+  double *nu_last;              // scratch rate at last event (PS react)
+  int *cur_state;               // scratch current surface state (PS react)
   // SGK check
   int n_PS_react;
 
@@ -199,7 +202,13 @@ class SurfReactAdsorb : public SurfReact {
     double v[3];            // particle velocity
     double erot;            // rotational energy
     double evib;            // vibrational energy
-    double dtremain;        // fraction of timestep
+    double dtremain;        // time to move in 1st step, in [dt,2dt)
+    double temp;            // wall temperature it desorbs at,
+                            //   for Modify::update_custom()
+    int nlevel;             // # of vib mode levels its collision model set,
+                            //   0 if none (Modify::update_custom() sets them)
+    int level[Particle::MAXVIBMODE];  // those levels
+    surfint surfid;         // ID of surf element it desorbs from, 0 for face
   };
 
   AddParticle *mypart;      // particles this proc adds
@@ -230,7 +239,7 @@ class SurfReactAdsorb : public SurfReact {
   void init_reactions_ps();
   void readfile_ps(char *);
   void PS_react(int, int, double *);
-  void add_particle_mine(Particle::OnePart *);
+  void add_particle_mine(Particle::OnePart *, int, class SurfCollide *);
   void PS_chemistry();
   void random_point(int, double*);
 

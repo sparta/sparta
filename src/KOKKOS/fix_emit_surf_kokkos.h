@@ -41,6 +41,9 @@ struct TagFixEmitSurf_mflow_nrho{};
 template<int ATOMIC_REDUCTION>
 struct TagFixEmitSurf_insert_particles{};
 
+template<int ATOMIC_REDUCTION>
+struct TagFixEmitSurf_tally{};
+
 class FixEmitSurfKokkos : public FixEmitSurf {
  public:
   typedef int value_type;
@@ -75,6 +78,10 @@ class FixEmitSurfKokkos : public FixEmitSurf {
   template<int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
   void operator()(TagFixEmitSurf_insert_particles<ATOMIC_REDUCTION>, const int&) const;
+
+  template<int ATOMIC_REDUCTION>
+  KOKKOS_INLINE_FUNCTION
+  void operator()(TagFixEmitSurf_tally<ATOMIC_REDUCTION>, const int&) const;
 
 #ifndef SPARTA_KOKKOS_EXACT
   Kokkos::Random_XorShift64_Pool<DeviceType> rand_pool;

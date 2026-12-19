@@ -51,7 +51,14 @@ class SurfCollideCLL : public SurfCollide {
 
   double vstream[3];
 
+  int index_vibmode;         // index of fix vibmode custom attribute, -1 if none
+  int vibmode_set;           // 1 if cll() set the vib mode levels of
+                             //   the last particle it scattered
+
   void cll(Particle::OnePart *, double *);
+
+ public:
+  int levels_set() { return vibmode_set; }
 };
 
 }

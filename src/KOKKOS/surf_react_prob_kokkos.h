@@ -94,6 +94,14 @@ class SurfReactProbKokkos : public SurfReactProb {
 
  public:
 
+  // RNG of the reaction, also samples the product state of a reaction
+  //   on a wall that exchanges no energy with the gas
+
+  KOKKOS_INLINE_FUNCTION
+  rand_type rng_get() const { return rand_pool.get_state(); }
+  KOKKOS_INLINE_FUNCTION
+  void rng_free(rand_type &rand_gen) const { rand_pool.free_state(rand_gen); }
+
   /* ----------------------------------------------------------------------
      select surface reaction to perform for particle with ptr IP on surface
      return which reaction 1 to N, 0 = no reaction

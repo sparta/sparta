@@ -40,6 +40,11 @@ class FixVibmodeKokkos : public FixVibmode {
   KOKKOS_INLINE_FUNCTION
   void update_custom_kokkos(int, double, double, double, const double *) const;
 
+  // vib mode level imode of particle index
+
+  KOKKOS_INLINE_FUNCTION
+  int &level(int index, int imode) const { return d_vibmode(index,imode); }
+
  private:
   double boltz;
 
@@ -88,6 +93,11 @@ void FixVibmodeKokkos::update_custom_kokkos(int index, double temp_thermal,
        d_species[isp].vibtemp[0] + 0.5);
     return;
   }
+
+  // temp_vib < 0: the caller has set the mode levels and evib,
+  //   e.g. surf_collide cll with partial vibrational accommodation
+
+  if (temp_vib < 0.0) return;
 
   // loop over modes and populate each
   // accumlate new total evib

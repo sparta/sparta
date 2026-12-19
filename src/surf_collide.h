@@ -45,6 +45,12 @@ class SurfCollide : protected Pointers {
                                      int, double *, int, int &) = 0;
   virtual void wrapper(Particle::OnePart *, double *, int *, double *) {}
   void persurf_wrapper(Particle::OnePart *, double *, int);
+  int persurf_tsurf();
+  double current_tsurf() { return tsurf; }
+
+  // # of vib mode levels the last wrapper() call set, 0 if none
+
+  virtual int levels_set() { return 0; }
   virtual void flags_and_coeffs(int *, double *) {}
 
   virtual void dynamic();
@@ -62,6 +68,25 @@ class SurfCollide : protected Pointers {
   class RanKnuth *random;
 
  protected:
+
+  // energy of a surface reaction's products on a wall that exchanges no
+  //   energy with the gas: specular, adiabatic, piston
+
+  int index_vibmode;            // fix vibmode attribute, -1 if none
+  int index_ionambi,index_velambi;  // fix ambipolar attributes, -1 if none
+  int pool_especies;            // ambipolar electron species, -1 if none
+
+  void custom_update(Particle::OnePart *, int, double, double,
+                     const double *, int, int, int);
+
+  void pool_init();
+  double pool_energy(Particle::OnePart *, int, const double *);
+  int pool_needed(Particle::OnePart *, Particle::OnePart *, int);
+  void pool_reshare(double, Particle::OnePart *, Particle::OnePart *,
+                    const double *, const double *, const double *,
+                    class RanKnuth *);
+  void pool_cosine(double *, double, const double *, class RanKnuth *);
+  double pool_beta(class RanKnuth *, double, double);
 
   // tallies for collisions
   // ntotal = cumulative nsingle across all steps

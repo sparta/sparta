@@ -38,6 +38,13 @@ class FixAmbipolarKokkos : public FixAmbipolar {
   void pre_update_custom_kokkos();
   void update_custom(int, double, double, double, double *);
 
+  // ion flag and electron velocity of particle index
+
+  KOKKOS_INLINE_FUNCTION
+  int &ionambi(int index) const { return d_ionambi(index); }
+  KOKKOS_INLINE_FUNCTION
+  double &velambi(int index, int k) const { return d_velambi(index,k); }
+
  private:
 
   double boltz;

@@ -115,7 +115,7 @@ class CollideVSSKokkos : public CollideVSS {
   int perform_collision_kokkos(Particle::OnePart *&, Particle::OnePart *&,
                         Particle::OnePart *&, struct State &, struct State &, rand_type &,
                         Particle::OnePart *&, int &, double &,
-                        int &) const;
+                        int &, Particle::OnePart * = NULL, int * = NULL) const;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(TagCollideResetVremax, const int&) const;
@@ -170,6 +170,8 @@ class CollideVSSKokkos : public CollideVSS {
   t_params_2d_const d_params_const;
 
  private:
+  KOKKOS_INLINE_FUNCTION
+  void elist_to_particle_kokkos(int, const int *) const;
   KOKKOS_INLINE_FUNCTION
   void ambi_reset_kokkos(int, int, int, int,
                          Particle::OnePart *, Particle::OnePart *,
@@ -446,7 +448,8 @@ class CollideVSSKokkos : public CollideVSS {
   void EEXCHANGE_ReactingEDisposal(Particle::OnePart *,
                                    Particle::OnePart *,
                                    Particle::OnePart *,
-                                   struct State &, struct State &, rand_type &) const;
+                                   struct State &, struct State &, rand_type &,
+                                   Particle::OnePart * = NULL, int * = NULL) const;
 
   KOKKOS_INLINE_FUNCTION
   double sample_bl(rand_type &, double, double) const;
@@ -455,9 +458,9 @@ class CollideVSSKokkos : public CollideVSS {
   KOKKOS_INLINE_FUNCTION
   double vib_pool_temp(double, int, double *, double) const;
   KOKKOS_INLINE_FUNCTION
-  double rotrel (int, double) const;
+  double rotrel (int, int, double) const;
   KOKKOS_INLINE_FUNCTION
-  double vibrel (int, double) const;
+  double vibrel (int, int, double) const;
 
   KOKKOS_INLINE_FUNCTION
   int set_nn(int, int) const;
@@ -469,6 +472,42 @@ class CollideVSSKokkos : public CollideVSS {
 
   KOKKOS_INLINE_FUNCTION
   int find_nn_group(rand_type &, int, int, int, int, int, int) const;
+
+  // set I in list a and J in list b as last partners of each other,
+  //   as Collide::nn_pair()
+
+  KOKKOS_INLINE_FUNCTION
+  static void nn_pair_kk(const CellSlots<int> &a, const CellSlots<int> &b,
+                         const int icell, const int i, const int j)
+  {
+    const int oi = a(icell,i);
+    if (oi && b(icell,oi-1) == i+1) b(icell,oi-1) = 0;
+    const int oj = b(icell,j);
+    if (oj && a(icell,oj-1) == j+1) a(icell,oj-1) = 0;
+    a(icell,i) = j+1;
+    b(icell,j) = i+1;
+  }
+
+  // near-neighbor last partner bookkeeping when slot TO of a list is
+  //   vacated and the particle in its slot FROM moves into it, as
+  //   Collide::nn_move(); same = 1 if a and b are the same list
+
+  KOKKOS_INLINE_FUNCTION
+  static void nn_move_kk(const CellSlots<int> &a, const CellSlots<int> &b,
+                         const int same, const int icell,
+                         const int to, const int from)
+  {
+    const int p = a(icell,to);
+    if (p && b(icell,p-1) == to+1) b(icell,p-1) = 0;
+    if (from == to) {
+      a(icell,to) = 0;
+      return;
+    }
+    int m = a(icell,from);
+    if (same && m == to+1) m = 0;
+    a(icell,to) = m;
+    if (m && b(icell,m-1) == from+1) b(icell,m-1) = to+1;
+  }
 
   void backup();
   void restore();
