@@ -263,20 +263,36 @@ void ComputePFluxGrid::post_process_grid(int index, int nsample,
                                          double **etally, int *emap,
                                          double *vec, int nstride)
 {
+  if (!etally) {
+    nsample = 1;
+    etally = tally;
+    emap = map[index-1];
+    vec = vector_grid;
+    nstride = 1;
+  }
+
+  post_process_grid_rows(index,nsample,nglocal,etally,emap,vec,nstride,
+                         NULL,NULL);
+}
+
+/* ----------------------------------------------------------------------
+   same as post_process_grid() with caller tallies for nrow rows
+   rows need not be owned grid cells, e.g. macro grid cells
+   volume,weight = flow volume and fnum weight of each row
+     if NULL, row I is owned grid cell I and its cinfo values are used
+------------------------------------------------------------------------- */
+
+void ComputePFluxGrid::post_process_grid_rows(int index, int nsample, int nrow,
+                                              double **etally, int *emap,
+                                              double *vec, int nstride,
+                                              double *volume, double *weight)
+{
   index--;
   int ivalue = index % nvalue;
 
   int lo = 0;
-  int hi = nglocal;
+  int hi = nrow;
   int k = 0;
-
-  if (!etally) {
-    nsample = 1;
-    etally = tally;
-    emap = map[index];
-    vec = vector_grid;
-    nstride = 1;
-  }
 
   // compute normalized final value for each grid cell
   // Vcm = Sum mv / Sum m = (Wx,Wy,Wz)
@@ -305,7 +321,7 @@ void ComputePFluxGrid::post_process_grid(int index, int nsample,
         summass = etally[icell][mass];
         if (summass == 0.0) vec[k] = 0.0;
         else {
-          wt = fnum * cinfo[icell].weight / cinfo[icell].volume;
+          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) / (volume ? volume[icell] : cinfo[icell].volume);
           summv = etally[icell][mv];
           vec[k] = wt/nsample * (etally[icell][mvv] - summv*summv/summass);
         }
@@ -330,7 +346,7 @@ void ComputePFluxGrid::post_process_grid(int index, int nsample,
         summass = etally[icell][mass];
         if (summass == 0.0) vec[k] = 0.0;
         else {
-          wt = fnum * cinfo[icell].weight / cinfo[icell].volume;
+          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) / (volume ? volume[icell] : cinfo[icell].volume);
           vec[k] = wt/nsample * (etally[icell][mvv] -
                                  etally[icell][mv1]*etally[icell][mv2]/summass);
         }

@@ -108,6 +108,18 @@ void Compute::set_init()
 }
 
 /* ----------------------------------------------------------------------
+   default for computes which post-process only their owned grid cells
+   computes with post_process_grid_flag set override this
+------------------------------------------------------------------------- */
+
+void Compute::post_process_grid_rows(int, int, int, double **, int *,
+                                     double *, int, double *, double *)
+{
+  error->all(FLERR,"Compute cannot post-process tallies of rows other "
+             "than grid cells");
+}
+
+/* ----------------------------------------------------------------------
    add ntimestep to list of timesteps the compute will be called on
    do not add if already in list
    search from top downward, since list of times is in decreasing order

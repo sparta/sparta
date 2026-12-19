@@ -117,6 +117,10 @@ class Compute : protected Pointers {
                          Particle::OnePart *) {}
 
   virtual void post_process_grid(int, int, double **, int *, double *, int) {}
+  // post_process_grid() for N rows of caller tallies that need not be
+  //   owned grid cells, e.g. macro grid cells, with per-row volume,weight
+  virtual void post_process_grid_rows(int, int, int, double **, int *,
+                                      double *, int, double *, double *);
   // NOTE: get rid of this method at some point
   virtual void post_process_grid_old(void *, void *, int, int, double *, int) {}
   virtual void post_process_isurf_grid() {}

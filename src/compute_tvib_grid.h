@@ -33,6 +33,8 @@ class ComputeTvibGrid : public Compute {
   virtual void compute_per_grid();
   virtual int query_tally_grid(int, double **&, int *&);
   virtual void post_process_grid(int, int, double **, int *, double *, int);
+  virtual void post_process_grid_rows(int, int, int, double **, int *,
+                                      double *, int, double *, double *);
   virtual void reallocate();
   bigint memory_usage();
 
