@@ -140,7 +140,9 @@ fix.  A child cell created in the middle of the averaging of a fix
 ave/grid command contributes fewer samples than the other cells to its
 next output, which the fix does not account for.  For accurate values,
 adapt the grid on timesteps the fix produces output, and use its *ave
-one* setting.
+one* setting.  On a steady flow without grid adaptation, running
+averages converge the macro grid faster, as described for the :doc:`fix
+adapt/macro <fix_adapt_macro>` command.
 
 Child cells of the collision grid which contain surface elements,
 which includes split cells and their sub cells, are always their own

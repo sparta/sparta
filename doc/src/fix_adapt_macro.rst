@@ -68,6 +68,18 @@ Another typical use is to first adapt the grid until it resolves the
 flow, then delete the fix adapt command and adapt the macro grid on
 the final grid.
 
+The values used to adapt the macro grid have statistical noise.  If a
+fix ave/grid command averages with its *ave one* setting, each
+adaptation sees an independent average with the same noise.  Macro
+cells whose variation is close to a tolerance of the *variation* style,
+e.g. in a weak gradient, are then merged and split again from one
+adaptation to the next, and the macro grid keeps changing even if the
+flow is steady.  For a steady flow, use the *ave running* setting once
+the flow has developed.  The noise of the running averages decreases
+with time, as does the noise tolerance of the *noise* keyword, which
+uses the number of samples in the average, so that fewer macro cells
+change at each adaptation and the macro grid converges.
+
 If the *file* keyword is used, the filename must include a "\*"
 character, which is replaced by the current timestep, so that a new
 file is written each time the macro grid changes.
