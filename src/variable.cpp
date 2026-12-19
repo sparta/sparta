@@ -39,6 +39,7 @@
 #include "random_knuth.h"
 #include "utils.h"
 #include "math_const.h"
+#include "grid_macro.h"
 #include "memory.h"
 #include "error.h"
 
@@ -88,6 +89,18 @@ struct EvalGuard {
   int ivar;
   EvalGuard(int *&f, int i) : flags(f), ivar(i) { flags[ivar] = 1; }
   ~EvalGuard() { flags[ivar] = 0; }
+};
+
+// sets the macro grid a grid-style variable is evaluated on, and
+// restores the previous one also if an error is thrown
+
+struct MacroGuard {
+  MacroGrid *&macro;
+  MacroGrid *old;
+  MacroGuard(MacroGrid *&m, MacroGrid *value) : macro(m), old(m) {
+    macro = value;
+  }
+  ~MacroGuard() { macro = old; }
 };
 
 enum{INDEX,LOOP,WORLD,UNIVERSE,ULOOP,STRING,GETENV,
@@ -141,6 +154,7 @@ Variable::Variable(SPARTA *sparta) : Pointers(sparta)
   dvalue = NULL;
 
   eval_in_progress = NULL;
+  macro = NULL;
 
   randomequal = NULL;
   randomparticle = NULL;
@@ -914,6 +928,7 @@ void Variable::compute_grid(int ivar, double *result,
   if (eval_in_progress[ivar])
     error->all(FLERR,"Variable has circular dependency");
   EvalGuard guard(eval_in_progress,ivar);
+  MacroGuard mguard(macro,NULL);
 
   nvec_storage = 0;
   treestyle = GRID;
@@ -939,6 +954,63 @@ void Variable::compute_grid(int ivar, double *result,
 
   free_tree(tree);
 
+}
+
+/* ----------------------------------------------------------------------
+   compute result of grid-style variable evaluation on macro grid rows
+   compute and fix values in the formula are registered with m,
+     which evaluates them on its rows, see MacroGrid::add_value()
+   collect = 1: only register the values, before m creates its rows
+   collect = 0: evaluate the variable for each of the m->nrow rows,
+     answers are placed every stride locations into result
+------------------------------------------------------------------------- */
+
+void Variable::compute_grid_macro(int ivar, MacroGrid *m, int collect,
+                                  double *result, int stride)
+{
+  Tree *tree;
+
+  if (eval_in_progress[ivar])
+    error->all(FLERR,"Variable has circular dependency");
+  EvalGuard guard(eval_in_progress,ivar);
+  MacroGuard mguard(macro,m);
+
+  nvec_storage = 0;
+  treestyle = GRID;
+  macro_collect = collect;
+  evaluate(data[ivar][0],&tree);
+
+  if (!collect) {
+    collapse_tree(tree);
+    bigint n = 0;
+    for (int i = 0; i < m->nrow; i++) {
+      result[n] = eval_tree(tree,i);
+      n += stride;
+    }
+  }
+
+  free_tree(tree);
+}
+
+/* ----------------------------------------------------------------------
+   push tree for a compute or fix value evaluated on macro grid rows
+   which = MacroGrid::COMPUTE or FIX, index = 0 for vector, else column
+------------------------------------------------------------------------- */
+
+void Variable::macro_value(int which, const char *id, int index,
+                           Tree **treestack, int &ntreestack)
+{
+  int k = macro->add_value(which,id,index);
+  if (!macro_collect && k >= macro->nrvalue)
+    error->all(FLERR,"Variable formula changed while it is evaluated "
+               "on macro grid cells");
+
+  Tree *newtree = new Tree();
+  newtree->type = ARRAY;
+  newtree->array = (macro_collect || !macro->rvalue) ?
+    NULL : &macro->rvalue[0][k];
+  newtree->nstride = macro->nrvalue;
+  treestack[ntreestack++] = newtree;
 }
 
 /* ----------------------------------------------------------------------
@@ -1532,16 +1604,21 @@ double Variable::evaluate(char *str, Tree **tree)
             compute->invoked_flag |= INVOKED_PER_GRID;
           }
 
-          if (compute->post_process_grid_flag)
-            compute->post_process_grid(0,1,NULL,NULL,NULL,1);
-          else if (compute->post_process_isurf_grid_flag)
-            compute->post_process_isurf_grid();
+          if (macro) {
+            macro_value(MacroGrid::COMPUTE,compute->id,0,
+                        treestack,ntreestack);
+          } else {
+            if (compute->post_process_grid_flag)
+              compute->post_process_grid(0,1,NULL,NULL,NULL,1);
+            else if (compute->post_process_isurf_grid_flag)
+              compute->post_process_isurf_grid();
 
-          Tree *newtree = new Tree();
-          newtree->type = ARRAY;
-          newtree->array = compute->vector_grid;
-          newtree->nstride = 1;
-          treestack[ntreestack++] = newtree;
+            Tree *newtree = new Tree();
+            newtree->type = ARRAY;
+            newtree->array = compute->vector_grid;
+            newtree->nstride = 1;
+            treestack[ntreestack++] = newtree;
+          }
 
         // c_ID[i] = vector from per-grid array
         // if compute sets post_process_grid_flag:
@@ -1567,22 +1644,27 @@ double Variable::evaluate(char *str, Tree **tree)
             compute->invoked_flag |= INVOKED_PER_GRID;
           }
 
-          if (compute->post_process_grid_flag)
-            compute->post_process_grid(index1,1,NULL,NULL,NULL,1);
-          else if (compute->post_process_isurf_grid_flag)
-            compute->post_process_isurf_grid();
-
-          Tree *newtree = new Tree();
-          newtree->type = ARRAY;
-          if (compute->post_process_grid_flag) {
-            newtree->array = add_storage(compute->vector_grid);
-            newtree->nstride = 1;
+          if (macro) {
+            macro_value(MacroGrid::COMPUTE,compute->id,index1,
+                        treestack,ntreestack);
           } else {
-            newtree->array = compute->array_grid ?
-              &compute->array_grid[0][index1-1] : NULL;
-            newtree->nstride = compute->size_per_grid_cols;
+            if (compute->post_process_grid_flag)
+              compute->post_process_grid(index1,1,NULL,NULL,NULL,1);
+            else if (compute->post_process_isurf_grid_flag)
+              compute->post_process_isurf_grid();
+
+            Tree *newtree = new Tree();
+            newtree->type = ARRAY;
+            if (compute->post_process_grid_flag) {
+              newtree->array = add_storage(compute->vector_grid);
+              newtree->nstride = 1;
+            } else {
+              newtree->array = compute->array_grid ?
+                &compute->array_grid[0][index1-1] : NULL;
+              newtree->nstride = compute->size_per_grid_cols;
+            }
+            treestack[ntreestack++] = newtree;
           }
-          treestack[ntreestack++] = newtree;
 
         // c_ID = vector from per-surf vector
 
@@ -1785,11 +1867,15 @@ double Variable::evaluate(char *str, Tree **tree)
               update->ntimestep % fix->per_grid_freq)
             error->all(FLERR,"Fix in variable not computed at compatible time");
 
-          Tree *newtree = new Tree();
-          newtree->type = ARRAY;
-          newtree->array = fix->vector_grid;
-          newtree->nstride = 1;
-          treestack[ntreestack++] = newtree;
+          if (macro) {
+            macro_value(MacroGrid::FIX,fix->id,0,treestack,ntreestack);
+          } else {
+            Tree *newtree = new Tree();
+            newtree->type = ARRAY;
+            newtree->array = fix->vector_grid;
+            newtree->nstride = 1;
+            treestack[ntreestack++] = newtree;
+          }
 
         // f_ID[i] = vector from per-grid array
 
@@ -1806,12 +1892,16 @@ double Variable::evaluate(char *str, Tree **tree)
               update->ntimestep % fix->per_grid_freq)
             error->all(FLERR,"Fix in variable not computed at compatible time");
 
-          Tree *newtree = new Tree();
-          newtree->type = ARRAY;
-          newtree->array = fix->array_grid ?
-            &fix->array_grid[0][index1-1] : NULL;
-          newtree->nstride = fix->size_per_grid_cols;
-          treestack[ntreestack++] = newtree;
+          if (macro) {
+            macro_value(MacroGrid::FIX,fix->id,index1,treestack,ntreestack);
+          } else {
+            Tree *newtree = new Tree();
+            newtree->type = ARRAY;
+            newtree->array = fix->array_grid ?
+              &fix->array_grid[0][index1-1] : NULL;
+            newtree->nstride = fix->size_per_grid_cols;
+            treestack[ntreestack++] = newtree;
+          }
 
         // f_ID = vector from per-surf vector
 
@@ -1900,6 +1990,11 @@ double Variable::evaluate(char *str, Tree **tree)
             delete [] id;
             error->all(FLERR,"Per-grid custom attribute in "
                        "non grid-style variable formula");
+          }
+          if (macro) {
+            delete [] id;
+            error->all(FLERR,"Per-grid custom attribute in variable "
+                       "formula evaluated on macro grid cells");
           }
           icustom = grid->find_custom(id);
           if (icustom < 0) {
@@ -4304,6 +4399,19 @@ void Variable::grid_vector(char *word, Tree **tree,
 {
   if (tree == NULL || treestyle != GRID)
     error->all(FLERR,"Grid vector in non grid-style variable formula");
+
+  // on macro grid rows, corner points are those of the rows
+
+  if (macro) {
+    int dim = word[1] - 'x';
+    Tree *newtree = new Tree();
+    newtree->type = ARRAY;
+    double **corner = (strcmp(&word[2],"lo") == 0) ? macro->rlo : macro->rhi;
+    newtree->array = (macro_collect || !corner) ? NULL : &corner[0][dim];
+    newtree->nstride = 3;
+    treestack[ntreestack++] = newtree;
+    return;
+  }
 
   Grid::ChildCell *cells = grid->cells;
 

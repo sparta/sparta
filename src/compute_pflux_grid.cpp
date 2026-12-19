@@ -47,6 +47,7 @@ ComputePFluxGrid::ComputePFluxGrid(SPARTA *sparta, int narg, char **arg) :
   if (igroup < 0)
     error->all(FLERR,"Compute pflux/grid group ID does not exist");
   groupbit = grid->bitmask[igroup];
+  tally_groupbit = groupbit;
 
   imix = particle->find_mixture(arg[3]);
   if (imix < 0) error->all(FLERR,"Compute pflux/grid mixture ID "

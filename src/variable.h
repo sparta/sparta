@@ -46,6 +46,7 @@ class Variable : protected Pointers {
   double compute_equal(char *);
   void compute_particle(int, double *, int, int);
   void compute_grid(int, double *, int, int);
+  void compute_grid_macro(int, class MacroGrid *, int, double *, int);
   void compute_surf(int, double *, int, int);
   void internal_set(int, double);
   void internal_create(char *, double);
@@ -82,6 +83,10 @@ class Variable : protected Pointers {
                            // set length to include up to OR in enum
 
   int treestyle;           // tree being used for particle or grid-style var
+
+  class MacroGrid *macro;  // macro grid while a grid-style var is evaluated
+                           //   on its rows, else NULL
+  int macro_collect;       // 1 if only registering values with macro
 
                            // local copies of compute vector_grid vectors
   int nvec_storage;        // # of vectors currently stored locally
@@ -131,6 +136,7 @@ class Variable : protected Pointers {
   virtual void particle_vector(char *, Tree **, Tree **, int &);
   int is_grid_vector(char *);
   virtual void grid_vector(char *, Tree **, Tree **, int &);
+  void macro_value(int, const char *, int, Tree **, int &);
   int is_constant(char *);
   double constant(char *);
   int parse_args(char *, char **);
@@ -413,5 +419,14 @@ E: Cannot open file variable file %s
 
 The specified file cannot be opened.  Check that the path and name are
 correct.
+
+E: Per-grid custom attribute in variable formula evaluated on macro grid cells
+
+Custom per-grid attributes have no values for macro cells.
+
+E: Variable formula changed while it is evaluated on macro grid cells
+
+The formula used a compute or fix value which was not registered
+before the macro cells were created.  This should not happen.
 
 */

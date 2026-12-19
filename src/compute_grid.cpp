@@ -50,6 +50,7 @@ ComputeGrid::ComputeGrid(SPARTA *sparta, int narg, char **arg) :
   int igroup = grid->find_group(arg[2]);
   if (igroup < 0) error->all(FLERR,"Compute grid group ID does not exist");
   groupbit = grid->bitmask[igroup];
+  tally_groupbit = groupbit;
 
   imix = particle->find_mixture(arg[3]);
   if (imix < 0) error->all(FLERR,"Compute grid mixture ID does not exist");

@@ -13,7 +13,7 @@ dump\_modify command
 * dump-ID = ID of dump to modify
 * one or more keyword/value pairs may be appended
 * these keywords apply to various dump styles
-* keyword = *append* or *binary* or *buffer* or *compress* or *double* or *every* or *fileper* or *first* or *flush* or *format* or *nfile* or *pad* or *region* or *thresh*
+* keyword = *append* or *binary* or *buffer* or *compress* or *double* or *every* or *fileper* or *first* or *flush* or *format* or *macro* or *nfile* or *pad* or *region* or *thresh*
   
   .. parsed-literal::
   
@@ -32,6 +32,7 @@ dump\_modify command
        format args = line string, int string, float string, M string, or none
          string = C-style format string
          M = integer from 1 to N, where N = # of per-atom quantities being output
+       macro arg = yes or no
        nfile arg = Nf
          Nf = write this many files, one from each of Nf processors
        pad arg = Nchar = # of characters to convert timestep to
@@ -332,6 +333,56 @@ columns, a floating-point conversion (e, E, f, F, g, G, a, A) for
 floating-point columns, and "%s" for string columns.  A mismatched
 conversion, a "\*" width, "%n", or more than one conversion is an
 error.
+
+
+----------
+
+
+The *macro* keyword applies only to the dump *grid* style.  If
+specified as *yes*\ , one line is written per cell of the macro grid
+instead of per child cell, see the :doc:`adapt\_macro <adapt_macro>`
+command for a description of the macro grid.  The format of the dump
+file and its columns are unchanged, it only has fewer lines.  If the
+macro grid was never adapted, or all its cells are single child cells,
+the dump file is identical to the one written with *macro* set to
+*no*\ .
+
+For a macro cell which contains several child cells, the *id* and
+*idstr* columns are the ID of the parent cell which is the macro cell,
+*split* is 0, *proc* is the processor which writes the line, the
+corner and center columns are those of the macro cell's box, and
+*vol* is the summed flow volume of its child cells.  Per-grid values
+of computes and of the :doc:`fix ave/grid <fix_ave_grid>` command are
+calculated from the summed tallies of the child cells, as described
+for the :doc:`adapt\_macro <adapt_macro>` command.  A macro cell is
+only written if all its child cells are in the dump's grid group.
+
+With *macro* set to *yes*\ , the dump can only output per-grid values
+of computes which post-process tallies, e.g. the :doc:`compute grid
+<compute_grid>`, :doc:`compute thermal/grid <compute_thermal_grid>`,
+:doc:`compute eflux/grid <compute_eflux_grid>`, :doc:`compute
+pflux/grid <compute_pflux_grid>`, :doc:`compute sonine/grid
+<compute_sonine_grid>`, and :doc:`compute tvib/grid
+<compute_tvib_grid>` commands, or of a fix ave/grid command averaging
+such values.  :doc:`Grid-style variables <variable>` can be output if
+their formulas only use such values, the grid vectors *cxlo*\ ,
+*cxhi*\ , etc., which are the corner points of the macro cell, and
+values which are not per-grid, e.g. constants and equal-style
+variables.  A formula which uses another per-grid value, e.g. of the
+:doc:`compute property/grid <compute_property_grid>` command, is an
+error.  They are evaluated with the values of the macro cell, e.g.
+the flow speed of each macro cell can be output as
+
+.. code-block:: SPARTA
+
+   compute             g grid all species nrho u v
+   fix                 ave ave/grid all 10 100 1000 c_g[*]
+   variable            speed grid sqrt(f_ave[2]^2+f_ave[3]^2)
+   dump                1 grid all 1000 tmp.grid.* id xc yc f_ave[*] v_speed
+   dump_modify         1 macro yes
+
+Custom per-grid attributes cannot be output.  The *macro* keyword
+cannot be used with KOKKOS.
 
 
 ----------
@@ -956,6 +1007,7 @@ The option defaults are
 * first = no
 * flush = yes
 * format = %d and %g for each integer or floating point value
+* macro = no
 * gamma = 1.0
 * gcolor = \* red/green/blue/yellow/aqua/cyan
 * glinecolor = white

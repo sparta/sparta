@@ -384,7 +384,11 @@ evaluated.  A *grid* style variable computes quantities for all flavors
 of child grid cells in the simulation, which includes unsplit, cut,
 split, and sub cells.  See `Section 6.8 <Section_howto.html#howto_8>`_ of
 the manual gives details of how SPARTA defines child, unsplit, split,
-and sub cells.  For *surf* style variables the formula computes one
+and sub cells.  A *grid* style variable output by :doc:`dump grid
+<dump>` with the *macro* keyword of the :doc:`dump\_modify
+<dump_modify>` command computes one quantity for each cell of the macro
+grid instead, see the :doc:`adapt\_macro <adapt_macro>` command.  For
+*surf* style variables the formula computes one
 quantity for each surface element (line or triangle) whenever it is
 evaluated.  They can only be defined for explicit surfaces, not
 implicit surfaces.  See `Section 6.9 <Section_howto.html#howto_9>`_ of

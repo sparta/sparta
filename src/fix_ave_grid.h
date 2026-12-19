@@ -43,11 +43,14 @@ class FixAveGrid : public Fix {
   void reset_grid_count(int);
   void add_grid_one();
   double memory_usage();
+  int macro_tally(int, class Compute *&, int &, double **&, int *&, int &,
+                  int *&, int &);
 
  protected:
   int tmax,flavor;
   int groupbit,nvalues,maxvalues;
   int nrepeat,irepeat,nsample;
+  int nsample_out;           // # of samples in tally of current output
   bigint nvalid;
 
   char **ids;                // ID/name of compute,fix,variable to access
@@ -60,6 +63,7 @@ class FixAveGrid : public Fix {
 
   int ntotal;                // total # of columns in tally array
   double **tally;            // array of tally quantities, cells by ntotal
+  int *fresh;                // 1 if cell has no samples of current output
                              // can be multiple tally quantities per value
 
                              // used when normalizing tallies

@@ -22,6 +22,7 @@ DumpStyle(grid,DumpGrid)
 #define SPARTA_DUMP_GRID_H
 
 #include "dump.h"
+#include "grid_macro.h"
 
 namespace SPARTA_NS {
 
@@ -67,7 +68,17 @@ class DumpGrid : public Dump {
 
   int dimension;
 
+  // output on macro grid cells, see grid_macro.h
+
+  int macroflag;             // 1 if dump_modify macro yes
+  class MacroGrid *macro;    // macro grid rows and their values
+  int *field2mvalue;         // which macro value each field is, -1 if none
+
   void init_style();
+  int modify_param(int, char **);
+  void setup_macro();
+  void free_macro();
+  void pack_macro();
   void write_header(bigint);
   int count();
   void pack();

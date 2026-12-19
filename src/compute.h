@@ -61,6 +61,8 @@ class Compute : protected Pointers {
   int size_per_grid_cols;       // 0 = vector, N = columns in per-grid array
   int post_process_grid_flag;   // 1 if requires post_process_grid() for output
   int post_process_isurf_grid_flag; // 1 if requires post_process_tally() for out
+  int tally_groupbit;           // grid group of cells tallied per grid,
+                                //   0 if all cells
 
   int per_surf_flag;          // 0/1 if compute_per_surf() function exists
   int size_per_surf_cols;     // 0 = vector, N = columns in per-surf array

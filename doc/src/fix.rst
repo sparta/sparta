@@ -70,6 +70,7 @@ styles available in SPARTA:
 
 * :doc:`ablate <fix_ablate>` - alter implicit surfaces within each grid cell
 * :doc:`adapt <fix_adapt>` - on-the-fly grid adaptation
+* :doc:`adapt/macro <fix_adapt_macro>` - on-the-fly macro grid adaptation
 * :doc:`ambipolar <fix_ambipolar>` - ambipolar approximation for ionized plasmas
 * :doc:`ave/grid <fix_ave_grid>` - compute per grid cell time-averaged quantities
 * :doc:`ave/histo <fix_ave_histo>` - compute/output time averaged histograms

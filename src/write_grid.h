@@ -40,6 +40,10 @@ class WriteGrid : protected Pointers {
   int *index_custom,*type_custom,*size_custom;  // flags for custom attributes
   int nvalues_custom;        // # of custom values per grid cell
 
+  int macroflag;             // 1 to write macro grid cells
+  class MacroGrid *macro;    // macro grid cells this proc owns
+  bigint ncell_out;          // # of cells in file
+
   void header();
   void write();
   void pack_custom(int, double *);

@@ -273,6 +273,9 @@ class Grid : protected Pointers {
   void weight_one(int);
 
   void refine_cell(int, int *, class Cut2d *, class Cut3d *);
+  int *macro_levels();
+  void refine_macro_level(int, int, int);
+  void coarsen_macro_level(int, int, int);
   void coarsen_cell(cellint, int, double *, double *,
                     int, int *, int *, int *, void **, char **,
                     class Cut2d *, class Cut3d *);

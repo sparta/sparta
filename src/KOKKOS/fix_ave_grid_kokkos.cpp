@@ -85,7 +85,10 @@ FixAveGridKokkos::FixAveGridKokkos(SPARTA *sparta, int narg, char **arg) :
 
   // allocate tally array
   // zero in case used by ave = RUNNING or accessed for immediate output
+  // no fresh flags, they are only used by the macro grid, not with KOKKOS
 
+  memory->destroy(fresh);
+  fresh = NULL;
   memory->destroy(tally);
   tally = NULL;
   memoryKK->create_kokkos(k_tally,tally,nglocal,ntotal,"ave/grid:tally");
