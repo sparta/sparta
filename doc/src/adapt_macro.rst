@@ -76,8 +76,8 @@ child or parent cell of the hierarchical grid and contains one or more
 child cells of the collision grid.  The macro grid is used to output
 per-grid quantities on fewer cells than the collision grid has, via
 the *macro* keyword of the :doc:`dump\_modify <dump_modify>` command
-for :doc:`dump grid <dump>` and of the :doc:`write\_grid <write_grid>`
-command.  This is useful for simulations where very small cells are
+for :doc:`dump grid <dump>` and :doc:`dump grid/vtk <dump_vtk>`, and
+of the :doc:`write\_grid <write_grid>` command.  This is useful for simulations where very small cells are
 needed to resolve collisions, e.g. in regions with high density, but
 where flow quantities vary on a much larger length scale.  Particle
 moves and collisions are unchanged, they are always performed on the

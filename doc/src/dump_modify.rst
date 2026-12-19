@@ -338,14 +338,16 @@ error.
 ----------
 
 
-The *macro* keyword applies only to the dump *grid* style.  If
-specified as *yes*\ , one line is written per cell of the macro grid
-instead of per child cell, see the :doc:`adapt\_macro <adapt_macro>`
-command for a description of the macro grid.  The format of the dump
-file and its columns are unchanged, it only has fewer lines.  If the
-macro grid was never adapted, or all its cells are single child cells,
-the dump file is identical to the one written with *macro* set to
-*no*\ .
+The *macro* keyword applies only to the dump *grid* and *grid/vtk*
+styles.  If specified as *yes*\ , one line (dump grid) or one VTK
+cell (dump grid/vtk) is written per cell of the macro grid instead of
+per child cell, see the :doc:`adapt\_macro <adapt_macro>` command for
+a description of the macro grid.  The format of the dump file and its
+columns are unchanged, it only has fewer lines or cells.  For dump
+grid/vtk, each macro cell is one VTK voxel (3d) or pixel (2d) spanning
+the box of the macro cell.  If the macro grid was never adapted, or
+all its cells are single child cells, the dump file is identical to
+the one written with *macro* set to *no*\ .
 
 For a macro cell which contains several child cells, the *id* and
 *idstr* columns are the ID of the parent cell which is the macro cell,

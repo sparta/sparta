@@ -385,9 +385,10 @@ of child grid cells in the simulation, which includes unsplit, cut,
 split, and sub cells.  See `Section 6.8 <Section_howto.html#howto_8>`_ of
 the manual gives details of how SPARTA defines child, unsplit, split,
 and sub cells.  A *grid* style variable output by :doc:`dump grid
-<dump>` with the *macro* keyword of the :doc:`dump\_modify
-<dump_modify>` command computes one quantity for each cell of the macro
-grid instead, see the :doc:`adapt\_macro <adapt_macro>` command.  For
+<dump>` or :doc:`dump grid/vtk <dump_vtk>` with the *macro* keyword of
+the :doc:`dump\_modify <dump_modify>` command computes one quantity
+for each cell of the macro grid instead, see the :doc:`adapt\_macro
+<adapt_macro>` command.  For
 *surf* style variables the formula computes one
 quantity for each surface element (line or triangle) whenever it is
 evaluated.  They can only be defined for explicit surfaces, not

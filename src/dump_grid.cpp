@@ -1111,13 +1111,15 @@ void DumpGrid::free_macro()
 
 /* ----------------------------------------------------------------------
    pack all fields of all macro grid rows this proc owns
+   only the nfield requested fields, a derived dump can append more
+     columns to each row, i.e. size_one > nfield
 ------------------------------------------------------------------------- */
 
 void DumpGrid::pack_macro()
 {
   int nrow = macro->nrow;
 
-  for (int n = 0; n < size_one; n++) {
+  for (int n = 0; n < nfield; n++) {
     FnPtrPack f = pack_choice[n];
     int m = n;
     for (int i = 0; i < nrow; i++) {

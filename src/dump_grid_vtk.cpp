@@ -237,10 +237,26 @@ void DumpGridVTK::write_header(bigint ndump)
    pack the user data columns via the inherited pack functions, then pack
    the appended box-bound geometry columns by calling the inherited DumpGrid
    pack methods directly (order must match buf2arrays)
+   with dump_modify macro yes, pack one row per macro cell, with the box
+     of the macro cell as geometry
 ------------------------------------------------------------------------- */
 
 void DumpGridVTK::pack()
 {
+  if (macroflag) {
+    pack_macro();
+    for (int i = 0; i < macro->nrow; i++) {
+      double *g = &buf[i*size_one+ndata];
+      *g++ = macro->rlo[i][0];
+      *g++ = macro->rlo[i][1];
+      if (dimension == 3) *g++ = macro->rlo[i][2];
+      *g++ = macro->rhi[i][0];
+      *g++ = macro->rhi[i][1];
+      if (dimension == 3) *g++ = macro->rhi[i][2];
+    }
+    return;
+  }
+
   for (int n = 0; n < ndata; n++) (this->*pack_choice[n])(n);
 
   int g = ndata;
@@ -382,5 +398,5 @@ int DumpGridVTK::modify_param(int narg, char **arg)
 #endif
     return 2;
   }
-  return 0;
+  return DumpGrid::modify_param(narg,arg);
 }
