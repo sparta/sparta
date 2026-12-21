@@ -58,8 +58,6 @@ void ComputeDistSurfGridKokkos::compute_per_grid()
     ComputeDistSurfGrid::compute_per_grid();
   } else {
     compute_per_grid_kokkos();
-    k_vector_grid.modify_device();
-    k_vector_grid.sync_host();
   }
 }
 
@@ -143,6 +141,13 @@ void ComputeDistSurfGridKokkos::compute_per_grid_kokkos()
   memoryKK->destroy_kokkos(k_eflag);
   memoryKK->destroy_kokkos(k_slist);
   d_sctr = DAT::t_float_1d_3();
+
+  // host code reads vector_grid directly, also after a KOKKOS
+  //   style invoked this method instead of compute_per_grid(), so copy
+  //   the values to the host here, as compute dt/grid and lambda/grid do
+
+  k_vector_grid.modify_device();
+  k_vector_grid.sync_host();
 }
 
 /* ---------------------------------------------------------------------- */

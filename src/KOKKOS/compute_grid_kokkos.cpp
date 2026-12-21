@@ -325,6 +325,22 @@ int ComputeGridKokkos::query_tally_grid(int index, double **&array,
 }
 
 /* ----------------------------------------------------------------------
+   post_process_grid() of the base class, for host code such as
+     grid-style variables, with the tallies copied to the host when
+     the internal tallies are used
+   a KOKKOS style may have invoked compute_per_grid_kokkos() instead of
+     compute_per_grid(), which leaves them current on the device only
+------------------------------------------------------------------------- */
+
+void ComputeGridKokkos::post_process_grid(int index, int nsample,
+                                          double **etally, int *emap,
+                                          double *vec, int nstride)
+{
+  if (!etally) k_tally.sync_host();
+  ComputeGrid::post_process_grid(index,nsample,etally,emap,vec,nstride);
+}
+
+/* ----------------------------------------------------------------------
    tally accumulated info to compute final normalized values
    index = which column of output (0 for vec, 1 to N for array)
    for etally = NULL:
