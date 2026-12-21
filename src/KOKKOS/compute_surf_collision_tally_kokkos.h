@@ -85,6 +85,7 @@ class ComputeSurfCollisionTallyKokkos : public ComputeSurfCollisionTally, public
   DAT::t_int_scalar d_overflow;         // set by UpdateKokkos each step
 
   KOKKOS_INLINE_FUNCTION
+  SPARTA_KOKKOS_HIP_NOINLINE
   void surf_tally_kk(double dtremain, int isurf, int icell, int reaction,
                      Particle::OnePart *iorig,
                      Particle::OnePart *ip, Particle::OnePart *jp) const

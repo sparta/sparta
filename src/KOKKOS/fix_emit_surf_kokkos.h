@@ -43,7 +43,9 @@ struct TagFixEmitSurf_insert_particles{};
 
 class FixEmitSurfKokkos : public FixEmitSurf {
  public:
-  typedef int value_type;
+  // no class-wide value_type: Kokkos uses Functor::value_type, when present,
+  //   for every parallel_reduce on the functor, and mflow_grid() reduces a
+  //   double.  Let each tag's operator() signature supply the type
 
   FixEmitSurfKokkos(class SPARTA *, int, char **);
   ~FixEmitSurfKokkos() override;

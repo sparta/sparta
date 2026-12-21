@@ -54,6 +54,7 @@ class ComputeBoundaryKokkos : public ComputeBoundary, public KokkosBase {
 
 template <int ATOMIC_REDUCTION>
 KOKKOS_INLINE_FUNCTION
+SPARTA_KOKKOS_HIP_NOINLINE
 void boundary_tally_kk(double dtremain,
                        int iface, int istyle, int reaction,
                        Particle::OnePart *iorig,

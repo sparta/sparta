@@ -34,21 +34,57 @@ static int flat_capacity(const int count, const double extra, const int pad)
 
 /* ---------------------------------------------------------------------- */
 
+t_plist_offset_1d SPARTA_NS::dense_offsets(int nchunk, int width, int cshift,
+                                           const char *name)
+{
+  t_plist_offset_1d d_offset;
+  MemKK::realloc_kokkos(d_offset,name,nchunk+1);
+  const crs_size_type chunk_slots = crs_size_type(width) << cshift;
+  Kokkos::parallel_for("CellPList::dense_offsets",
+    Kokkos::RangePolicy<DeviceType>(0,nchunk+1),
+    KOKKOS_LAMBDA(const int b) {
+      d_offset(b) = b*chunk_slots;
+    });
+  return d_offset;
+}
+
+/* ----------------------------------------------------------------------
+   dense layout: n cells of w entries each, in chunks of 1 << PLIST_DENSE_CSHIFT
+   the caller checks dense_fits(dense_slots(n,w)), so the offsets fit
+------------------------------------------------------------------------- */
+
 void CellPList::realloc_dense(int n, int w)
 {
   flat = 0;
-  d_flat = DAT::t_int_1d();
+  cshift = PLIST_DENSE_CSHIFT;
+  ncell = n;
+  width = w;
+  nchunk = (n + (1 << cshift) - 1) >> cshift;
+  nslot = static_cast<crs_size_type> (dense_slots(n,w));
   d_offset = t_plist_offset_1d();
-  ncell = nchunk = nslot = 0;
-  d_dense = DAT::t_int_2d_lr_big();
-  MemKK::realloc_kokkos(d_dense,"particle:plist",n,w);
+  d_offset = dense_offsets(nchunk,w,cshift,"particle:plist_offset");
+  d_flat = DAT::t_int_1d();
+  MemKK::realloc_kokkos(d_flat,"particle:plist",nslot);
 }
 
-/* ---------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------
+   new arrays, then copy the cells and entries both layouts hold
+------------------------------------------------------------------------- */
 
 void CellPList::grow_dense(int n, int w)
 {
-  Kokkos::resize(d_dense,n,w);
+  const CellPList old = *this;
+  realloc_dense(n,w);
+
+  const CellPList cur = *this;
+  const int ncopy = MIN(old.ncell,n);
+  const int wcopy = MIN(old.width,w);
+
+  Kokkos::parallel_for("CellPList::grow_dense",
+    Kokkos::RangePolicy<DeviceType>(0,ncopy),
+    KOKKOS_LAMBDA(const int icell) {
+      for (int i = 0; i < wcopy; i++) cur(icell,i) = old(icell,i);
+    });
 }
 
 /* ----------------------------------------------------------------------
@@ -61,9 +97,9 @@ void CellPList::build_flat(DAT::t_int_1d d_count, int n, double extra,
                            int cshift_in)
 {
   flat = 1;
-  d_dense = DAT::t_int_2d_lr_big();
   cshift = cshift_in;
   ncell = n;
+  width = 0;
   const int csize = 1 << cshift;
   nchunk = (n + csize - 1) >> cshift;
 
@@ -151,15 +187,12 @@ void CellPList::deep_copy_from(const CellPList &src)
   flat = src.flat;
   cshift = src.cshift;
   ncell = src.ncell;
+  width = src.width;
   nchunk = src.nchunk;
   nslot = src.nslot;
   pad = src.pad;
-  if (!flat) {
-    Kokkos::deep_copy(d_dense,src.d_dense);
-  } else {
-    Kokkos::deep_copy(d_offset,src.d_offset);
-    Kokkos::deep_copy(d_flat,src.d_flat);
-  }
+  Kokkos::deep_copy(d_offset,src.d_offset);
+  Kokkos::deep_copy(d_flat,src.d_flat);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -167,18 +200,12 @@ void CellPList::deep_copy_from(const CellPList &src)
 CellPList CellPList::clone(const char *name) const
 {
   CellPList c = *this;
-  if (!flat) {
-    c.d_dense = DAT::t_int_2d_lr_big(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
-                              d_dense.extent(0),d_dense.extent(1));
-    Kokkos::deep_copy(c.d_dense,d_dense);
-  } else {
-    c.d_offset = t_plist_offset_1d(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
-                                   d_offset.extent(0));
-    c.d_flat = DAT::t_int_1d(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
-                             d_flat.extent(0));
-    Kokkos::deep_copy(c.d_offset,d_offset);
-    Kokkos::deep_copy(c.d_flat,d_flat);
-  }
+  c.d_offset = t_plist_offset_1d(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
+                                 d_offset.extent(0));
+  c.d_flat = DAT::t_int_1d(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
+                           d_flat.extent(0));
+  Kokkos::deep_copy(c.d_offset,d_offset);
+  Kokkos::deep_copy(c.d_flat,d_flat);
   return c;
 }
 
@@ -186,16 +213,15 @@ CellPList CellPList::clone(const char *name) const
 
 void CellPList::clear()
 {
-  d_dense = DAT::t_int_2d_lr_big();
   d_flat = DAT::t_int_1d();
   d_offset = t_plist_offset_1d();
-  ncell = nchunk = nslot = 0;
+  ncell = width = nchunk = nslot = 0;
 }
 
 /* ---------------------------------------------------------------------- */
 
 double CellPList::memory_usage() const
 {
-  return d_dense.span()*sizeof(int) + d_flat.span()*sizeof(int) +
+  return d_flat.span()*sizeof(int) +
     d_offset.span()*sizeof(crs_size_type);
 }

@@ -46,6 +46,7 @@ class ComputeReactISurfGridKokkos : public ComputeReactISurfGrid {
 
   template <int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
+  SPARTA_KOKKOS_HIP_NOINLINE
   void surf_tally_kk(double /*dtremain*/, int isurf, int /*icell*/, int reaction,
                      Particle::OnePart * /*iorig*/,
                      Particle::OnePart * /*ip*/, Particle::OnePart * /*jp*/) const

@@ -17,10 +17,11 @@
 
 #include "kokkos_type.h"
 #include <string>
+#include <type_traits>
 
 namespace SPARTA_NS {
 
-// offsets into the flat layout: the total # of slots on a rank can exceed
+// offsets into the slot array: the total # of slots on a rank can exceed
 //   2^31 under SPARTA_BIGBIG, see crs_size_type in kokkos_type.h
 
 #ifdef SPARTA_BIGBIG
@@ -29,10 +30,31 @@ typedef DAT::t_bigint_1d t_plist_offset_1d;
 typedef DAT::t_int_1d t_plist_offset_1d;
 #endif
 
-// the dense layout indexes with 32-bit arithmetic except under
-//   SPARTA_BIGBIG, see KKBigView in kokkos_type.h, so in the default build
-//   a dense array must hold at most 2^31-1 entries; the callers stop with
-//   DENSE_PLIST_ERROR rather than let its offsets wrap
+// log2 of the cells per chunk of the dense layout
+//   GPU: 32, so a warp of threads, one per cell, reads consecutive addresses
+//   host: 1, so a cell's list is contiguous, icell*width + i, as the
+//     LayoutRight 2d view it replaced
+//   -DSPARTA_PLIST_DENSE_CSHIFT=5 runs the GPU chunking on a host build, so
+//     the regression tests can cover it
+
+#ifdef SPARTA_PLIST_DENSE_CSHIFT
+constexpr int PLIST_DENSE_CSHIFT = SPARTA_PLIST_DENSE_CSHIFT;
+#else
+constexpr int PLIST_DENSE_CSHIFT =
+  std::is_same<DeviceType::array_layout,Kokkos::LayoutLeft>::value ? 5 : 0;
+#endif
+
+// # of slots of a dense list of n cells, width entries each: n padded to
+//   whole chunks.  the offsets are crs_size_type, 32-bit except under
+//   SPARTA_BIGBIG, so in the default build a dense list must hold at most
+//   2^31-1 slots; the callers stop with DENSE_PLIST_ERROR rather than let
+//   its offsets wrap
+
+inline bigint dense_slots(bigint n, bigint width)
+{
+  const bigint csize = bigint(1) << PLIST_DENSE_CSHIFT;
+  return ((n + csize - 1) / csize) * csize * width;
+}
 
 inline bool dense_fits(bigint n)
 {
@@ -51,56 +73,53 @@ inline bool dense_fits(bigint n)
 /* ----------------------------------------------------------------------
    per-cell particle list, and per-cell scratch shaped like it
 
+   cells are grouped in chunks of C = 1 << cshift consecutive cells, chunk b
+     owns slots [offset(b), offset(b+1)), padded to the fullest cell in the
+     chunk.  entry i of the cell in lane l of the chunk is at
+     offset(b) + i*C + l, so a warp of C threads, one per cell, reads C
+     consecutive addresses
+
    layouts, chosen at run time by "package kokkos plist dense|flat|sliced"
 
-   dense  = (ncell, width) 2d view, width = largest per-cell count plus
-     padding.  every cell pays for the fullest one, so memory scales as
-     ncell*width, which grid refinement can drive far past the particle count
-   flat   = cells grouped in chunks of C consecutive cells, chunk b owns
-     [offset(b), offset(b+1)), padded to the fullest cell in the chunk.
-     entry i of the cell in lane l of the chunk is at offset(b) + i*C + l,
-     so a warp of C threads, one per cell, reads C consecutive addresses.
-     memory scales with the particle count
-     C = 1 is CSR (plist flat), C = 32 is sliced ELLPACK (plist sliced)
+   dense  = every cell the same width, the largest per-cell count plus
+     padding, C = 1 << PLIST_DENSE_CSHIFT.  every cell pays for the fullest
+     one, so memory scales as ncell*width, which grid refinement can drive
+     far past the particle count
+   flat   = each chunk only as wide as its fullest cell.  memory scales with
+     the particle count.  C = 1 is CSR (plist flat), C = 32 is sliced
+     ELLPACK (plist sliced)
 
-   the layout is uniform over a kernel launch, so the branch on flat does
-     not diverge, and all layouts are always compiled
+   every layout is addressed through the offsets, so the accessors do not
+   branch on the layout, and the offsets are always valid
 ------------------------------------------------------------------------- */
 
 struct CellPList {
-  DAT::t_int_2d_lr_big d_dense; // dense: (ncell, width), see KKBigView;
-                                //   LayoutRight as in #683: each cell's
-                                //   list is contiguous
-  DAT::t_int_1d d_flat;     // flat: nslot entries
-  t_plist_offset_1d d_offset;  // flat: nchunk+1 entries
-  int flat;                 // 0 = dense, 1 = flat
-  int cshift;               // flat: chunk size C = 1 << cshift
-  int ncell;                // flat: # of cells laid out by d_offset
-  int nchunk;               // flat: # of chunks
-  crs_size_type nslot;      // flat: offset(nchunk), < 0 if it does not fit
+  DAT::t_int_1d d_flat;     // nslot entries
+  t_plist_offset_1d d_offset;  // nchunk+1 entries
+  int flat;                 // 0 = dense, 1 = flat, sets the host's growth policy
+  int cshift;               // chunk size C = 1 << cshift
+  int ncell;                // # of cells laid out by d_offset
+  int width;                // dense: entries per cell, 0 if flat
+  int nchunk;               // # of chunks
+  crs_size_type nslot;      // offset(nchunk), < 0 if it does not fit
   int pad;                  // flat: fixed slack per cell, raised on overflow
 
-  CellPList() : flat(0), cshift(0), ncell(0), nchunk(0), nslot(0), pad(0) {}
+  CellPList() : flat(0), cshift(0), ncell(0), width(0), nchunk(0), nslot(0),
+    pad(0) {}
 
   KOKKOS_INLINE_FUNCTION
   int& operator()(const int icell, const int i) const {
-    if (flat) {
-      const int b = icell >> cshift;
-      const int lane = icell & ((1 << cshift) - 1);
-      return d_flat(size_t(d_offset(b)) + (size_t(i) << cshift) + lane);
-    }
-    return d_dense(icell,i);
+    const int b = icell >> cshift;
+    const int lane = icell & ((1 << cshift) - 1);
+    return d_flat(size_t(d_offset(b)) + (size_t(i) << cshift) + lane);
   }
 
   // # of entries cell icell can hold
 
   KOKKOS_INLINE_FUNCTION
   int capacity(const int icell) const {
-    if (flat) {
-      const int b = icell >> cshift;
-      return int((d_offset(b+1) - d_offset(b)) >> cshift);
-    }
-    return d_dense.extent(1);
+    const int b = icell >> cshift;
+    return int((d_offset(b+1) - d_offset(b)) >> cshift);
   }
 
   // dense layout: (re)allocate, contents not preserved
@@ -124,89 +143,82 @@ struct CellPList {
   double memory_usage() const;
 };
 
+// d_offset(b) = b * C * width for nchunk+1 chunks, the offsets of a dense list
+
+t_plist_offset_1d dense_offsets(int nchunk, int width, int cshift,
+                                const char *name);
+
 /* ----------------------------------------------------------------------
    per-cell, per-slot scratch with the shape of a CellPList
-   dense: (ncell, width + extra) 2d view, exactly as before
-   flat:  each cell owns capacity(icell) + extra slots, same chunking
+   each cell owns capacity(icell) + extra slots, same chunking, so chunk b
+     starts extra*C*b slots past the plist offset
+   dense_width >= 0, dense plist only: every cell holds dense_width slots,
+     whatever the plist width, over offsets of its own (ambipolar elist)
    resize_like() reallocates only to grow, contents are not preserved
 ------------------------------------------------------------------------- */
 
-template <class T, class Layout = DeviceType::array_layout>
+template <class T>
 struct CellSlots {
-  // dense scratch can exceed 2^31 entries like the plist, see KKBigView
-#ifdef SPARTA_BIGBIG
-  typedef KKBigView<T, 2, Layout, DeviceType::memory_space> t_dense;
-#else
-  typedef Kokkos::View<T**, Layout, DeviceType> t_dense;
-#endif
   typedef Kokkos::View<T*, DeviceType> t_flat;
 
-  t_dense d_dense;
   t_flat d_flat;
   t_plist_offset_1d d_offset;
-  int flat;
   int cshift;
   int extra;
+  int width;                // own dense offsets: entries per cell, else 0
+  int nchunk;               // own dense offsets: # of chunks, else 0
+  int own_cshift;           // own dense offsets: their cshift, else -1
 
-  CellSlots() : flat(0), cshift(0), extra(0) {}
-
-  // flat: chunk b holds (width_b + extra) slots per lane, so its region
-  //   starts extra*C*b slots past the plist offset
+  CellSlots() : cshift(0), extra(0), width(0), nchunk(0), own_cshift(-1) {}
 
   KOKKOS_INLINE_FUNCTION
   T& operator()(const int icell, const int i) const {
-    if (flat) {
-      const int b = icell >> cshift;
-      const int lane = icell & ((1 << cshift) - 1);
-      return d_flat(size_t(d_offset(b)) + ((size_t(b)*extra + i) << cshift) + lane);
-    }
-    return d_dense(icell,i);
+    const int b = icell >> cshift;
+    const int lane = icell & ((1 << cshift) - 1);
+    return d_flat(size_t(d_offset(b)) + ((size_t(b)*extra + i) << cshift) + lane);
   }
 
   KOKKOS_INLINE_FUNCTION
   int capacity(const int icell) const {
-    if (flat) {
-      const int b = icell >> cshift;
-      return int((d_offset(b+1) - d_offset(b)) >> cshift) + extra;
-    }
-    return d_dense.extent(1);
+    const int b = icell >> cshift;
+    return int((d_offset(b+1) - d_offset(b)) >> cshift) + extra;
   }
-
-  // dense_width >= 0 overrides the dense width, for scratch whose
-  //   per-cell bound is tracked separately from the plist (ambipolar elist)
 
   void resize_like(const CellPList &plist, int n, const char *name,
                    int extra_in = 0, int dense_width = -1) {
-    flat = plist.flat;
-    if (!flat) {
-      d_flat = t_flat();
-      d_offset = t_plist_offset_1d();
+    cshift = plist.cshift;
+    size_t nn;
+    if (!plist.flat && dense_width >= 0) {
+      const int nchunk_in = (n + (1 << cshift) - 1) >> cshift;
+      if (own_cshift != cshift || width < dense_width || nchunk < nchunk_in) {
+        width = dense_width;
+        nchunk = nchunk_in;
+        own_cshift = cshift;
+        d_offset = t_plist_offset_1d();
+        d_offset = dense_offsets(nchunk,width,cshift,"collide:dense_offset");
+      }
       extra = 0;
-      const int w = (dense_width >= 0) ? dense_width :
-        int(plist.d_dense.extent(1)) + extra_in;
-      if (int(d_dense.extent(0)) < n || int(d_dense.extent(1)) < w) {
-        d_dense = t_dense();
-        d_dense = t_dense(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),n,w);
-      }
+      nn = (size_t(nchunk)*width) << cshift;
     } else {
-      d_dense = t_dense();
+      width = nchunk = 0;
+      own_cshift = -1;
       d_offset = plist.d_offset;
-      cshift = plist.cshift;
       extra = extra_in;
-      const size_t nn = size_t(plist.nslot) +
-        (size_t(plist.nchunk)*extra_in << plist.cshift);
-      if (d_flat.extent(0) < nn) {
-        d_flat = t_flat();
-        d_flat = t_flat(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),nn);
-      }
+      nn = size_t(plist.nslot) + (size_t(plist.nchunk)*extra_in << plist.cshift);
+    }
+    if (d_flat.extent(0) < nn) {
+      d_flat = t_flat();
+      d_flat = t_flat(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),nn);
     }
   }
 
-  void clear() { d_dense = t_dense(); d_flat = t_flat(); d_offset = t_plist_offset_1d(); }
-
-  double memory_usage() const {
-    return d_dense.span()*sizeof(T) + d_flat.span()*sizeof(T);
+  void clear() {
+    d_flat = t_flat(); d_offset = t_plist_offset_1d();
+    width = nchunk = 0;
+    own_cshift = -1;
   }
+
+  double memory_usage() const { return d_flat.span()*sizeof(T); }
 };
 
 /* ----------------------------------------------------------------------
@@ -232,73 +244,47 @@ struct CellSlots2 {
 
 /* ----------------------------------------------------------------------
    per-cell, per-group, per-slot scratch (collision group lists)
-   dense: (ncell, ngroup, width) 3d view, exactly as before
-   flat:  chunk b owns ngroup regions of its plist region size each,
-     starting at ngroup*offset(b)
+   chunk b owns ngroup regions of its plist region size each, starting at
+     ngroup*offset(b)
 ------------------------------------------------------------------------- */
 
 struct CellGroupSlots {
-  // dense scratch can exceed 2^31 entries like the plist, see KKBigView
-#ifdef SPARTA_BIGBIG
-  typedef KKBigView<int, 3, DeviceType::array_layout, DeviceType::memory_space> t_dense;
-#else
-  typedef Kokkos::View<int***, DeviceType> t_dense;
-#endif
   typedef Kokkos::View<int*, DeviceType> t_flat;
 
-  t_dense d_dense;
   t_flat d_flat;
   t_plist_offset_1d d_offset;
-  int flat;
   int cshift;
   int ngroup;
 
-  CellGroupSlots() : flat(0), cshift(0), ngroup(0) {}
+  CellGroupSlots() : cshift(0), ngroup(0) {}
 
-  // flat: chunk b holds ngroup regions of width_b slots per lane
+  // chunk b holds ngroup regions of width_b slots per lane
 
   KOKKOS_INLINE_FUNCTION
   int& operator()(const int icell, const int igroup, const int k) const {
-    if (flat) {
-      const int b = icell >> cshift;
-      const int lane = icell & ((1 << cshift) - 1);
-      const crs_size_type o = d_offset(b);
-      const int w = int((d_offset(b+1) - o) >> cshift);
-      return d_flat(size_t(ngroup)*o + ((size_t(igroup)*w + k) << cshift) + lane);
-    }
-    return d_dense(icell,igroup,k);
+    const int b = icell >> cshift;
+    const int lane = icell & ((1 << cshift) - 1);
+    const crs_size_type o = d_offset(b);
+    const int w = int((d_offset(b+1) - o) >> cshift);
+    return d_flat(size_t(ngroup)*o + ((size_t(igroup)*w + k) << cshift) + lane);
   }
 
-  void resize_like(const CellPList &plist, int n, int ngroup_in,
+  void resize_like(const CellPList &plist, int /*n*/, int ngroup_in,
                    const char *name) {
-    flat = plist.flat;
     ngroup = ngroup_in;
-    if (!flat) {
+    d_offset = plist.d_offset;
+    cshift = plist.cshift;
+    const size_t nn = size_t(plist.nslot)*ngroup;
+    if (d_flat.extent(0) < nn) {
       d_flat = t_flat();
-      d_offset = t_plist_offset_1d();
-      const int w = plist.d_dense.extent(1);
-      if (int(d_dense.extent(0)) < n || int(d_dense.extent(1)) < ngroup ||
-          int(d_dense.extent(2)) < w) {
-        d_dense = t_dense();
-        d_dense = t_dense(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),
-                          n,ngroup,w);
-      }
-    } else {
-      d_dense = t_dense();
-      d_offset = plist.d_offset;
-      cshift = plist.cshift;
-      const size_t nn = size_t(plist.nslot)*ngroup;
-      if (d_flat.extent(0) < nn) {
-        d_flat = t_flat();
-        d_flat = t_flat(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),nn);
-      }
+      d_flat = t_flat(Kokkos::view_alloc(std::string(name),Kokkos::WithoutInitializing),nn);
     }
   }
 
-  void clear() { d_dense = t_dense(); d_flat = t_flat(); d_offset = t_plist_offset_1d(); }
+  void clear() { d_flat = t_flat(); d_offset = t_plist_offset_1d(); }
 
   double memory_usage() const {
-    return d_dense.span()*sizeof(int) + d_flat.span()*sizeof(int);
+    return d_flat.span()*sizeof(int);
   }
 };
 

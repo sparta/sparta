@@ -86,8 +86,9 @@ static int cellcount_seed(double mean, int ngrid_in)
    repeat of the binning pass: ~90 ms on a unified-memory APU, and every other
    rank waits for it at the next collective in Update::move().
 
-   LayoutLeft puts spare slots in columns past the used data, never touched,
-   so headroom is free apart from memory.  LayoutRight makes maxcellcount the
+   On a GPU the dense list has 32 cells per chunk, which puts spare slots in
+   rows past the used data, never touched, so headroom is free apart from
+   memory.  On the host it has 1 cell per chunk, which makes maxcellcount the
    per-cell stride, so padding pushes consecutive cells' lists further apart
    and costs cache-line utilization in kernels that sweep cells in order:
    size to what is required and let the growth factor supply the headroom.
@@ -309,11 +310,11 @@ void ParticleKokkos::sort_kokkos()
   // measurement-driven -- d_resize carries the largest count any cell actually
   // needed -- so a wrong seed costs one retry, not a wrong capacity
 
-  // read the layout off d_plist itself, so changing its type in grid_kokkos.h
-  // cannot silently leave the padding above sized for the other layout
+  // read the dense chunking off cell_plist_kokkos.h, which sets it, so
+  //   changing it there cannot silently leave the padding above sized for
+  //   the other order
 
-  const bool cell_contiguous =
-    std::is_same<decltype(d_plist.d_dense)::array_layout,Kokkos::LayoutLeft>::value;
+  const bool cell_contiguous = (PLIST_DENSE_CSHIFT > 0);
 
   this->sync(Device,PARTICLE_MASK);
   d_particles = k_particles.view_device();
@@ -328,10 +329,10 @@ void ParticleKokkos::sort_kokkos()
     maxcellcount =
       MAX(maxcellcount,cellcount_target(0,nlocal,ngrid,cell_contiguous));
 
-    if (grid_kk->d_plist.flat || ngrid > int(d_plist.d_dense.extent(0)) ||
-        maxcellcount > int(d_plist.d_dense.extent(1))) {
+    if (grid_kk->d_plist.flat || ngrid > d_plist.ncell ||
+        maxcellcount > d_plist.width) {
       d_plist = {};
-      if (!dense_fits((bigint) ngrid*maxcellcount)) error->one(FLERR,DENSE_PLIST_ERROR);
+      if (!dense_fits(dense_slots(ngrid,maxcellcount))) error->one(FLERR,DENSE_PLIST_ERROR);
       grid_kk->d_plist.realloc_dense(ngrid,maxcellcount);
       d_plist = grid_kk->d_plist;
     }
@@ -374,7 +375,7 @@ void ParticleKokkos::sort_kokkos()
               static_cast<int> (maxcellcount*CELLCOUNT_GROWTH));
 
         d_plist = {};
-        if (!dense_fits((bigint) ngrid*maxcellcount)) error->one(FLERR,DENSE_PLIST_ERROR);
+        if (!dense_fits(dense_slots(ngrid,maxcellcount))) error->one(FLERR,DENSE_PLIST_ERROR);
         grid_kk->d_plist.realloc_dense(ngrid,maxcellcount);
         d_plist = grid_kk->d_plist;
 
