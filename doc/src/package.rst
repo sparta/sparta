@@ -176,8 +176,8 @@ with the KOKKOS package.  See the `Making SPARTA <Section_start.html#start_3>`_ 
 
 For the KOKKOS package, the option defaults are react/extra = 1.1,
 react/retry = no, and gpu/aware = yes.
-For CPUs: comm = serial and plist = flat, and for GPUs: comm = threaded
-and plist = sliced.  These settings are made automatically by the
+For CPUs: comm = serial and :math:`plist` = flat, and for GPUs: comm = threaded
+and :math:`plist` = sliced.  These settings are made automatically by the
 required "-k on" `command-line switch <Section_start.html#start_7>`_. You
 can change them by using the package kokkos command in your input script
 or via the "-pk kokkos" `command-line switch <Section_start.html#start_7>`_.
