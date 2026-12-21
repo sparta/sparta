@@ -40,6 +40,7 @@ class DomainKokkos : public Domain {
 ------------------------------------------------------------------------- */
 
   KOKKOS_INLINE_FUNCTION
+  SPARTA_KOKKOS_HIP_NOINLINE
   int collide_kokkos(Particle::OnePart *&ip, int face, double* lo, double* hi, double *xnew,
                      /*double &dtremain,*/ int &reaction) const
   {
@@ -136,6 +137,7 @@ class DomainKokkos : public Domain {
      that contains the remapped coords
 ------------------------------------------------------------------------- */
   KOKKOS_INLINE_FUNCTION
+  SPARTA_KOKKOS_HIP_NOINLINE
   void uncollide_kokkos(int face, double *x) const
   {
     switch (face) {
