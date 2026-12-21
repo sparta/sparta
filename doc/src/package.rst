@@ -30,9 +30,9 @@ package command
              yes = use GPU-aware MPI (default)
              no = do not use GPU-aware MPI
            plist value = dense or flat or sliced
-             dense = store per-cell particle lists in a 2d array (default)
-             flat = store per-cell particle lists back to back in a 1d array
-             sliced = store per-cell particle lists in a 1d array, interleaved in blocks of 32 cells
+             dense = every per-cell particle list as long as the fullest cell
+             flat = store per-cell particle lists back to back in a 1d array (default for CPUs)
+             sliced = store per-cell particle lists in a 1d array, interleaved in blocks of 32 cells (default for GPUs)
 
 
 
