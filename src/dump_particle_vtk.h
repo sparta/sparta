@@ -32,12 +32,6 @@ DumpStyle(particle/vtk,DumpParticleVTK)
 #include <string>
 #include <vector>
 
-#include <vtkCellArray.h>
-#include <vtkPoints.h>
-#include <vtkSmartPointer.h>
-
-class vtkAbstractArray;
-
 namespace SPARTA_NS {
 
 class DumpParticleVTK : public DumpParticle {
@@ -65,14 +59,10 @@ class DumpParticleVTK : public DumpParticle {
   std::vector<VTKField> fields;
 
   int n_calls_;              // # of write_data() calls for current snapshot
-  char *filecurrent;         // piece file name for this proc/timestep
-  char *parallelfilecurrent; // .pvtp/.pvtu summary file name (rank 0 only)
-
-  // vtk data containers, accumulated across write_data() calls
-
-  vtkSmartPointer<vtkPoints> points;
-  vtkSmartPointer<vtkCellArray> pointsCells;
-  std::vector<vtkSmartPointer<vtkAbstractArray> > myarrays;
+  class VTKWriter *vtk;      // mesh accumulated across write_data() calls
+  int compress;              // 1 to zlib compress binary XML data
+  int single;                // 1 to write reals as Float32 (double no)
+  int single_checked;        // 1 once the Float32 resolution was checked
 
   void init_style();
   void openfile();
@@ -81,15 +71,8 @@ class DumpParticleVTK : public DumpParticle {
   int modify_param(int, char **);
 
   void setup_vtk_fields();
-  void setFileCurrent();
   void buf2arrays(int, double *);
-  void reset_vtk_data_containers();
-
-  void write_vtk(int, double *);
-  void write_vtp(int, double *);
-  void write_vtu(int, double *);
-  void write_pvtk(int);
-  std::string pvtk_piece_filename(int);
+  void write_files();
 };
 
 }
@@ -98,6 +81,15 @@ class DumpParticleVTK : public DumpParticle {
 #endif
 
 /* ERROR/WARNING messages:
+
+E: Dump particle/vtk '%' must be in the file name, not in a directory name
+
+The parallel summary file lists the per-processor files by name, so
+they must all be in the directory of the summary file.
+
+E: Dump particle/vtk file name must end in .vtk, .vtp or .vtu
+
+The extension selects the VTK file format, see the dump vtk doc page.
 
 E: Dump particle/vtk requires '*' in filename for per-timestep output
 
@@ -117,5 +109,25 @@ included in the attribute list.
 E: Dump particle/vtk does not support string attributes
 
 Self-explanatory.
+
+E: Cannot open or write dump particle/vtk file %s
+
+The output file could not be opened or written.  Check that the path
+and name are correct and the disk is not full.
+
+E: Dump particle/vtk mesh is too large for the legacy .vtk format; use .vtu or .vtp
+
+The legacy format stores point indices as 32-bit integers.  Use an XML
+format for more than about 2 billion particles in one file.
+
+E: Dump_modify compress yes requires SPARTA to be built with zlib
+
+Build SPARTA with the zlib library to compress binary XML VTK files,
+see the dump vtk doc page.
+
+W: Dump particle/vtk with double no resolves coordinates only to %g
+
+Float32 resolves about 7 significant digits, which for this box is
+coarser than 1e-6 of its size.  Use dump_modify double yes.
 
 */

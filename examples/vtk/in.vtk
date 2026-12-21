@@ -1,5 +1,5 @@
 # 2d flow around a circle, writing native VTK dump files
-# exercises dump particle/vtk, grid/vtk, and surf/vtk (VTK package)
+# exercises dump particle/vtk, grid/vtk, and surf/vtk
 
 seed        12345
 dimension   2
@@ -30,8 +30,16 @@ timestep    0.0001
 # '*' in the filename is required (one file per timestep)
 # use '%' (e.g. tmp.grid.%.*.vtu) for per-processor pieces + a .pvtu summary
 
+# grid cells also carry flow fields averaged over 25 samples between
+# dumps: number and mass density, stream velocity (u,v), and the thermal
+# temperature and pressure, as f_avg[1] to f_avg[6]
+
+compute     flow grid all air nrho massrho u v
+compute     therm thermal/grid all air temp press
+fix         avg ave/grid all 10 25 250 c_flow[*] c_therm[*]
+
 dump        1 particle/vtk air 250 tmp.particle.*.vtu id type x y z vx vy vz
-dump        2 grid/vtk     all 250 tmp.grid.*.vtu     id proc vol
+dump        2 grid/vtk     all 250 tmp.grid.*.vtu     id proc vol f_avg[*]
 dump        3 surf/vtk     all 250 tmp.surf.*.vtp     id type
 
 stats       250

@@ -31,12 +31,6 @@ DumpStyle(grid/vtk,DumpGridVTK)
 #include <string>
 #include <vector>
 
-#include <vtkPoints.h>
-#include <vtkUnstructuredGrid.h>
-#include <vtkSmartPointer.h>
-
-class vtkAbstractArray;
-
 namespace SPARTA_NS {
 
 class DumpGridVTK : public DumpGrid {
@@ -49,7 +43,7 @@ class DumpGridVTK : public DumpGrid {
 
   int ndata;                 // # of user data columns (= original nfield)
   int ngeom;                 // # of appended geometry columns (6 3d / 4 2d)
-  int celltype;              // VTK_VOXEL or VTK_PIXEL
+  int celltype;              // VTKWriter::VOXEL or VTKWriter::PIXEL
   int ncorner;               // 8 (3d) or 4 (2d) corners per cell
 
   // one cell-data array per user data column
@@ -57,12 +51,10 @@ class DumpGridVTK : public DumpGrid {
   std::vector<VTKField> fields;
 
   int n_calls_;
-  char *filecurrent;
-  char *parallelfilecurrent;
-
-  vtkSmartPointer<vtkPoints> points;
-  vtkSmartPointer<vtkUnstructuredGrid> ugrid;
-  std::vector<vtkSmartPointer<vtkAbstractArray> > myarrays;
+  class VTKWriter *vtk;      // mesh accumulated across write_data() calls
+  int compress;              // 1 to zlib compress binary XML data
+  int single;                // 1 to write reals as Float32 (double no)
+  int single_checked;        // 1 once the Float32 resolution was checked
 
   void init_style();
   void openfile();
@@ -73,14 +65,8 @@ class DumpGridVTK : public DumpGrid {
 
   void augment_geometry_fields();
   void setup_vtk_fields();
-  void setFileCurrent();
   void buf2arrays(int, double *);
-  void reset_vtk_data_containers();
-
-  void write_vtk(int, double *);
-  void write_vtu(int, double *);
-  void write_pvtk();
-  std::string pvtk_piece_filename(int);
+  void write_files();
 };
 
 }
@@ -89,6 +75,15 @@ class DumpGridVTK : public DumpGrid {
 #endif
 
 /* ERROR/WARNING messages:
+
+E: Dump grid/vtk '%' must be in the file name, not in a directory name
+
+The parallel summary file lists the per-processor files by name, so
+they must all be in the directory of the summary file.
+
+E: Dump grid/vtk file name must end in .vtk or .vtu
+
+The extension selects the VTK file format, see the dump vtk doc page.
 
 E: Dump grid/vtk requires '*' in filename for per-timestep output
 
@@ -104,5 +99,25 @@ E: Dump grid/vtk legacy .vtk format does not support '%' in filename; use .vtu
 
 The legacy VTK format is single-file only.  Use .vtu for per-processor
 output.
+
+E: Cannot open or write dump grid/vtk file %s
+
+The output file could not be opened or written.  Check that the path
+and name are correct and the disk is not full.
+
+E: Dump grid/vtk mesh is too large for the legacy .vtk format; use .vtu
+
+The legacy format stores point indices as 32-bit integers.  Use an XML
+format for meshes with more than about 2 billion points.
+
+E: Dump_modify compress yes requires SPARTA to be built with zlib
+
+Build SPARTA with the zlib library to compress binary XML VTK files,
+see the dump vtk doc page.
+
+W: Dump grid/vtk with double no resolves coordinates only to %g
+
+Float32 resolves about 7 significant digits, which for this box is
+coarser than 1e-6 of its size.  Use dump_modify double yes.
 
 */

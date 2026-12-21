@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 4 MPI task(s)
 # 3d flow around a sphere, writing native VTK dump files
 # exercises dump grid/vtk (voxels) and surf/vtk (triangles) in 3d
@@ -12,14 +12,14 @@ boundary    o r r
 create_box  -2 2 -2 2 -2 2
 Created orthogonal box = (-2 -2 -2) to (2 2 2)
 create_grid 20 20 20
-WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/runner/work/sparta/sparta/src/grid.cpp:473)
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/teichmann/sparta/src/grid.cpp:498)
 Created 8000 child grid cells
-  CPU time = 0.0103304 secs
-  create/ghost percent = 98.4324 1.56764
+  CPU time = 0.000868287 secs
+  create/ghost percent = 91.2082 8.79179
 balance_grid rcb cell
 Balance grid migrated 5600 cells
-  CPU time = 0.00844676 secs
-  reassign/sort/migrate/ghost percent = 37.8654 0.204635 45.5553 16.3746
+  CPU time = 0.001653 secs
+  reassign/sort/migrate/ghost percent = 35.5891 0.474591 30.5377 33.3986
 
 global      nrho 1.0 fnum 0.0005
 
@@ -37,10 +37,10 @@ read_surf   data.sphere
   7256 304 440 = cells outside/inside/overlapping surfs
   440 = surf cells with 1,2,etc splits
   59.8617 59.8617 = cell-wise and global flow volume
-  CPU time = 0.0139018 secs
-  read/check/sort/surf2grid/ghost/inout/particle percent = 8.9975 26.8215 0.362363 46.3507 17.468 2.34643 0.00779035
-  surf2grid time = 0.00644359 secs
-  map/comm1/comm2/comm3/comm4/split percent = 37.3285 13.3517 6.50071 4.35388 5.47403 31.3657
+  CPU time = 0.00766619 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 11.816 12.616 0.641479 45.2701 29.6564 2.39639 0.0111268
+  surf2grid time = 0.00347049 secs
+  map/comm1/comm2/comm3/comm4/split percent = 15.3294 4.68536 5.09979 1.31506 5.32253 66.7339
 surf_collide 1 diffuse 300.0 0.0
 surf_modify all collide 1
 
@@ -55,6 +55,9 @@ dump        1 particle/vtk air 250 tmp.particle3d.*.vtu id type x y z
 dump        2 grid/vtk     all 250 tmp.grid3d.*.vtu     id proc vol
 dump        3 surf/vtk     all 250 tmp.surf3d.*.vtu     id type
 
+# binary output, zlib compressed if SPARTA was built with zlib
+dump_modify 2 binary yes
+
 stats       250
 stats_style step cpu np
 run         250
@@ -62,23 +65,25 @@ Memory usage per proc in Mbytes:
   particles (ave,min,max) = 0 0 0
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
   surf      (ave,min,max) = 0.151062 0.151062 0.151062
+  modify    (ave,min,max) = 0 0 0
   total     (ave,min,max) = 1.66486 1.66486 1.66486
 Step CPU Np 
        0            0        0 
-     250   0.50988156    66897 
-Loop time of 0.509974 on 4 procs for 250 steps with 66897 particles
-Performance: 490.221 timesteps/s, 32.794 Mparticle-step/s
+     250   0.40373466    66897 
+Loop time of 0.403825 on 4 procs for 250 steps with 66897 particles
+Performance: 619.079 timesteps/s, 41.415 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.073363   | 0.12101    | 0.16868    |  13.7 | 23.73
-Coll    | 0.010717   | 0.014824   | 0.019125   |   3.4 |  2.91
-Sort    | 0.0074947  | 0.012069   | 0.016198   |   3.5 |  2.37
-Comm    | 0.017898   | 0.019886   | 0.021181   |   0.9 |  3.90
-Modify  | 0.00014605 | 0.021926   | 0.05002    |  15.0 |  4.30
-Output  | 0.20393    | 0.20443    | 0.20462    |   0.1 | 40.09
-Other   |            | 0.1158     |            |       | 22.71
+Move    | 0.063869   | 0.10138    | 0.14003    |  11.8 | 25.10
+Coll    | 0.011456   | 0.014901   | 0.018335   |   2.8 |  3.69
+Sort    | 0.0065256  | 0.0096798  | 0.01309    |   3.0 |  2.40
+Comm    | 0.0077418  | 0.0082697  | 0.0087941  |   0.5 |  2.05
+Modify  | 0.00014231 | 0.010423   | 0.020874   |  10.1 |  2.58
+Output  | 0.19385    | 0.19391    | 0.19398    |   0.0 | 48.02
+MPI Sync| 0.0092933  | 0.065226   | 0.11974    |  21.3 | 16.15
+Other   |            | 3.979e-05  |            |       |  0.01
 
 Particle moves    = 12339645 (12.3M)
 Cells touched     = 18438874 (18.4M)
@@ -94,7 +99,7 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 6.04916e+06
+Particle-moves/CPUsec/proc: 7.63922e+06
 Particle-moves/step: 49358.6
 Cell-touches/particle/step: 1.49428
 Particle comm iterations/step: 1

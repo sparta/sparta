@@ -31,6 +31,9 @@ dump        1 particle/vtk air 250 tmp.particle3d.*.vtu id type x y z
 dump        2 grid/vtk     all 250 tmp.grid3d.*.vtu     id proc vol
 dump        3 surf/vtk     all 250 tmp.surf3d.*.vtu     id type
 
+# binary output, zlib compressed if SPARTA was built with zlib
+dump_modify 2 binary yes
+
 stats       250
 stats_style step cpu np
 run         250

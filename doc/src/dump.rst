@@ -14,7 +14,7 @@ dump command
    dump ID style select-ID N file args
 
 * ID = user-assigned name for the dump
-* style = *particle* or *grid* or *surf* or *tally* or *image*
+* style = *particle* or *grid* or *surf* or *tally* or *image* or *particle/vtk* or *grid/vtk* or *surf/vtk*
 * select-ID = which particles, grid cells, surface elements to dump
   
   .. parsed-literal::
@@ -24,6 +24,7 @@ dump command
        for style = surf, use a surface group ID
        for style = tally, select-ID is ignored
        for style = image, see the :doc:`dump image <dump_image>` doc page
+       for style = particle/vtk, grid/vtk, surf/vtk, see the :doc:`dump vtk <dump_vtk>` doc page
 
 * N = dump every this many timesteps
 * file = name of file to write dump info to
@@ -120,6 +121,7 @@ dump command
   .. parsed-literal::
   
        image args = discussed on :doc:`dump image <dump_image>` doc page
+       particle/vtk, grid/vtk, surf/vtk args = discussed on :doc:`dump vtk <dump_vtk>` doc page
 
 
 
@@ -140,6 +142,9 @@ Dump a snapshot of simulation quantities to one or more files every N
 timesteps in one of several styles.  The *image* style is the
 exception; it creates a JPG or PPM image file of the simulation
 configuration every N timesteps, as discussed on the :doc:`dump image <dump_image>` doc page.
+The *particle/vtk*, *grid/vtk* and *surf/vtk* styles write the same
+data as the *particle*, *grid* and *surf* styles as VTK files for
+ParaView or VisIt, as discussed on the :doc:`dump vtk <dump_vtk>` doc page.
 
 The ID for a dump is used to identify the dump in other commands.
 Each dump ID must be unique.  The ID can only contain alphanumeric
@@ -593,8 +598,8 @@ section of the documentation.
 
 **Related commands:**
 
-:doc:`dump image <dump_image>`, :doc:`dump\_modify <dump_modify>`,
-:doc:`undump <undump>`
+:doc:`dump image <dump_image>`, :doc:`dump vtk <dump_vtk>`,
+:doc:`dump\_modify <dump_modify>`, :doc:`undump <undump>`
 
 **Default:**
 

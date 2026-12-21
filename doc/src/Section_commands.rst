@@ -282,7 +282,7 @@ Commands that do this include
 :doc:`stats\_style <stats_style>` for screen output
 :doc:`dump <dump>` for snapshots of particle, grid, and surface info
 :doc:`dump image <dump>` for on-the-fly images of the simulation
-:doc:`dump vtk <dump_vtk>` for native VTK-format snapshots (VTK package)
+:doc:`dump vtk <dump_vtk>` for native VTK-format snapshots
 
 \(4) Run a simulation
 
