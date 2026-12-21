@@ -18,6 +18,7 @@
 #include "ctype.h"
 #include "kokkos.h"
 #include "sparta.h"
+#include "sparta_masks.h"
 #include "error.h"
 #include "memory_kokkos.h"
 
@@ -40,6 +41,7 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 {
   kokkos_exists = 1;
   sparta->kokkos = this;
+  sync_mask_for_output = EMPTY_MASK;
 
   delete memory;
   memory = new MemoryKokkos(sparta);
@@ -183,9 +185,9 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
     comm_serial = 0;
 
     // SPARTA_KOKKOS_REDUCE_ARCH (kokkos_type.h) is the single definition of
-    //  which architectures UpdateKokkos::move() dispatches the
-    //  ATOMIC_REDUCTION = -1 (parallel_reduce) kernel for; the counters are
-    //  read back from the reduction result only when atomic_reduction is 0
+    //  which architectures use the ATOMIC_REDUCTION = -1 (parallel_reduce)
+    //  kernels.  UpdateKokkos::move() sums its counters from both the
+    //  reduction result and the device scalars, so it does not read this
 
 #if SPARTA_KOKKOS_REDUCE_ARCH
     atomic_reduction = 0;
@@ -202,6 +204,8 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
     comm_serial = 1;
     atomic_reduction = 0;
   }
+
+  move_reduce = 0;
 
   need_atomics = 1;
   if (nthreads == 1 && ngpus == 0)
@@ -279,6 +283,13 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
 
       if (!(react_extra >= 0.0) || react_extra > 1.0e6)
         error->all(FLERR,"Illegal package kokkos command");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"move/reduce") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
+      if (strcmp(arg[iarg+1],"auto") == 0) move_reduce = 0;
+      else if (strcmp(arg[iarg+1],"yes") == 0) move_reduce = 1;
+      else if (strcmp(arg[iarg+1],"no") == 0) move_reduce = 2;
+      else error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else if (strcmp(arg[iarg],"plist") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");

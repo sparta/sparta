@@ -25,12 +25,14 @@ class KokkosSPARTA : protected Pointers {
   int kokkos_exists;
   int comm_serial;
   int atomic_reduction;
+  int move_reduce;         // 0 = auto (parallel_reduce if surfs exist), 1 = always, 2 = never
   int prewrap;
   int auto_sync;
   int nthreads,ngpus;
   int need_atomics;
   int gpu_aware_flag;
   int react_retry_flag;
+  unsigned int sync_mask_for_output;
   double react_extra;
   int plist_flat;          // 0 = dense per-cell particle list, 1 = flat or sliced
   int plist_cshift;        // flat: log2 of cells per chunk, 0 = CSR

@@ -199,4 +199,3 @@ class FixEmitSurfKokkos : public FixEmitSurf {
 
 /* ERROR/WARNING messages:
  */
-

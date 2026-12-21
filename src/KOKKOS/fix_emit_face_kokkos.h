@@ -147,4 +147,3 @@ class FixEmitFaceKokkos : public FixEmitFace {
 
 /* ERROR/WARNING messages:
  */
-
