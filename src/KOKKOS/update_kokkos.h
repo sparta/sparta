@@ -217,9 +217,7 @@ class UpdateKokkos : public Update {
 
   template<int REACT, int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
-#if defined(KOKKOS_ENABLE_HIP)
-  __attribute__((noinline))
-#endif
+  SPARTA_KOKKOS_HIP_NOINLINE
   Particle::OnePart* surf_collide_dispatch(const int n, Particle::OnePart *&ip,
                                            double &dtremain, const int isurf,
                                            const double *norm, const int isr,

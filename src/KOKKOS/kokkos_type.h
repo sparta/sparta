@@ -76,6 +76,17 @@ typedef int crs_size_type;
 #define SPARTA_KOKKOS_REDUCE_ARCH 0
 #endif
 
+// keep code called from the UpdateKokkos move loop out of line on HIP.
+//   inlining it into the move kernel triggers an AMDGPU codegen bug (ROCm
+//   6.4.x and 7.2.1, gfx908 and gfx942): lanes leaving the multi-exit loop
+//   take the wrong branch.  See UpdateKokkos::surf_collide_dispatch()
+
+#if defined(KOKKOS_ENABLE_HIP)
+#define SPARTA_KOKKOS_HIP_NOINLINE __attribute__((noinline))
+#else
+#define SPARTA_KOKKOS_HIP_NOINLINE
+#endif
+
 // the active surf react models, as named by the eight classes that dispatch to
 //   them: compute surf, and the seven surf collide models that support surface
 //   chemistry.  Both representations are reached through these accessors, so
