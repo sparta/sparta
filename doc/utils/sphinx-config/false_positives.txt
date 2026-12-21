@@ -556,6 +556,7 @@ Pikus
 pixelated
 plasmas
 Plimpton
+plist
 plog
 png
 polyatomic
