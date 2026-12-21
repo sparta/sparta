@@ -196,19 +196,10 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 #endif
   } else {
 
-    // on CPU the host migrate path beats the device pack/unpack kernels, so
-    //   it stays the default.  Measured on 4 MPI ranks, Serial backend, 400k
-    //   particles in a 20^3 grid over 400 steps with 2.65% of particles
-    //   migrating per step, comparing the Comm section of the timing
-    //   breakdown (median of 3):
-    //
-    //                      comm serial   comm threaded
-    //     free molecular      0.228 s       0.246 s   (+7.6%)
-    //     with VSS collide    0.211 s       0.259 s   (+22.5%)
-    //
-    //   There is no host/device transfer to avoid here, so the device path
-    //   only adds the irregular-comm plan rebuild.  Users can still ask for
-    //   it with "package kokkos comm threaded".
+    // on CPU the host migrate path beats the device pack/unpack kernels, so it
+    //   stays the default. There is no host/device transfer to avoid here, so
+    //   the device path only adds the irregular-comm plan rebuild.  Users can
+    //   still ask for it with "package kokkos comm threaded".
 
     comm_serial = 1;
     atomic_reduction = 0;
@@ -225,18 +216,9 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 
   // per-cell particle list layout: sliced on GPU, so a warp of threads, one
   //   per cell, reads consecutive addresses; flat (CSR) on CPU, where each
-  //   thread sweeps its own cells and the exactly sized, contiguous lists
-  //   move the least memory.  Measured on a 4-core CPU, OpenMP backend,
-  //   ~1M particles, change in Coll+Sort time vs plist dense (median of 5,
-  //   paired runs), 1 rank x 4 threads / 4 ranks x 1 thread:
-  //
-  //                          sliced           flat
-  //     bench/in.sphere      -33% / -10%      -39% / -22%
-  //     in.collide nearcp    -10% /  -3%      -12% / -13%
-  //     bench/in.collide     noise / -3%      noise / -15%
-  //
-  //   and the particle list memory scales with the particle count.  Users
-  //   can choose another layout with "package kokkos plist".
+  //   thread sweeps its own cells and the exactly sized, contiguous lists move
+  //   the least memory. Users can choose another layout with "package kokkos
+  //   plist"
 
   plist_flat = 1;
   plist_cshift = (ngpus > 0) ? 5 : 0;
