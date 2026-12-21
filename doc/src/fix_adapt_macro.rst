@@ -107,9 +107,7 @@ it adds to the macro grid, e.g. children of a refined cell with
 surfaces, which are their own macro cells, are counted only at the
 next invocation of this fix.
 
-**Restrictions:**
-
-This fix cannot be used with KOKKOS.
+**Restrictions:** none
 
 **Related commands:**
 

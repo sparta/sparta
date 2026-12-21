@@ -1077,10 +1077,6 @@ int DumpGrid::modify_param(int narg, char **arg)
 
 void DumpGrid::setup_macro()
 {
-  if (sparta->kokkos)
-    error->all(FLERR,"Dump grid macro output is not yet supported "
-               "with KOKKOS");
-
   macro = new MacroGrid(sparta);
   field2mvalue = new int[nfield];
 

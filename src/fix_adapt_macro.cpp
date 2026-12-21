@@ -17,11 +17,13 @@
 #include "adapt_macro.h"
 #include "grid_macro.h"
 #include "grid.h"
+#include "fix_ave_grid.h"
 #include "update.h"
 #include "modify.h"
 #include "comm.h"
 #include "input.h"
 #include "error.h"
+#include "sparta_masks.h"
 
 using namespace SPARTA_NS;
 
@@ -64,6 +66,11 @@ FixAdaptMacro::FixAdaptMacro(SPARTA *sparta, int narg, char **arg) :
 
   MacroGrid macro(sparta);
   macro.create_storage();
+
+  // no particle data is used, so KOKKOS does not copy it to the host
+
+  datamask_read = EMPTY_MASK;
+  datamask_modify = EMPTY_MASK;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -96,7 +103,7 @@ void FixAdaptMacro::init()
   int fixme = modify->find_fix(id);
   for (int i = fixme+1; i < modify->nfix; i++) {
     Fix *f = modify->fix[i];
-    if (strcmp(f->style,"ave/grid") == 0 && adapt->uses_fix(f->id)) {
+    if (dynamic_cast<FixAveGrid *>(f) && adapt->uses_fix(f->id)) {
       char str[128];
       snprintf(str,128,"Fix adapt/macro must come after fix ave/grid %s",
                f->id);

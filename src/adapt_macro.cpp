@@ -144,9 +144,6 @@ void AdaptMacro::process_args(int narg, char **arg)
 {
   if (narg < 3) ILLEGAL;
 
-  if (sparta->kokkos)
-    fail(FLERR,"%s is not yet supported with KOKKOS");
-
   int igroup = grid->find_group(arg[0]);
   if (igroup < 0) fail(FLERR,"%s group ID %s does not exist",arg[0]);
   groupbit = grid->bitmask[igroup];

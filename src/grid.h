@@ -334,6 +334,13 @@ class Grid : protected Pointers {
   virtual int pack_custom(int, char *, int);
   virtual int unpack_custom(char *, int);
 
+  // host access to custom vectors/arrays by code which is not KOKKOS-aware
+  //   but runs while KOKKOS keeps a device copy, no-ops without KOKKOS
+  // sync before reading them on the host, modify after writing them
+
+  virtual void sync_custom_host() {}
+  virtual void modify_custom_host() {}
+
   // grid_surf.cpp
 
   void surf2grid(int, int outflag=1);

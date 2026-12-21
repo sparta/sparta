@@ -93,10 +93,6 @@ E: Adapt_macro group ID does not exist
 
 Self-explanatory.
 
-E: Adapt_macro is not yet supported with KOKKOS
-
-The macro grid commands only operate on host data.
-
 E: Adapt_macro value is not a compute or fix value, only c_ID, c_ID[N], f_ID, f_ID[N] can be used
 
 Variables cannot be used to adapt the macro grid.

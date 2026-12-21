@@ -52,6 +52,8 @@ class FixAveGridKokkos : public FixAveGrid, public KokkosBase {
   void add_grid_one();
 
   void sync_pergrid_device_kokkos();
+  int macro_tally(int, class Compute *&, int &, double **&, int *&, int &,
+                  int *&, int &) override;
 
   // k_tally crosses between host and device only when the side in use
   //   actually changes.  Each host-side value used to pull the whole

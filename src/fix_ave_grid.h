@@ -43,8 +43,8 @@ class FixAveGrid : public Fix {
   void reset_grid_count(int);
   void add_grid_one();
   double memory_usage();
-  int macro_tally(int, class Compute *&, int &, double **&, int *&, int &,
-                  int *&, int &);
+  virtual int macro_tally(int, class Compute *&, int &, double **&, int *&,
+                          int &, int *&, int &);
 
  protected:
   int tmax,flavor;

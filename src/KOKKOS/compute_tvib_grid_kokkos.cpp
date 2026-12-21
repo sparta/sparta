@@ -169,6 +169,10 @@ void ComputeTvibGridKokkos::compute_per_grid_kokkos()
 
   d_particles = t_particle_1d(); // destroy reference to reduce memory use
   d_plist = {}; // destroy reference to reduce memory use
+
+  // the tallies are now current on the device only
+
+  k_tally.modify_device();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -255,6 +259,19 @@ int ComputeTvibGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr_big &d_arr
 {
   d_array = d_tally;
   return 0;
+}
+
+/* ----------------------------------------------------------------------
+   query_tally_grid() of the base class, for host code such as the
+     macro grid, with the tallies copied to the host
+   compute_per_grid_kokkos() leaves them current on the device only
+------------------------------------------------------------------------- */
+
+int ComputeTvibGridKokkos::query_tally_grid(int index, double **&array,
+                                     int *&cols)
+{
+  k_tally.sync_host();
+  return ComputeTvibGrid::query_tally_grid(index,array,cols);
 }
 
 /* ----------------------------------------------------------------------

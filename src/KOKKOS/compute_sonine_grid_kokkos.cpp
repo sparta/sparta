@@ -165,6 +165,10 @@ void ComputeSonineGridKokkos::compute_per_grid_kokkos()
   }
 
   d_plist = {};
+
+  // the tallies are now current on the device only
+
+  k_tally.modify_device();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -356,6 +360,19 @@ int ComputeSonineGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr_big &d_a
 {
   d_array = d_tally;
   return 0;
+}
+
+/* ----------------------------------------------------------------------
+   query_tally_grid() of the base class, for host code such as the
+     macro grid, with the tallies copied to the host
+   compute_per_grid_kokkos() leaves them current on the device only
+------------------------------------------------------------------------- */
+
+int ComputeSonineGridKokkos::query_tally_grid(int index, double **&array,
+                                     int *&cols)
+{
+  k_tally.sync_host();
+  return ComputeSonineGrid::query_tally_grid(index,array,cols);
 }
 
 /* ----------------------------------------------------------------------

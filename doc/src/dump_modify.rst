@@ -383,8 +383,7 @@ the flow speed of each macro cell can be output as
    dump                1 grid all 1000 tmp.grid.* id xc yc f_ave[*] v_speed
    dump_modify         1 macro yes
 
-Custom per-grid attributes cannot be output.  The *macro* keyword
-cannot be used with KOKKOS.
+Custom per-grid attributes cannot be output.
 
 
 ----------

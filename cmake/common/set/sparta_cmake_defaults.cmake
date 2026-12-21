@@ -77,12 +77,6 @@ if(SPARTA_ENABLE_TESTING)
       # tracks about 7 million particles in 1 GB of memory
       "in.macro.slit"
   )
-  # Tests that are not run when SPARTA_SPA_ARGS turns KOKKOS on, since
-  # they use commands which are not yet supported with KOKKOS.
-  set(SPARTA_NO_KOKKOS_TESTS
-      "in.macro"
-      "in.macro.lambda"
-  )
   # Tests that read files another test writes run after it; see
   # sparta_test_chain() in examples/CMakeLists.txt.
 

@@ -273,8 +273,6 @@ multiple of the fix's *Nfreq*\ , so that its values are current, and
 the fix must have produced output, e.g. in a run which ended on such a
 timestep.
 
-This command cannot be used with KOKKOS.
-
 **Related commands:**
 
 :doc:`fix adapt/macro <fix_adapt_macro>`, :doc:`adapt\_grid

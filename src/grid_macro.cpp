@@ -87,13 +87,17 @@ MacroGrid::~MacroGrid()
 /* ----------------------------------------------------------------------
    set ptr to per-cell macro levels, must be called before other methods
      since the custom vector is reallocated when the grid changes
+   with KOKKOS, the host copy of the custom vectors is made current
 ------------------------------------------------------------------------- */
 
 void MacroGrid::setup()
 {
   int index = find_storage();
   if (index < 0) mlevel = NULL;
-  else mlevel = grid->eivec[grid->ewhich[index]];
+  else {
+    grid->sync_custom_host();
+    mlevel = grid->eivec[grid->ewhich[index]];
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -258,7 +262,8 @@ void MacroGrid::refresh_value(Value &v)
       error->all(FLERR,str);
     }
     Fix *f = modify->fix[ifix];
-    if (strcmp(f->style,"ave/grid") != 0) {
+    FixAveGrid *fave = dynamic_cast<FixAveGrid *>(f);
+    if (!fave) {
       snprintf(str,256,"Macro grid fix %s is not fix ave/grid",v.id);
       error->all(FLERR,str);
     }
@@ -272,7 +277,7 @@ void MacroGrid::refresh_value(Value &v)
                v.id);
       error->all(FLERR,str);
     }
-    v.ncol = ((FixAveGrid *) f)->
+    v.ncol = fave->
       macro_tally(v.argindex,v.compute,v.index,v.tally,v.cols,v.nsample,
                   v.fresh,v.groupbit);
     if (v.ncol == 0) {
@@ -813,6 +818,10 @@ void MacroGrid::reset_levels(int n, int *procs, int *icells, int *newlevel)
   }
 
   memory->sfree(buf);
+
+  // with KOKKOS, mark the host copy modified so the device copy is updated
+
+  grid->modify_custom_host();
 }
 
 /* ----------------------------------------------------------------------

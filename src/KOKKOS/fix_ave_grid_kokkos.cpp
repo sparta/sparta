@@ -85,10 +85,8 @@ FixAveGridKokkos::FixAveGridKokkos(SPARTA *sparta, int narg, char **arg) :
 
   // allocate tally array
   // zero in case used by ave = RUNNING or accessed for immediate output
-  // no fresh flags, they are only used by the macro grid, not with KOKKOS
+  // the fresh flags of the base class are kept, they are host-only
 
-  memory->destroy(fresh);
-  fresh = NULL;
   memory->destroy(tally);
   tally = NULL;
   memoryKK->create_kokkos(k_tally,tally,nglocal,ntotal,"ave/grid:tally");
@@ -542,8 +540,13 @@ void FixAveGridKokkos::end_of_step()
     }
   }
 
+  // nsample_out = # of samples in tally for current output values
+  // all cells now have samples of the current output
   // reset nsample if ave = ONE
 
+  nsample_out = nsample;
+  if (fresh)
+    for (int i = 0; i < nglocal; i++) fresh[i] = 0;
   if (ave == ONE) nsample = 0;
   copymode = 0;
 }
@@ -642,6 +645,7 @@ void FixAveGridKokkos::grow_percell(int nnew)
   // grow geometrically: adapt adds cells one at a time, and each grow
   //   reallocates and syncs every per-cell array
 
+  int maxgridold = maxgrid;
   while (maxgrid < nglocal+nnew) maxgrid += MAX(DELTAGRID,maxgrid/2);
   int n = maxgrid;
 
@@ -663,6 +667,11 @@ void FixAveGridKokkos::grow_percell(int nnew)
   d_tally = k_tally.view_device();
 
   pergrid_sync(Host);
+
+  // new cells have no samples, as in FixAveGrid::grow_percell()
+
+  memory->grow(fresh,maxgrid,"ave/grid:fresh");
+  for (int i = maxgridold; i < maxgrid; i++) fresh[i] = 1;
 }
 
 /* ----------------------------------------------------------------------
@@ -735,6 +744,19 @@ void FixAveGridKokkos::sync_pergrid_device_kokkos()
 
   if (nvalues == 1) d_vector_grid = k_vector_grid.view_device();
   else d_array_grid = k_array_grid.view_device();
+}
+
+/* ----------------------------------------------------------------------
+   same as FixAveGrid::macro_tally(), with the tallies of the last output
+     copied to the host, where the macro grid sums them
+------------------------------------------------------------------------- */
+
+int FixAveGridKokkos::macro_tally(int index, Compute *&c, int &cindex,
+                                  double **&array, int *&cols, int &ns,
+                                  int *&freshflags, int &gbit)
+{
+  if (flavor == PERGRID) pergrid_sync(Host);
+  return FixAveGrid::macro_tally(index,c,cindex,array,cols,ns,freshflags,gbit);
 }
 
 /* ----------------------------------------------------------------------

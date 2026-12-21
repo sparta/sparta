@@ -81,8 +81,6 @@ void WriteGrid::command(int narg, char **arg)
     } else error->all(FLERR,"Invalid write_grid command");
   }
 
-  if (macroflag && sparta->kokkos)
-    error->all(FLERR,"Write_grid macro is not yet supported with KOKKOS");
   if (macroflag && ncustom)
     error->all(FLERR,"Write_grid cannot write custom attributes "
                "of macro grid cells");
