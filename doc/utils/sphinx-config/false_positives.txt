@@ -276,6 +276,7 @@ groupID
 gtrans
 gz
 gzipped
+H100
 Haswell
 Hinshelwood
 histo
