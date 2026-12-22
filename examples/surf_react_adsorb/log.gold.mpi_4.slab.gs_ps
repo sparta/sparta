@@ -1,0 +1,144 @@
+SPARTA (27 Aug 2026)
+Running on 4 MPI task(s)
+################################################################################
+# free-molecular slab between two walls that adsorb and desorb O
+# tests the timing of particles desorbed by PS reactions
+#
+# every O that hits a wall adsorbs, then desorbs diffusely at 300 K
+# without collisions a desorbed particle crosses the slab in T = L/vx,
+#   vx from the flux-weighted (Rayleigh) distribution, so
+#   E[T] = L sqrt(pi/2)/sigma with sigma = sqrt(kT/m)
+# in steady state the mean # of gas particles is N = H E[T]/dt,
+#   H = # of wall hits per step (Little's law)
+# the bias b = (N - H E[T]/dt)/H printed at the end should be ~0,
+#   statistical error ~0.01
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+# The "comm/sort" option should not be used for production runs.
+################################################################################
+
+seed                12345
+dimension           3
+global              gridcut 0.0 comm/sort yes
+
+boundary            s p p
+create_box          0 1 0 0.1 0 0.1
+Created orthogonal box = (0 0 0) to (1 0.1 0.1)
+create_grid         10 1 1
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/teichmann/sparta/src/grid.cpp:498)
+Created 10 child grid cells
+  CPU time = 0.000806751 secs
+  create/ghost percent = 92.9887 7.01133
+balance_grid        rcb cell
+Balance grid migrated 7 cells
+  CPU time = 0.000307515 secs
+  reassign/sort/migrate/ghost percent = 59.083 0.445507 22.2971 18.1744
+
+global              nrho 1e10 fnum 5e3
+
+species             air.species O
+mixture             air O temp 300.0
+
+surf_collide        1 diffuse 300.0 1.0
+bound_modify        xlo xhi collide 1
+
+surf_react          ads adsorb gs/ps slab-GS.surf slab-PS.surf                     nsync 1 face 300.0 1e30 O
+bound_modify        xlo xhi react ads
+
+create_particles    air n 20000
+Created 20000 particles
+  CPU time = 0.00155321 secs
+
+timestep            6.0e-4
+
+# H and N averaged over the 2nd half of the run, after equilibration
+
+variable            nave equal 2000
+compute             b boundary air n
+variable            hits equal c_b[1][1]+c_b[2][1]
+variable            np equal np
+fix                 a ave/time 1 ${nave} ${nave} v_hits v_np
+fix                 a ave/time 1 2000 ${nave} v_hits v_np
+fix                 a ave/time 1 2000 2000 v_hits v_np
+
+stats               ${nave}
+stats               2000
+stats_style         step cpu np f_a[1] f_a[2]
+
+run                 4000
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 1.5625 1.5625 1.5625
+  grid      (ave,min,max) = 1.51379 1.51379 1.51379
+  surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0 0 0
+  total     (ave,min,max) = 3.07629 3.07629 3.07629
+Step CPU Np f_a[1] f_a[2] 
+       0            0    20000            0            0 
+    2000    3.3954705    10261     1930.437    10227.924 
+    4000     6.646804    10155    1931.4155    10204.994 
+Loop time of 6.64686 on 4 procs for 4000 steps with 10155 particles
+Performance: 601.788 timesteps/s, 6.111 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 2.1161     | 2.6494     | 3.1984     |  31.2 | 39.86
+Coll    | 0          | 0          | 0          |   0.0 |  0.00
+Sort    | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.38329    | 0.42432    | 0.46062    |   5.4 |  6.38
+Modify  | 2.1968     | 2.1974     | 2.198      |   0.0 | 33.06
+Output  | 2.8098e-05 | 5.0781e-05 | 0.00011842 |   0.0 |  0.00
+MPI Sync| 0.86536    | 1.3739     | 1.8742     |  40.4 | 20.67
+Other   |            | 0.001811   |            |       |  0.03
+
+Particle moves    = 33397444 (33.4M)
+Cells touched     = 265157231 (265M)
+Particle comms    = 23155788 (23.2M)
+Boundary collides = 0 (0K)
+Boundary exits    = 0 (0K)
+SurfColl checks   = 0 (0K)
+SurfColl occurs   = 0 (0K)
+Surf reactions    = 7723705 (7.72M)
+Collide attempts  = 0 (0K)
+Collide occurs    = 0 (0K)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 1.25614e+06
+Particle-moves/step: 8349.36
+Cell-touches/particle/step: 7.93945
+Particle comm iterations/step: 4
+Particle fraction communicated: 0.69334
+Particle fraction colliding with boundary: 0
+Particle fraction exiting boundary: 0
+Surface-checks/particle/step: 0
+Surface-collisions/particle/step: 0
+Surf-reactions/particle/step: 0.231266
+Collision-attempts/particle/step: 0
+Collisions/particle/step: 0
+Reactions/particle/step: 0
+
+Surface reaction tallies:
+  id ads style adsorb #-of-reactions 2
+    reaction all: 1.54376e+07
+    reaction O(g) --> O(s): 7.7237e+06
+    reaction O(s) --> O(g): 7.71386e+06
+
+Particles: 2538.75 ave 3178 max 1832 min
+Histogram: 1 1 0 0 0 0 0 0 0 2
+Cells:      2.5 ave 3 max 2 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+GhostCell: 1.5 ave 2 max 1 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+EmptyCell: 1.5 ave 2 max 1 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
+
+variable            sigma equal sqrt(1.380649e-23*300.0/2.65e-26)
+variable            ET equal (xhi-xlo)*sqrt(PI/2.0)/v_sigma/dt
+variable            H equal f_a[1]
+variable            N equal f_a[2]
+variable            bias equal (v_N-v_H*v_ET)/v_H
+print               "E[T]/dt = ${ET}, H = ${H}, N = ${N}, bias b = ${bias}"
+E[T]/dt = 5.28359300329716, H = 1931.4155, N = 10204.9935, bias b = 9.32361474343702e-05
