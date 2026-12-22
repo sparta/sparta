@@ -217,7 +217,8 @@ void ComputeThermalGrid::post_process_grid(int index, int nsample,
      if NULL, row I is owned grid cell I and its cinfo values are used
 ------------------------------------------------------------------------- */
 
-void ComputeThermalGrid::post_process_grid_rows(int index, int nsample, int nrow,
+void ComputeThermalGrid::post_process_grid_rows(int index, int nsample,
+                                                int nrow,
                                                 double **etally, int *emap,
                                                 double *vec, int nstride,
                                                 double *volume, double *weight)
@@ -264,7 +265,8 @@ void ComputeThermalGrid::post_process_grid_rows(int index, int nsample, int nrow
       vec[k] = mvsq - (mvx*mvx + mvy*mvy + mvz*mvz)/mass;
       vec[k] *= prefactor;
       if (tflag) vec[k] /= ncount;
-      else vec[k] *= (weight ? weight[icell] : cinfo[icell].weight) / (volume ? volume[icell] : cinfo[icell].volume) / nsample;
+      else vec[k] *= (weight ? weight[icell] : cinfo[icell].weight) /
+             (volume ? volume[icell] : cinfo[icell].volume) / nsample;
     }
     k += nstride;
   }

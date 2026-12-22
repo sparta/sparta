@@ -322,7 +322,8 @@ void ComputePFluxGrid::post_process_grid_rows(int index, int nsample, int nrow,
         summass = etally[icell][mass];
         if (summass == 0.0) vec[k] = 0.0;
         else {
-          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) / (volume ? volume[icell] : cinfo[icell].volume);
+          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) /
+            (volume ? volume[icell] : cinfo[icell].volume);
           summv = etally[icell][mv];
           vec[k] = wt/nsample * (etally[icell][mvv] - summv*summv/summass);
         }
@@ -347,7 +348,8 @@ void ComputePFluxGrid::post_process_grid_rows(int index, int nsample, int nrow,
         summass = etally[icell][mass];
         if (summass == 0.0) vec[k] = 0.0;
         else {
-          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) / (volume ? volume[icell] : cinfo[icell].volume);
+          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) /
+            (volume ? volume[icell] : cinfo[icell].volume);
           vec[k] = wt/nsample * (etally[icell][mvv] -
                                  etally[icell][mv1]*etally[icell][mv2]/summass);
         }

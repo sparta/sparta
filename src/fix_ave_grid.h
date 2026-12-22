@@ -63,8 +63,8 @@ class FixAveGrid : public Fix {
 
   int ntotal;                // total # of columns in tally array
   double **tally;            // array of tally quantities, cells by ntotal
-  int *fresh;                // 1 if cell has no samples of current output
                              // can be multiple tally quantities per value
+  int *fresh;                // 1 if cell has no samples of current output
 
                              // used when normalizing tallies
   int *nmap;                 // # of tally quantities for each value
