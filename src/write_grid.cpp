@@ -21,6 +21,7 @@
 #include "comm.h"
 #include "hash3.h"
 #include "memory.h"
+#include "grid_macro.h"
 #include "error.h"
 
 using namespace SPARTA_NS;
@@ -33,6 +34,8 @@ enum{IDS,GEOM};
 WriteGrid::WriteGrid(SPARTA *sparta) : Pointers(sparta)
 {
   silent = 0;
+  macroflag = 0;
+  macro = NULL;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -69,8 +72,27 @@ void WriteGrid::command(int narg, char **arg)
       ncustom++;
 
       iarg += 2;
+    } else if (strcmp(arg[iarg],"macro") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Invalid write_grid command");
+      if (strcmp(arg[iarg+1],"yes") == 0) macroflag = 1;
+      else if (strcmp(arg[iarg+1],"no") == 0) macroflag = 0;
+      else error->all(FLERR,"Invalid write_grid command");
+      iarg += 2;
     } else error->all(FLERR,"Invalid write_grid command");
   }
+
+  if (macroflag && ncustom)
+    error->all(FLERR,"Write_grid cannot write custom attributes "
+               "of macro grid cells");
+
+  // cells to write: grid cells or macro grid cells
+
+  if (macroflag) {
+    macro = new MacroGrid(sparta);
+    macro->rows(1,0,0,NULL);
+    bigint nme = macro->nrow;
+    MPI_Allreduce(&nme,&ncell_out,1,MPI_SPARTA_BIGINT,MPI_SUM,world);
+  } else ncell_out = grid->ncell;
 
   // open file on proc 0
 
@@ -97,6 +119,9 @@ void WriteGrid::command(int narg, char **arg)
 
   if (me == 0) fclose(fp);
 
+  delete macro;
+  macro = NULL;
+
   // clean up custom data
 
   if (ncustom) {
@@ -114,12 +139,12 @@ void WriteGrid::command(int narg, char **arg)
 
   if (comm->me == 0 && !silent) {
     if (screen) {
-      fprintf(screen,"  grid cells = " BIGINT_FORMAT "\n",grid->ncell);
+      fprintf(screen,"  grid cells = " BIGINT_FORMAT "\n",ncell_out);
       fprintf(screen,"  CPU time = %g secs\n",time_total);
     }
 
     if (logfile) {
-      fprintf(logfile,"  grid cells = " BIGINT_FORMAT "\n",grid->ncell);
+      fprintf(logfile,"  grid cells = " BIGINT_FORMAT "\n",ncell_out);
       fprintf(logfile,"  CPU time = %g secs\n",time_total);
     }
   }
@@ -135,7 +160,7 @@ void WriteGrid::header()
   Grid::ParentLevel *plevels = grid->plevels;
 
   fprintf(fp,"# Grid file of cell IDs written by SPARTA\n\n");
-  fprintf(fp,BIGINT_FORMAT " cells\n",grid->ncell);
+  fprintf(fp,BIGINT_FORMAT " cells\n",ncell_out);
   fprintf(fp,"%d levels\n",grid->maxlevel);
   for (int ilevel = 0; ilevel < grid->maxlevel; ilevel++)
     fprintf(fp,"%d %d %d level-%d\n",
@@ -159,6 +184,7 @@ void WriteGrid::write()
   // nme = # of cells this proc will contribute
 
   int nme = grid->nunsplitlocal + grid->nsplitlocal;
+  if (macroflag) nme = macro->nrow;
 
   // allocate memory for max of nme in idbuf and cbuf
   // nvalues_custom = # of custom values per grid cell
@@ -186,9 +212,13 @@ void WriteGrid::write()
   int nglocal = grid->nlocal;
 
   int m = 0;
-  for (i = 0; i < nglocal; i++) {
-    if (cells[i].nsplit <= 0) continue;
-    idbuf[m++] = cells[i].id;
+  if (macroflag) {
+    for (i = 0; i < nme; i++) idbuf[m++] = macro->rid[i];
+  } else {
+    for (i = 0; i < nglocal; i++) {
+      if (cells[i].nsplit <= 0) continue;
+      idbuf[m++] = cells[i].id;
+    }
   }
 
   if (ncustom) {

@@ -446,6 +446,7 @@ it gives quick access to documentation for all SPARTA commands.
    Section_security
    Bibliography
    adapt_grid
+   adapt_macro
    balance_grid
    bound_modify
    boundary
@@ -495,6 +496,7 @@ it gives quick access to documentation for all SPARTA commands.
    fix
    fix_ablate
    fix_adapt
+   fix_adapt_macro
    fix_ambipolar
    fix_ave_grid
    fix_ave_histo

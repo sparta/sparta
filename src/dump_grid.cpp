@@ -157,6 +157,10 @@ DumpGrid::DumpGrid(SPARTA *sparta, int narg, char **arg) :
 
   ncpart = 0;
   cpart = NULL;
+
+  macroflag = 0;
+  macro = NULL;
+  field2mvalue = NULL;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -192,6 +196,8 @@ DumpGrid::~DumpGrid()
   delete [] columns;
 
   memory->destroy(cpart);
+
+  free_macro();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -257,6 +263,11 @@ void DumpGrid::init_style()
   // create cpart index of owned grid cells with particles in grid group
 
   reset_grid_count();
+
+  // setup output on macro grid cells
+
+  free_macro();
+  if (macroflag) setup_macro();
 
   // open single file, one time only
 
@@ -329,6 +340,28 @@ int DumpGrid::count()
       }
   }
 
+  // for output on macro grid cells, create the rows and evaluate values
+  // grid-style Variables first register the values they use,
+  //   then are evaluated on the rows
+
+  if (macroflag) {
+    for (int i = 0; i < nvariable; i++)
+      input->variable->compute_grid_macro(variable[i],macro,1,NULL,1);
+    macro->rows(groupbit,1,macro->nreg,macro->reg);
+
+    int nrow = macro->nrow;
+    if (nrow > maxgrid) {
+      maxgrid = nrow;
+      for (int i = 0; i < nvariable; i++) {
+        memory->destroy(vbuf[i]);
+        memory->create(vbuf[i],maxgrid,"dump:vbuf");
+      }
+    }
+    for (int i = 0; i < nvariable; i++)
+      input->variable->compute_grid_macro(variable[i],macro,0,vbuf[i],1);
+    return nrow;
+  }
+
   // evaluate grid-style Variables for per-grid quantities
 
   if (nvariable)
@@ -344,6 +377,10 @@ int DumpGrid::count()
 
 void DumpGrid::pack()
 {
+  if (macroflag) {
+    pack_macro();
+    return;
+  }
   for (int n = 0; n < size_one; n++) (this->*pack_choice[n])(n);
 }
 
@@ -1014,5 +1051,95 @@ void DumpGrid::pack_vol(int n)
   for (int i = 0; i < ncpart; i++) {
     buf[n] = cinfo[cpart[i]].volume;
     n += size_one;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   dump_modify keywords specific to dump grid
+------------------------------------------------------------------------- */
+
+int DumpGrid::modify_param(int narg, char **arg)
+{
+  if (strcmp(arg[0],"macro") == 0) {
+    if (narg < 2) error->all(FLERR,"Illegal dump_modify command");
+    if (strcmp(arg[1],"yes") == 0) macroflag = 1;
+    else if (strcmp(arg[1],"no") == 0) macroflag = 0;
+    else error->all(FLERR,"Illegal dump_modify command");
+    return 2;
+  }
+  return 0;
+}
+
+/* ----------------------------------------------------------------------
+   check that all fields can be output on macro grid cells
+   create the macro values for compute and fix fields
+------------------------------------------------------------------------- */
+
+void DumpGrid::setup_macro()
+{
+  macro = new MacroGrid(sparta);
+  field2mvalue = new int[nfield];
+
+  for (int i = 0; i < nfield; i++) {
+    field2mvalue[i] = -1;
+    if (pack_choice[i] == &DumpGrid::pack_compute)
+      field2mvalue[i] = macro->add_value(MacroGrid::COMPUTE,
+                                         id_compute[field2index[i]],
+                                         argindex[i]);
+    else if (pack_choice[i] == &DumpGrid::pack_fix)
+      field2mvalue[i] = macro->add_value(MacroGrid::FIX,
+                                         id_fix[field2index[i]],argindex[i]);
+    else if (pack_choice[i] == &DumpGrid::pack_custom)
+      error->all(FLERR,"Dump grid macro output cannot use "
+                 "custom attributes");
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+void DumpGrid::free_macro()
+{
+  delete [] field2mvalue;
+  delete macro;
+  field2mvalue = NULL;
+  macro = NULL;
+}
+
+/* ----------------------------------------------------------------------
+   pack all fields of all macro grid rows this proc owns
+   only the nfield requested fields, a derived dump can append more
+     columns to each row, i.e. size_one > nfield
+------------------------------------------------------------------------- */
+
+void DumpGrid::pack_macro()
+{
+  int nrow = macro->nrow;
+
+  for (int n = 0; n < nfield; n++) {
+    FnPtrPack f = pack_choice[n];
+    int m = n;
+    for (int i = 0; i < nrow; i++) {
+      double value;
+      if (f == &DumpGrid::pack_id) value = ubuf(macro->rid[i]).d;
+      else if (f == &DumpGrid::pack_split) value = ubuf(macro->rsplit[i]).d;
+      else if (f == &DumpGrid::pack_proc) value = ubuf(me).d;
+      else if (f == &DumpGrid::pack_xlo) value = macro->rlo[i][0];
+      else if (f == &DumpGrid::pack_ylo) value = macro->rlo[i][1];
+      else if (f == &DumpGrid::pack_zlo) value = macro->rlo[i][2];
+      else if (f == &DumpGrid::pack_xhi) value = macro->rhi[i][0];
+      else if (f == &DumpGrid::pack_yhi) value = macro->rhi[i][1];
+      else if (f == &DumpGrid::pack_zhi) value = macro->rhi[i][2];
+      else if (f == &DumpGrid::pack_xc)
+        value = 0.5 * (macro->rlo[i][0] + macro->rhi[i][0]);
+      else if (f == &DumpGrid::pack_yc)
+        value = 0.5 * (macro->rlo[i][1] + macro->rhi[i][1]);
+      else if (f == &DumpGrid::pack_zc)
+        value = 0.5 * (macro->rlo[i][2] + macro->rhi[i][2]);
+      else if (f == &DumpGrid::pack_vol) value = macro->rvol[i];
+      else if (f == &DumpGrid::pack_variable) value = vbuf[field2index[n]][i];
+      else value = macro->rvalue[i][field2mvalue[n]];
+      buf[m] = value;
+      m += size_one;
+    }
   }
 }

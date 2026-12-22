@@ -150,6 +150,11 @@ ones infinity.  SPARTA warns if Float32 resolves the coordinates more
 coarsely than 1e-6 of the simulation box, which happens for a small box
 far from the origin.
 
+For dump grid/vtk the :doc:`dump\_modify <dump_modify>` *macro*
+keyword writes the cells of the macro grid instead of the grid cells,
+as for :doc:`dump grid <dump>`, see the :doc:`adapt\_macro
+<adapt_macro>` command.
+
 For dump particle/vtk the :doc:`dump\_modify <dump_modify>` *region* and
 *thresh* keywords are also supported, exactly as for :doc:`dump particle <dump>`, to restrict which particles are written.
 
@@ -182,7 +187,7 @@ Dump grid/vtk writes the *idstr* attribute as a VTK string array.
 **Default:**
 
 binary no (ASCII), compress yes if SPARTA was built with zlib, double
-yes (Float64).
+yes (Float64), macro no for dump grid/vtk.
 
 
 .. _sws: https://sparta.github.io

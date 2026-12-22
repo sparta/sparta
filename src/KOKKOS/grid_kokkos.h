@@ -54,6 +54,8 @@ class GridKokkos : public Grid {
   void zero_custom(int) override;
   int pack_custom(int, char *, int) override;
   int unpack_custom(char *, int) override;
+  void sync_custom_host() override;
+  void modify_custom_host() override;
 
 // operations with grid cell IDs
   void update_hash();

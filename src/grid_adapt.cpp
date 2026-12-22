@@ -20,6 +20,7 @@
 #include "adapt_grid.h"
 #include "cut3d.h"
 #include "cut2d.h"
+#include "grid_macro.h"
 #include "error.h"
 
 using namespace SPARTA_NS;
@@ -69,6 +70,11 @@ void Grid::refine_cell(int icell, int *childlist, Cut2d *cut2d, Cut3d *cut3d)
         add_child_cell(childID,plevel+1,lo,hi);
         weight_one(nlocal-1);
         (*hash)[childID] = nlocal-1;
+
+        // child stays in the macro cell of icell, see grid_macro.h
+
+        if (ncustom && cells[icell].nsurf == 0)
+          refine_macro_level(nlocal-1,icell,plevel);
 
         // update any per grid fixes for the new child cell
 
@@ -342,6 +348,21 @@ void Grid::coarsen_cell(cellint parentID, int plevel, double *plo, double *phi,
         modify->add_grid_one();
   }
 
+  // new cell stays in the macro cell of its children if that is coarser
+  //   than the new cell, see grid_macro.h
+  // all children without surfs share that macro cell, and the new cell
+  //   has surfs if any child has, so any owned child can be used
+  // AdaptGrid coarsens on the proc which owns the center child,
+  //   so at least one child is owned
+
+  if (ncustom && nsurf == 0) {
+    for (m = 0; m < nchild; m++)
+      if (index[m] >= 0) {
+        coarsen_macro_level(newcell,index[m],plevel);
+        break;
+      }
+  }
+
   // assign particles in old child cells to single new child cell
   // new child cell may be a split cell
 
@@ -427,4 +448,48 @@ void Grid::coarsen_cell(cellint parentID, int plevel, double *plo, double *phi,
       }
     }
   }
+}
+
+/* ----------------------------------------------------------------------
+   return per-cell macro levels of owned cells, NULL if none exist
+   see grid_macro.h, 0 = cell is its own macro cell
+------------------------------------------------------------------------- */
+
+int *Grid::macro_levels()
+{
+  if (!ncustom) return NULL;
+  int index = find_custom((char *) MACRO_NAME);
+  if (index < 0 || etype[index] != 0 || esize[index] != 0) return NULL;
+  return eivec[ewhich[index]];
+}
+
+/* ----------------------------------------------------------------------
+   set macro level of new child cell inew created by refining cell iold
+   iold has no surfs and is at level plevel
+   inew stays in the macro cell of iold: if iold was its own macro cell,
+     that macro cell is iold at plevel, else iold's coarser macro cell
+------------------------------------------------------------------------- */
+
+void Grid::refine_macro_level(int inew, int iold, int plevel)
+{
+  int *mlevel = macro_levels();
+  if (!mlevel) return;
+  int m = mlevel[iold];
+  if (m <= 0 || m > plevel) m = plevel;
+  mlevel[inew] = m;
+}
+
+/* ----------------------------------------------------------------------
+   set macro level of new cell inew created by coarsening at level plevel
+   iold = one of its old child cells
+   inew stays in the macro cell of iold if it is coarser than plevel,
+     else inew is its own macro cell
+------------------------------------------------------------------------- */
+
+void Grid::coarsen_macro_level(int inew, int iold, int plevel)
+{
+  int *mlevel = macro_levels();
+  if (!mlevel) return;
+  int m = mlevel[iold];
+  if (m > 0 && m < plevel) mlevel[inew] = m;
 }

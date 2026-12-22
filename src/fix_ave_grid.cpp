@@ -185,6 +185,7 @@ FixAveGrid::FixAveGrid(SPARTA *sparta, int narg, char **arg) :
   // once in end_of_step() can set timestep for ones actually invoked
 
   nsample = 0;
+  nsample_out = 0;
   irepeat = 0;
   nvalid = nextvalid();
   modify->addstep_compute_all(nvalid);
@@ -279,11 +280,17 @@ FixAveGrid::FixAveGrid(SPARTA *sparta, int narg, char **arg) :
   // allocate tally array for flavor = PERGRID
   // zero in case used by ave = RUNNING or accessed for immediate output
 
+  // fresh = 1 for cells whose tallies have no samples of the current output
+  //   since the cell was created, all cells until the first output
+
+  fresh = NULL;
   if (flavor == PERGRID) {
     memory->create(tally,nglocal,ntotal,"ave/grid:tally");
     for (int i = 0; i < nglocal; i++)
       for (int j = 0; j < ntotal; j++)
         tally[i][j] = 0.0;
+    memory->create(fresh,nglocal,"ave/grid:fresh");
+    for (int i = 0; i < nglocal; i++) fresh[i] = 1;
   } else tally = NULL;
 
   // tally accumulators for flavor = PERGRIDSURF
@@ -321,6 +328,7 @@ FixAveGrid::~FixAveGrid()
   else memory->destroy(array_grid);
 
   memory->destroy(tally);
+  memory->destroy(fresh);
 
   memory->destroy(tally2surf);
   memory->destroy(vec_tally);
@@ -828,9 +836,47 @@ void FixAveGrid::end_of_step()
     }
   }
 
+  // nsample_out = # of samples in tally for current output values
+  // all cells now have samples of the current output
   // reset nsample if ave = ONE
 
+  nsample_out = nsample;
+  if (fresh)
+    for (i = 0; i < nglocal; i++) fresh[i] = 0;
   if (ave == ONE) nsample = 0;
+}
+
+/* ----------------------------------------------------------------------
+   access tallies of value index so it can be evaluated on macro grid cells
+   index = 0 for vector, 1 to N for array column
+   only values of computes which post-process their tallies qualify
+   return # of tally columns, 0 if the value does not qualify
+   also return the compute and its value index which post-process the
+     tallies, the tally array, its columns, the # of samples in it,
+     0 before the first output, the per-cell flags of cells created
+     since the last output, whose tallies have no samples,
+     and the grid group of the fix
+   tallies are valid on steps the fix produces output
+------------------------------------------------------------------------- */
+
+int FixAveGrid::macro_tally(int index, Compute *&c, int &cindex,
+                            double **&array, int *&cols, int &ns,
+                            int *&freshflags, int &gbit)
+{
+  int m = index ? index-1 : 0;
+  if (m < 0 || m >= nvalues) return 0;
+  if (flavor != PERGRID || which[m] != COMPUTE || !post_process[m]) return 0;
+
+  int icompute = modify->find_compute(ids[m]);
+  if (icompute < 0) return 0;
+  c = modify->compute[icompute];
+  cindex = argindex[m];
+  array = tally;
+  cols = map[m];
+  ns = nsample_out;
+  freshflags = fresh;
+  gbit = groupbit;
+  return nmap[m];
 }
 
 /* ----------------------------------------------------------------------
@@ -876,6 +922,10 @@ int FixAveGrid::pack_one(int icell, char *buf, int memflag)
   if (flavor == PERGRID) {
     if (memflag) memcpy(ptr,tally[icell],ntotal*sizeof(double));
     ptr += ntotal*sizeof(double);
+    if (fresh) {
+      if (memflag) *((double *) ptr) = fresh[icell];
+      ptr += sizeof(double);
+    }
   }
 
   return ptr-buf;
@@ -926,6 +976,10 @@ int FixAveGrid::unpack_one(char *buf, int icell)
   if (flavor == PERGRID) {
     memcpy(tally[icell],ptr,ntotal*sizeof(double));
     ptr += ntotal*sizeof(double);
+    if (fresh) {
+      fresh[icell] = static_cast<int> (*((double *) ptr));
+      ptr += sizeof(double);
+    }
   }
 
   return ptr-buf;
@@ -941,8 +995,10 @@ void FixAveGrid::copy_grid_one(int icell, int jcell)
 {
   if (nvalues == 1) vector_grid[jcell] = vector_grid[icell];
   else memcpy(array_grid[jcell],array_grid[icell],nvalues*sizeof(double));
-  if (flavor == PERGRID)
+  if (flavor == PERGRID) {
     memcpy(tally[jcell],tally[icell],ntotal*sizeof(double));
+    if (fresh) fresh[jcell] = fresh[icell];
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -959,8 +1015,10 @@ void FixAveGrid::add_grid_one()
   else
     for (int i = 0; i < nvalues; i++) array_grid[nglocal][i] = 0.0;
 
-  if (flavor == PERGRID)
+  if (flavor == PERGRID) {
     for (int i = 0; i < ntotal; i++) tally[nglocal][i] = 0.0;
+    if (fresh) fresh[nglocal] = 1;
+  }
 
   nglocal++;
 }
@@ -1028,7 +1086,14 @@ void FixAveGrid::grow_percell(int nnew)
 
   if (nvalues == 1) memory->grow(vector_grid,maxgrid,"ave/grid:vector_grid");
   else memory->grow(array_grid,maxgrid,nvalues,"ave/grid:array_grid");
-  if (flavor == PERGRID) memory->grow(tally,maxgrid,ntotal,"ave/grid:tally");
+  if (flavor == PERGRID) {
+    memory->grow(tally,maxgrid,ntotal,"ave/grid:tally");
+    memory->grow(fresh,maxgrid,"ave/grid:fresh");
+  }
+
+  if (fresh)
+    for (int i = maxgridold; i < maxgrid; i++)
+      fresh[i] = 1;
 
   if (nvalues == 1)
     for (int i = maxgridold; i < maxgrid; i++)
@@ -1059,7 +1124,10 @@ double FixAveGrid::memory_usage()
 {
   double bytes = 0.0;
   bytes += (bigint) maxgrid*nvalues * sizeof(double);    // vector or array grid
-  if (flavor == PERGRID) bytes += (bigint) ntotal*maxgrid * sizeof(double);
+  if (flavor == PERGRID) {
+    bytes += (bigint) ntotal*maxgrid * sizeof(double);
+    bytes += (bigint) maxgrid * sizeof(int);
+  }
   if (flavor == PERGRIDSURF) {
     bytes += maxtallyID * sizeof(surfint);
     bytes += (bigint) nvalues*maxtallyID * sizeof(double);

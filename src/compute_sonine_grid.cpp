@@ -41,6 +41,7 @@ ComputeSonineGrid::ComputeSonineGrid(SPARTA *sparta, int narg, char **arg) :
   if (igroup < 0)
     error->all(FLERR,"Compute sonine/grid group ID does not exist");
   groupbit = grid->bitmask[igroup];
+  tally_groupbit = groupbit;
 
   imix = particle->find_mixture(arg[3]);
   if (imix < 0)
@@ -284,22 +285,38 @@ int ComputeSonineGrid::query_tally_grid(int index, double **&array, int *&cols)
    if norm = 0.0, set result to 0.0 directly so do not divide by 0.0
 ------------------------------------------------------------------------- */
 
+void ComputeSonineGrid::post_process_grid(int index, int nsample,
+                                          double **etally, int *emap,
+                                          double *vec, int nstride)
+{
+  if (!etally) {
+    etally = tally;
+    emap = map[index-1];
+    vec = vector_grid;
+    nstride = 1;
+  }
+
+  post_process_grid_rows(index,nsample,nglocal,etally,emap,vec,nstride,
+                         NULL,NULL);
+}
+
+/* ----------------------------------------------------------------------
+   same as post_process_grid() with caller tallies for nrow rows
+   rows need not be owned grid cells, e.g. macro grid cells
+   volume,weight = flow volume and fnum weight of each row
+     if NULL, row I is owned grid cell I and its cinfo values are used
+------------------------------------------------------------------------- */
+
 void ComputeSonineGrid::
-post_process_grid(int index, int /*nsample*/,
-                  double **etally, int *emap, double *vec, int nstride)
+post_process_grid_rows(int index, int /*nsample*/, int nrow,
+                       double **etally, int *emap, double *vec, int nstride,
+                       double * /*volume*/, double * /*weight*/)
 {
   index--;
 
   int lo = 0;
-  int hi = nglocal;
+  int hi = nrow;
   int k = 0;
-
-  if (!etally) {
-    etally = tally;
-    emap = map[index];
-    vec = vector_grid;
-    nstride = 1;
-  }
 
   // compute normalized final value for each grid cell
 

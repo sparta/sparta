@@ -412,3 +412,20 @@ int GridKokkos::unpack_custom(char *buf, int icell)
   modify(Host,CUSTOM_MASK);
   return n;
 }
+
+/* ----------------------------------------------------------------------
+   host access to custom attributes by code which is not KOKKOS-aware,
+     e.g. the macro grid levels read and written by MacroGrid
+------------------------------------------------------------------------- */
+
+void GridKokkos::sync_custom_host()
+{
+  sync(Host,CUSTOM_MASK);
+}
+
+/* ---------------------------------------------------------------------- */
+
+void GridKokkos::modify_custom_host()
+{
+  modify(Host,CUSTOM_MASK);
+}

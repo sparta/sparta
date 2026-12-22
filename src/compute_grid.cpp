@@ -50,6 +50,7 @@ ComputeGrid::ComputeGrid(SPARTA *sparta, int narg, char **arg) :
   int igroup = grid->find_group(arg[2]);
   if (igroup < 0) error->all(FLERR,"Compute grid group ID does not exist");
   groupbit = grid->bitmask[igroup];
+  tally_groupbit = groupbit;
 
   imix = particle->find_mixture(arg[3]);
   if (imix < 0) error->all(FLERR,"Compute grid mixture ID does not exist");
@@ -338,20 +339,36 @@ void ComputeGrid::post_process_grid(int index, int nsample,
                                     double **etally, int *emap,
                                     double *vec, int nstride)
 {
+  if (!etally) {
+    nsample = 1;
+    etally = tally;
+    emap = map[index-1];
+    vec = vector_grid;
+    nstride = 1;
+  }
+
+  post_process_grid_rows(index,nsample,nglocal,etally,emap,vec,nstride,
+                         NULL,NULL);
+}
+
+/* ----------------------------------------------------------------------
+   same as post_process_grid() with caller tallies for nrow rows
+   rows need not be owned grid cells, e.g. macro grid cells
+   volume,weight = flow volume and fnum weight of each row
+     if NULL, row I is owned grid cell I and its cinfo values are used
+------------------------------------------------------------------------- */
+
+void ComputeGrid::post_process_grid_rows(int index, int nsample, int nrow,
+                                         double **etally, int *emap,
+                                         double *vec, int nstride,
+                                         double *volume, double *weight)
+{
   index--;
   int ivalue = index % nvalue;
 
   int lo = 0;
-  int hi = nglocal;
+  int hi = nrow;
   int k = 0;
-
-  if (!etally) {
-    nsample = 1;
-    etally = tally;
-    emap = map[index];
-    vec = vector_grid;
-    nstride = 1;
-  }
 
   // compute normalized final value for each grid cell
 
@@ -390,10 +407,10 @@ void ComputeGrid::post_process_grid(int index, int nsample,
       double norm;
       int count = emap[0];
       for (int icell = lo; icell < hi; icell++) {
-        norm = cinfo[icell].volume;
+        norm = (volume ? volume[icell] : cinfo[icell].volume);
         if (norm == 0.0) vec[k] = 0.0;
         else {
-          wt = fnum * cinfo[icell].weight / norm;
+          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) / norm;
           vec[k] = wt * etally[icell][count] / nsample;
         }
         k += nstride;
@@ -410,10 +427,10 @@ void ComputeGrid::post_process_grid(int index, int nsample,
       double norm;
       int mass = emap[0];
       for (int icell = lo; icell < hi; icell++) {
-        norm = cinfo[icell].volume;
+        norm = (volume ? volume[icell] : cinfo[icell].volume);
         if (norm == 0.0) vec[k] = 0.0;
         else {
-          wt = fnum * cinfo[icell].weight / norm;
+          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) / norm;
           vec[k] = wt * etally[icell][mass] / nsample;
         }
         k += nstride;
@@ -524,10 +541,10 @@ void ComputeGrid::post_process_grid(int index, int nsample,
       double norm;
       int mom = emap[0];
       for (int icell = lo; icell < hi; icell++) {
-        norm = cinfo[icell].volume;
+        norm = (volume ? volume[icell] : cinfo[icell].volume);
         if (norm == 0.0) vec[k] = 0.0;
         else {
-          wt = fnum * cinfo[icell].weight / norm;
+          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) / norm;
           vec[k] = wt * etally[icell][mom] / nsample;
         }
         k += nstride;
@@ -544,10 +561,10 @@ void ComputeGrid::post_process_grid(int index, int nsample,
       double norm;
       int ke = emap[0];
       for (int icell = lo; icell < hi; icell++) {
-        norm = cinfo[icell].volume;
+        norm = (volume ? volume[icell] : cinfo[icell].volume);
         if (norm == 0.0) vec[k] = 0.0;
         else {
-          wt = fnum * cinfo[icell].weight / norm;
+          wt = fnum * (weight ? weight[icell] : cinfo[icell].weight) / norm;
           vec[k] = eprefactor * wt * etally[icell][ke] / nsample;
         }
         k += nstride;

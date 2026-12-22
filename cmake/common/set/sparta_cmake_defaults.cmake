@@ -58,7 +58,8 @@ if(SPARTA_ENABLE_TESTING)
       "optmove"
       "torque"
       "forcing"
-      "vtk")
+      "vtk"
+      "macro")
   # suites whose inputs need an optional package (fft, python) are
   # added in common/process/sparta_build_options.cmake when it is enabled
 
@@ -73,6 +74,8 @@ if(SPARTA_ENABLE_TESTING)
       # needs binary.101x101x101 (tools/implicit_grid.py, see implicit/README)
       # and runs about 2.5 minutes at one rank
       "in.implicit.3d.big"
+      # tracks about 7 million particles in 1 GB of memory
+      "in.macro.slit"
   )
   # Tests that read files another test writes run after it; see
   # sparta_test_chain() in examples/CMakeLists.txt.

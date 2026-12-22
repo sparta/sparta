@@ -92,13 +92,6 @@ void ComputePropertyGridKokkos::compute_per_grid()
     ComputePropertyGrid::compute_per_grid();
   } else {
     compute_per_grid_kokkos();
-    if (nvalues == 1) {
-      k_vector_grid.modify_device();
-      k_vector_grid.sync_host();
-    } else {
-      k_array_grid.modify_device();
-      k_array_grid.sync_host();
-    }
   }
 }
 
@@ -118,6 +111,18 @@ void ComputePropertyGridKokkos::compute_per_grid_kokkos()
   else
     Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagComputePropertyGrid_ComputePerGrid_array>(0,nglocal),*this);
   copymode = 0;
+
+  // host code reads vector_grid/array_grid directly, also after a KOKKOS
+  //   style invoked this method instead of compute_per_grid(), so copy
+  //   the values to the host here, as compute dt/grid and lambda/grid do
+
+  if (nvalues == 1) {
+    k_vector_grid.modify_device();
+    k_vector_grid.sync_host();
+  } else {
+    k_array_grid.modify_device();
+    k_array_grid.sync_host();
+  }
 }
 
 /* ---------------------------------------------------------------------- */

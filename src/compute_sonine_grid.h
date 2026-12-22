@@ -33,6 +33,8 @@ class ComputeSonineGrid : public Compute {
   void compute_per_grid();
   int query_tally_grid(int, double **&, int *&);
   void post_process_grid(int, int, double **, int *, double *, int);
+  void post_process_grid_rows(int, int, int, double **, int *,
+                              double *, int, double *, double *);
   void reallocate();
   bigint memory_usage();
 

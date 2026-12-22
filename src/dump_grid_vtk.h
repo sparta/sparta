@@ -16,6 +16,7 @@
    Contributing author: extends the LAMMPS VTK dump concept to SPARTA grid
    cells.  Each owned in-group cell is written as a VTK voxel (3d) or pixel
    (2d) in an unstructured grid, with requested attributes as cell data.
+   With dump_modify macro yes, each macro grid cell is written instead.
 ------------------------------------------------------------------------- */
 
 #ifdef DUMP_CLASS

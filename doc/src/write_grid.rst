@@ -12,12 +12,13 @@ write\_grid command
 
 * filename = name of file to write grid info to
 * zero or more keyword/args pairs may be appended
-* keyword = *custom*
+* keyword = *custom* or *macro*
   
   .. parsed-literal::
   
        custom arg = name
          name = name of custom per-surf vector or array
+       macro arg = yes or no
 
 
 
@@ -28,6 +29,7 @@ write\_grid command
 
    write_grid data.grid
    write_grid data.grid custom flags
+   write_grid macro.grid macro yes
 
 **Description:**
 
@@ -85,13 +87,24 @@ values per grid cell, depending on how it was defined.  If the
 *custom* keyword is used multiple times, then the value(s) for each
 *name* are appended in the order the *custom* keywords are specified.
 
+If the optional *macro* keyword is set to *yes*\ , the cells of the
+macro grid are written instead of the child cells of the grid, see
+the :doc:`adapt\_macro <adapt_macro>` command.  The file has the same
+format and can be read by the :doc:`read\_grid <read_grid>` command,
+or converted by the grid2paraview tool, to visualize the macro grid
+together with output of the :doc:`dump grid <dump>` command which used
+the *macro* keyword of the :doc:`dump\_modify <dump_modify>` command.
+The *macro* and *custom* keywords cannot be used together.
+
 **Restrictions:** none
 
 **Related commands:**
 
 :doc:`read\_grid <read_grid>`, :doc:`create\_grid <create_grid>`
 
-**Default:** none
+**Default:**
+
+The default is macro = no.
 
 
 .. _sws: https://sparta.github.io

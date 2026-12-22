@@ -52,6 +52,7 @@ Compute::Compute(SPARTA *sparta, int narg, char **arg) : Pointers(sparta)
   scalar_flag = vector_flag = array_flag = 0;
   per_particle_flag = per_grid_flag = per_surf_flag = 0;
   post_process_grid_flag = post_process_isurf_grid_flag = 0;
+  tally_groupbit = 0;
   gas_tally_flag = surf_tally_flag = boundary_tally_flag = 0;
   per_tally_flag = 0;
 
@@ -105,6 +106,18 @@ Compute::~Compute()
 void Compute::set_init()
 {
   first_init = 1;
+}
+
+/* ----------------------------------------------------------------------
+   default for computes which post-process only their owned grid cells
+   computes with post_process_grid_flag set override this
+------------------------------------------------------------------------- */
+
+void Compute::post_process_grid_rows(int, int, int, double **, int *,
+                                     double *, int, double *, double *)
+{
+  error->all(FLERR,"Compute cannot post-process tallies of rows other "
+             "than grid cells");
 }
 
 /* ----------------------------------------------------------------------

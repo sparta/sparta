@@ -49,6 +49,7 @@ ComputeEFluxGrid::ComputeEFluxGrid(SPARTA *sparta, int narg, char **arg) :
   if (igroup < 0)
     error->all(FLERR,"Compute eflux/grid group ID does not exist");
   groupbit = grid->bitmask[igroup];
+  tally_groupbit = groupbit;
 
   imix = particle->find_mixture(arg[3]);
   if (imix < 0) error->all(FLERR,"Compute eflux/grid mixture ID "
@@ -302,19 +303,35 @@ void ComputeEFluxGrid::post_process_grid(int index, int nsample,
                                          double **etally, int *emap,
                                          double *vec, int nstride)
 {
-  index--;
-
-  int lo = 0;
-  int hi = nglocal;
-  int k = 0;
-
   if (!etally) {
     nsample = 1;
     etally = tally;
-    emap = map[index];
+    emap = map[index-1];
     vec = vector_grid;
     nstride = 1;
   }
+
+  post_process_grid_rows(index,nsample,nglocal,etally,emap,vec,nstride,
+                         NULL,NULL);
+}
+
+/* ----------------------------------------------------------------------
+   same as post_process_grid() with caller tallies for nrow rows
+   rows need not be owned grid cells, e.g. macro grid cells
+   volume,weight = flow volume and fnum weight of each row
+     if NULL, row I is owned grid cell I and its cinfo values are used
+------------------------------------------------------------------------- */
+
+void ComputeEFluxGrid::post_process_grid_rows(int index, int nsample, int nrow,
+                                              double **etally, int *emap,
+                                              double *vec, int nstride,
+                                              double *volume, double *weight)
+{
+  index--;
+
+  int lo = 0;
+  int hi = nrow;
+  int k = 0;
 
   // compute normalized final value for each grid cell
   // Vcm = Sum mv / Sum m = (Wx,Wy,Wz)
@@ -365,7 +382,8 @@ void ComputeEFluxGrid::post_process_grid(int index, int nsample,
         2.0*t[mv]*t[mv1]*t[mv1]/summass/summass;
       h2 = t[mvv2v2] - 2.0*t[mvv2]*t[mv2]/summass - t[mv]*t[mv2v2]/summass +
         2.0*t[mv]*t[mv2]*t[mv2]/summass/summass;
-      wt = 0.5 * fnum * cinfo[icell].weight / cinfo[icell].volume;
+      wt = 0.5 * fnum * (weight ? weight[icell] : cinfo[icell].weight) /
+        (volume ? volume[icell] : cinfo[icell].volume);
       vec[k] = wt/nsample * (h + h1 + h2);
     }
     k += nstride;
