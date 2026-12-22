@@ -27,6 +27,7 @@ namespace SPARTA_NS {
 
 class SurfReactProb : public SurfReact {
  public:
+  class RanKnuth *rng() { return random; }
   SurfReactProb(class SPARTA *, int, char **);
   SurfReactProb(class SPARTA *sparta) : SurfReact(sparta) {} // needed for Kokkos
   virtual ~SurfReactProb();

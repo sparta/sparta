@@ -193,8 +193,9 @@ Note that a collision data file with the 4 extra relaxation parameters
 (per species) can be used when the *relax* keyword is specified as
 *constant*\ .  In that case, the extra parameters are simply ignored.
 
-For interspecies collisions, the collision parameters default to
-the average of the parameters for each involved species.  To override
+For interspecies collisions, the collision parameters diam, omega,
+tref and alpha default to the average of the parameters for each
+involved species; for the relaxation parameters, see below.  To override
 this default, lines specific to each interspecies pair can be added
 anywhere in the collision data file.  The format for these lines is as
 described above, with the addition of a second species name.  For
@@ -208,7 +209,7 @@ between species-ID and species-ID1:
    species-ID species-ID1 diam omega tref alpha Zrotinf T\* C1 C2
 
 In an interspecies line, a specific parameter can be returned to the
-default behavior (an average) by making it negative.  For example, to
+default behavior by making it negative.  For example, to
 override only *omega* for the above case, the line could appear as
 follows:
 
@@ -216,6 +217,15 @@ follows:
 .. parsed-literal::
 
    species-ID species-ID1 -1 omega -1 -1 -1 -1 -1 -1
+
+The relaxation parameters Zrotinf, T\*, C1 and C2 are not averaged.
+When a molecule of species-ID relaxes in a collision with species-ID1
+(or vice versa), each relaxation parameter given on their
+interspecies line is used (Zrotinf and C1 positive, T\* and C2
+non-negative); a parameter not given there, or a
+pair without an interspecies line, takes the value of the relaxing
+species.  The omega in equations A5 and A6 is always that of the
+relaxing species.
 
 
 ----------

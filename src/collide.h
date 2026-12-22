@@ -110,6 +110,9 @@ class Collide : protected Pointers {
   class RanKnuth *random;     // RNG for collision generation
 
   int vre_first;      // 1 for first run after collision style is defined
+                      //   or after the species to group assignment changed
+  int *species2group_last;  // mixture->species2group at the previous init()
+  int nspecies_last;        // length of species2group_last
   int vre_start;      // 1 if reset vre params at start of each run
   int vre_every;      // reset vre params every this many steps
   bigint vre_next;    // next timestep to reset vre params on
@@ -144,6 +147,26 @@ class Collide : protected Pointers {
   int maxelectron;              // max # elist can hold
   Particle::OnePart *elist;     // list of ambipolar electrons
 
+  // an electron in elist has no row in the custom per-particle data
+  // if a reaction turns it into a species with discrete vib modes,
+  //   its mode levels are kept in elist_vibmode until it is added
+  //   as a particle, elist_part = that electron during a collision
+
+  Particle::OnePart *elist_part;
+  int elist_vibmode[Particle::MAXVIBMODE];
+
+  void mark_elist_part(Particle::OnePart *);
+  void elist_to_particle(int);
+
+  // vibmode levels of particle P, which may be elist_part
+
+  inline int *vibmode_levels(Particle::OnePart *p)
+  {
+    if (p == elist_part) return elist_vibmode;
+    return particle->eiarray[particle->ewhich[index_vibmode]]
+      [p - particle->particles];
+  }
+
   // for one grid cell or pair of groups in cell
   // Kokkos data
 
@@ -167,6 +190,43 @@ class Collide : protected Pointers {
     p2g[pindex][0] = igroup;
     p2g[pindex][1] = ng;
     ngroup[igroup]++;
+  }
+
+  // set I in list A and J in list B as last partners of each other,
+  //   clearing the entries of their previous partners that point back
+  //   to them, so every nonzero entry is mutual, which nn_move() and
+  //   the skip test in find_nn() and find_nn_group() rely on
+
+  static void nn_pair(int *a, int *b, int i, int j)
+  {
+    int oi = a[i];
+    if (oi && b[oi-1] == i+1) b[oi-1] = 0;
+    int oj = b[j];
+    if (oj && a[oj-1] == j+1) a[oj-1] = 0;
+    a[i] = j+1;
+    b[j] = i+1;
+  }
+
+  // near-neighbor last partner bookkeeping when slot TO of list A is
+  //   vacated and the particle in slot FROM of A moves into it
+  //   (FROM = TO if TO was the last slot)
+  // a = last partner array of A, b = that of the list holding the
+  //   partners, b = a for a single list
+  // clear the partner's entry that points to the departed particle,
+  //   move the moved particle's entry and repoint its partner's entry
+
+  static void nn_move(int *a, int *b, int to, int from)
+  {
+    int p = a[to];
+    if (p && b[p-1] == to+1) b[p-1] = 0;
+    if (from == to) {
+      a[to] = 0;
+      return;
+    }
+    int m = a[from];
+    if (a == b && m == to+1) m = 0;
+    a[to] = m;
+    if (m && b[m-1] == from+1) b[m-1] = to+1;
   }
 
   inline void delgroup(int igroup, int i)
@@ -197,6 +257,7 @@ class Collide : protected Pointers {
   void ambi_check();
 
   void grow_percell(int);
+  int group_assignment_changed();
 
   int find_nn(int, int);
   int find_nn_group(int, int *, int, int *, int *, int *, int *);

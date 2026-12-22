@@ -160,8 +160,18 @@ void SurfReactAdsorbKokkos::init()
 
 void SurfReactAdsorbKokkos::grid_changed()
 {
+  // the base resets the flags of particles desorbed on this step on the
+  //   host; the callers (fix balance/adapt and the balance_grid and
+  //   adapt_grid commands) already work on host particles, the sync and
+  //   modify make sure the device sees the reset
+
+  ParticleKokkos* particle_kk = (ParticleKokkos*) particle;
+  const int resetflag = (mode == SRA_KK::SURF && distributed && psflag);
+  if (resetflag) particle_kk->sync(Host,PARTICLE_MASK);
+
   SurfReactAdsorb::grid_changed();
   ((SurfKokkos *) surf)->modify(Host,CUSTOM_MASK);
+  if (resetflag) particle_kk->modify(Host,PARTICLE_MASK);
 
   // SURF mode + distributed surfs: the base re-created species_delta/mark at
   //   the new nlocal+nghost (zeroed); resize + zero the device per-slot views
@@ -436,6 +446,10 @@ void SurfReactAdsorbKokkos::pre_react()
   vibstyle_ = SRA_KK::NONE;
   if (Pointers::collide) vibstyle_ = Pointers::collide->vibstyle;
 
+  // fix vibmode levels for the cll scatter of several discrete modes
+
+  vibmode_view();
+
 #ifdef SPARTA_KOKKOS_EXACT
   for (int idx = 0; idx < SRA_KK_MAXMODELS; idx++)
     if (cmodel_pool[idx]) d_cmodel_rand[idx] = cmodel_pool[idx]->get_state();
@@ -481,6 +495,25 @@ void SurfReactAdsorbKokkos::pre_react()
 }
 
 /* ----------------------------------------------------------------------
+   device view of the fix vibmode levels, for the cll scatter of a
+     species with several discrete vibrational modes
+   vibmode_flag_ = 1 if the vibmode attribute exists
+------------------------------------------------------------------------- */
+
+void SurfReactAdsorbKokkos::vibmode_view()
+{
+  int index_vibmode = particle->find_custom((char *) "vibmode");
+  vibmode_flag_ = (index_vibmode >= 0);
+  if (!vibmode_flag_) return;
+
+  ParticleKokkos* particle_kk = (ParticleKokkos*) particle;
+  particle_kk->sync(Device,CUSTOM_MASK);
+  auto h_ewhich = particle_kk->k_ewhich.view_host();
+  d_vibmode = particle_kk->k_eiarray.view_host()
+    [h_ewhich[index_vibmode]].k_view.view_device();
+}
+
+/* ----------------------------------------------------------------------
    release the particle-list reference retained by pre_react()
    called from the surf collide post_collide(); the next copy() blits over
    this member without releasing, which would orphan the reference
@@ -490,6 +523,7 @@ void SurfReactAdsorbKokkos::post_react()
 {
   d_particles = {};
   d_species = {};
+  d_vibmode = {};
 }
 
 /* ---------------------------------------------------------------------- */
@@ -624,6 +658,10 @@ void SurfReactAdsorbKokkos::backup()
 {
   ParticleKokkos* particle_kk = (ParticleKokkos*) particle;
   d_particles = particle_kk->k_particles.view_device();
+
+  // a react/retry grow reallocates the custom arrays too
+
+  vibmode_view();
 
   // snapshot the reaction tallies and the cross-step per-slot deltas so a
   //   react/retry re-run does not double-count them; d_species_delta and

@@ -126,6 +126,18 @@ collide with the surface.  Pure-surface (PS) reactions involve only
 adsorbed/bulk reactants and do not include any gas-phase atoms or
 molecules.  They are performed once every *Nsync* timesteps based on
 the current surface coverage of the various adsorbed species.
+Gas particles created by PS reactions are added at the end of the
+timestep, as if desorbed at a random time during it.  In the next
+timestep each one moves for that remainder of the timestep plus the
+full timestep, starting from a random point on the surface element or
+box face it desorbs from.  With *Nsync* > 1 the PS reactions of
+*Nsync* timesteps are performed at once, so desorption lags by about
+*Nsync*/2 timesteps on average.  In its first move a particle desorbed
+from a surface element does not collide with that element again until
+it leaves the grid cell or collides with another surface element.  With
+distributed surfaces, see the :doc:`global surfs <global>` command,
+load balancing or grid adaptation on the timestep the particle
+desorbed removes this exclusion.
 
 For GS reactions, when a particle collides with a surface element or
 boundary, the list of all reactions possible with that species as the
@@ -150,10 +162,20 @@ follows:
 
    \tau_{i} = \tau_{i} + \frac{log(Rn)}{R_{i}}
 
-Next the probabilities of each reaction are recomputed and a new
-reaction is chosen based on these probabilities and performed.  This
-process is repeated till the probability of all the reactions reaches
-zero. A detailed description can be found in Swaminathan Gopalan *et
+Next the rates and probabilities of each reaction are recomputed
+from the surface coverage left by the reactions performed so far,
+and a new reaction is chosen based on these probabilities and
+performed.  This process is repeated till the probability of all the
+reactions reaches zero, so the reactions of one interval never use
+more surface species than are adsorbed.  When a reaction uses up its
+reactants, or its rate is not positive (SB at full coverage), its time
+counter waits until it has a positive rate again and then restarts
+with a fresh exponential waiting time,
+:math:`\tau_{i} = (1 + \ln U)/R_{i}`, with :math:`U` a uniform random
+number in (0,1) and :math:`R_{i}` the new rate, plus *Nsync* timesteps
+if this happens in a later interval.  A waiting counter holds the
+value -1.0e300 in the *tau* custom attribute and in restart files.
+A detailed description can be found in Swaminathan Gopalan *et
 al.* `(SG18) <#SG18>`_.
 
 
@@ -461,6 +483,20 @@ following the reaction-style.  If there are two gas-phase products,
 two lines (for the first and second particle) can be specified.  The
 arguments for the different surface scattering models are the same as
 specified in the :doc:`surf\_collide <surf_collide>` command.
+
+For a particle desorbed by a PS reaction, or scattered by the
+model of a GS reaction, the per-particle attributes of fixes such as
+:doc:`fix vibmode <fix_vibmode>` (vibrational mode levels) and
+:doc:`fix ambipolar <fix_ambipolar>` (ion flag and electron velocity)
+are set at the wall temperature of the scattering model used for it,
+i.e. the reaction's model or, for a PS reaction without one, the
+surface's :doc:`surf\_collide <surf_collide>` model, or at *temp* if
+that model has no wall temperature, e.g. *specular* or *adiabatic*.
+For a species with more than one vibrational mode, fix vibmode
+samples the mode levels at that temperature and sets the vibrational
+energy to their sum, also for a model without a wall temperature;
+the *cll* model sets the levels itself, see :doc:`surf\_collide
+<surf_collide>`, and they are kept.
 
 
 ----------

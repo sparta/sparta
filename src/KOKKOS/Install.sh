@@ -159,6 +159,7 @@ action surf_collide_impulsive_kokkos.cpp
 action surf_collide_impulsive_kokkos.h
 action surf_collide_piston_kokkos.cpp
 action surf_collide_piston_kokkos.h
+action surf_collide_pool_kokkos.h
 action surf_collide_specular_kokkos.cpp
 action surf_collide_specular_kokkos.h
 action surf_collide_td_kokkos.cpp

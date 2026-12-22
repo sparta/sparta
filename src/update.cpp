@@ -1257,12 +1257,18 @@ template < int DIM, int SURF, int OPT > void Update::move()
                 jpart = surf->sc[line->isc]->
                   collide(ipart,dtremain,minsurf,line->norm,line->isr,reaction);
 
+              // refresh even if jpart = NULL: chemistry may have created
+              //   a particle and so realloced particles, then deleted it
+
+              particles = particle->particles;
+              x = particles[i].x;
+              v = particles[i].v;
+
               if (jpart) {
-                particles = particle->particles;
-                x = particles[i].x;
-                v = particles[i].v;
                 jpart->flag = PSURF + 1 + minsurf;
-                jpart->dtremain = dtremain;
+                // a model may give jpart its own remaining time (piston);
+                //   add_particle() leaves it 0
+                if (jpart->dtremain == 0.0) jpart->dtremain = dtremain;
                 jpart->weight = particles[i].weight;
                 pstop++;
                 if (pstop-pstart > maxmigrate) {
@@ -1449,6 +1455,8 @@ template < int DIM, int SURF, int OPT > void Update::move()
         //   may also update dtremain (piston BC)
         // for axisymmetric, must recalculate xnew since v may have changed
         // surface chemistry may destroy particle or create new one
+        // must update particle's icell to current icell so that
+        //   if jpart is created, it will be added to correct cell
         // if jpart, add new particle to this iteration via pstop++
         // OUTFLOW: exit with particle flag = PDISCARD
         // PERIODIC: new cell via same logic as above for child/parent/unknown
@@ -1456,6 +1464,7 @@ template < int DIM, int SURF, int OPT > void Update::move()
 
         else {
           ipart = &particles[i];
+          ipart->icell = icell;
 
           if (nboundary_tally)
             memcpy(&iorig,&particles[i],sizeof(Particle::OnePart));
@@ -1463,11 +1472,12 @@ template < int DIM, int SURF, int OPT > void Update::move()
           bflag = domain->collide(ipart,outface,icell,xnew,dtremain,
                                   jpart,reaction);
 
-          if (jpart) {
-            particles = particle->particles;
-            x = particles[i].x;
-            v = particles[i].v;
-          }
+          // refresh even if jpart = NULL: chemistry may have created
+          //   a particle and so realloced particles, then deleted it
+
+          particles = particle->particles;
+          x = particles[i].x;
+          v = particles[i].v;
 
           if (nboundary_tally)
             for (m = 0; m < nboundary_tally; m++)
@@ -1516,18 +1526,25 @@ template < int DIM, int SURF, int OPT > void Update::move()
             }
 
           } else if (bflag == SURFACE) {
-            if (ipart == NULL) {
-              particles[i].flag = PDISCARD;
-              break;
-            } else if (jpart) {
+
+            // jpart is kept even if ipart is deleted, e.g. piston: the
+            //   incoming particle leaves the box, a product returns
+
+            if (jpart) {
               jpart->flag = PSURF;
-              jpart->dtremain = dtremain;
+              // a model may give jpart its own remaining time (piston);
+              //   add_particle() leaves it 0
+              if (jpart->dtremain == 0.0) jpart->dtremain = dtremain;
               jpart->weight = particles[i].weight;
               pstop++;
               if (pstop-pstart > maxmigrate) {
                 maxmigrate = particle->maxlocal;
                 memory->grow(mlist,maxmigrate,"particle:mlist");
               }
+            }
+            if (ipart == NULL) {
+              particles[i].flag = PDISCARD;
+              break;
             }
             nboundary_one++;
             ntouch_one--;    // decrement here since will increment below

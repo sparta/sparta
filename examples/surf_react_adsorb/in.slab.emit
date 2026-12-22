@@ -1,0 +1,60 @@
+################################################################################
+# control for in.slab.gs_ps: fix emit/face into a free-molecular slab
+# tests the analysis, emit/face inserts particles with an unbiased timing
+#
+# O enters at xlo from a 300 K reservoir and leaves at xhi
+# without collisions an inserted particle crosses the slab in T = L/vx,
+#   vx from the flux-weighted (Rayleigh) distribution, so
+#   E[T] = L sqrt(pi/2)/sigma with sigma = sqrt(kT/m)
+# in steady state the mean # of gas particles is N = H E[T]/dt,
+#   H = # of particles leaving at xhi per step (Little's law)
+# the bias b = (N - H E[T]/dt)/H printed at the end should be ~0,
+#   statistical error ~0.01
+# the box starts empty, so at step t the particles that would have
+#   entered before step 0 and still be in the box are missing,
+#   N/H short by (L/sigma/dt)^2/(2t); averaged over steps 2000-4000
+#   this biases b by about -0.003
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed                12345
+dimension           3
+global              gridcut 0.0 comm/sort yes
+
+boundary            o p p
+create_box          0 1 0 0.1 0 0.1
+create_grid         10 1 1
+balance_grid        rcb cell
+
+global              nrho 1e10 fnum 5e3
+
+species             air.species O
+mixture             air O temp 300.0 vstream 0.0 0.0 0.0
+
+fix                 in emit/face air xlo twopass
+
+timestep            6.0e-4
+
+# H and N averaged over the 2nd half of the run, after equilibration
+
+variable            nave equal 2000
+compute             b boundary air n
+variable            hits equal c_b[2][1]
+variable            np equal np
+fix                 a ave/time 1 ${nave} ${nave} v_hits v_np
+
+stats               ${nave}
+stats_style         step cpu np f_a[1] f_a[2]
+
+run                 4000
+
+variable            sigma equal sqrt(1.380649e-23*300.0/2.65e-26)
+variable            ET equal (xhi-xlo)*sqrt(PI/2.0)/v_sigma/dt
+variable            H equal f_a[1]
+variable            N equal f_a[2]
+variable            bias equal (v_N-v_H*v_ET)/v_H
+print               "E[T]/dt = ${ET}, H = ${H}, N = ${N}, bias b = ${bias}"

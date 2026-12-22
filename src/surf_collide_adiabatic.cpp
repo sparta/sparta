@@ -73,8 +73,15 @@ collide(Particle::OnePart *&ip, double &,
   // note that adiabatic condition (i.e. not energy transfer of flow to surf)
   // does only apply to particle collisions. Chemistry (e.g. particle
   // adsorptions) can lead to energy transfer in both directions.
+  // isp_in,epool = species and energy of the incoming particle
+
+  int isp_in = -1;
+  double epool = 0.0;
+
   if (isr >= 0) {
     if (modify->n_surf_react) memcpy(&iorig,ip,sizeof(Particle::OnePart));
+    isp_in = ip->ispecies;
+    epool = pool_energy(ip,ip - particle->particles,NULL);
     reaction = surf->sr[isr]->react(ip,isurf,norm,jp,velreset);
     if (reaction) surf->nreact_one++;
   }
@@ -92,6 +99,16 @@ collide(Particle::OnePart *&ip, double &,
     if (!velreset) scatter_isotropic(jp,norm);
   }
 
+  // a reaction that reset the velocities, e.g. surf_react adsorb with a
+  //   collision model, gives the wall temperature for the custom
+  //   attributes; this model has none
+
+  if (velreset && modify->n_update_custom) {
+    double vzero[3] = {0.0,0.0,0.0};
+    if (ip) custom_update(ip,0,0.0,0.0,vzero,velreset,isr,reaction);
+    if (jp) custom_update(jp,1,0.0,0.0,vzero,velreset,isr,reaction);
+  }
+
   // call any fixes with a surf_react() method
   // they may reset j to -1, e.g. fix ambipolar
   //   in which case newly created j is deleted
@@ -107,6 +124,17 @@ collide(Particle::OnePart *&ip, double &,
       particle->nlocal--;
     }
   }
+
+  // a reaction changed a species: share the incoming energy over the
+  //   products and an ambipolar electron, each with a cosine-law direction
+
+  // only surf_react prob changes a species without resetting velocities
+  //   and has an RNG; adsorb reactions exchange energy with surface species
+
+  RanKnuth *rng = reaction ? surf->sr[isr]->rng() : NULL;
+
+  if (reaction && !velreset && rng && pool_needed(ip,jp,isp_in))
+    pool_reshare(epool,ip,jp,norm,NULL,NULL,rng);
 
   return jp;
 }

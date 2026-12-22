@@ -2095,7 +2095,9 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
             x = particle_i.x;
             v = particle_i.v;
             jpart->flag = PSURF + 1 + minsurf;
-            jpart->dtremain = dtremain;
+            // a model may give jpart its own remaining time (piston);
+            //   add_particle() leaves it 0
+            if (jpart->dtremain == 0.0) jpart->dtremain = dtremain;
             jpart->weight = particle_i.weight;
           }
 
@@ -2308,6 +2310,8 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
     //   may also update dtremain (piston BC)
     // for axisymmetric, must recalculate xnew since v may have changed
     // surface chemistry may destroy particle or create new one
+    // must update particle's icell to current icell so that
+    //   if jpart is created, it will be added to correct cell
     // if jpart, add new particle to this iteration via pstop++
     // OUTFLOW: exit with particle flag = PDISCARD
     // PERIODIC: new cell via same logic as above for child/parent/unknown
@@ -2315,6 +2319,7 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
 
     else {
       ipart = &particle_i;
+      ipart->icell = icell;
 
       Particle::OnePart iorig;
       if (nboundary_tally)
@@ -2411,13 +2416,20 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
         }
 
       } else if (bflag == SURFACE) {
+
+        // jpart is kept even if ipart is deleted, e.g. piston: the
+        //   incoming particle leaves the box, a product returns
+
+        if (jpart) {
+          jpart->flag = PSURF;
+          // a model may give jpart its own remaining time (piston);
+          //   add_particle() leaves it 0
+          if (jpart->dtremain == 0.0) jpart->dtremain = dtremain;
+          jpart->weight = particle_i.weight;
+        }
         if (ipart == NULL) {
           particle_i.flag = PDISCARD;
           break;
-        } else if (jpart) {
-          jpart->flag = PSURF;
-          jpart->dtremain = dtremain;
-          jpart->weight = particle_i.weight;
         }
 
         if (ATOMIC_REDUCTION == 1) {
@@ -2861,6 +2873,10 @@ void UpdateKokkos::backup()
 
   Kokkos::deep_copy(move_space,d_particles_backup,d_particles);
 
+  // the custom attributes too, see ParticleKokkos::backup_custom_kokkos()
+
+  particle_kk->backup_custom_kokkos(particle->nlocal);
+
   for (int n = 0; n < surf->nsc; n++) sc_phase(surf->sc[n],SC_BACKUP);
   upload_surf_collide_models();
 }
@@ -2874,6 +2890,7 @@ void UpdateKokkos::restore()
   Kokkos::deep_copy(move_space,
     particle_kk->k_particles.view_device(),d_particles_backup);
   d_particles = particle_kk->k_particles.view_device();
+  particle_kk->restore_custom_kokkos();
 
   for (int n = 0; n < surf->nsc; n++) sc_phase(surf->sc[n],SC_RESTORE);
   upload_surf_collide_models();
@@ -2891,6 +2908,7 @@ void UpdateKokkos::restore()
 void UpdateKokkos::free_particle_backup()
 {
   d_particles_backup = {};
+  ((ParticleKokkos *) particle)->free_custom_backup();
 }
 
 /* ----------------------------------------------------------------------

@@ -58,6 +58,7 @@ bitrates
 bitwise
 blanchedalmond
 blueviolet
+Borgnakke
 boxcolor
 boxhi
 boxlo

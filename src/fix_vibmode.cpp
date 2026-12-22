@@ -127,6 +127,11 @@ void FixVibmode::update_custom(int index, double temp_thermal,
     return;
   }
 
+  // temp_vib < 0: the caller has set the mode levels and evib,
+  //   e.g. surf_collide cll with partial vibrational accommodation
+
+  if (temp_vib < 0.0) return;
+
   // loop over modes and populate each
   // accumlate new total evib
 

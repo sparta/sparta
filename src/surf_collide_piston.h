@@ -37,6 +37,8 @@ class SurfCollidePiston : public SurfCollide {
 
  protected:
   double vwall;
+
+  int piston_final(double, double, double, double, double, int, double &);
   double dt;
 };
 

@@ -94,6 +94,14 @@ class ParticleKokkos : public Particle {
   void zero_custom_kokkos(const DeviceType &, int, int);
   void zero_custom_kokkos(const DeviceType &);
 
+  // snapshot of the custom attributes of the first N particles, for the
+  //   rollback of an UpdateKokkos::move() attempt (react/retry); the
+  //   buffers are kept for further attempts until free_custom_backup()
+
+  void backup_custom_kokkos(int);
+  void restore_custom_kokkos();
+  void free_custom_backup();
+
 #ifndef SPARTA_KOKKOS_EXACT
   // pool for post_weight_device().  only the EXACT path needs to match the
   //   host RNG stream, so this exists only off EXACT.  unlike every other
@@ -188,6 +196,8 @@ class ParticleKokkos : public Particle {
   }
 
  private:
+  struct CustomBackup *custom_backup;   // owned by the live object only
+
   t_particle_1d d_particles;
   t_species_1d d_species;
 

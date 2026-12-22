@@ -29,6 +29,7 @@
 #include "collide.h"
 #include "collide_vss.h"
 #include "surf_collide.h"
+#include "modify.h"
 #include "style_surf_collide.h"
 #include "compute_react_surf.h"
 #include "random_mars.h"
@@ -52,6 +53,8 @@ enum{FACE,SURF};
 enum{DISSOCIATION,EXCHANGE,RECOMBINATION,AA,DA,LH1,LH3,CD,ER,CI};
 enum{NOMODEL,SPECULAR,DIFFUSE,ADIABATIC,CLL,TD,IMPULSIVE,MAXMODELS};
 
+#define TAU_PENDING -1.0e300    // PS clock to restart at next positive rate
+
 #define MAXREACTANT_GS 5
 #define MAXPRODUCT_GS 5
 #define MAXCOEFF_GS 4
@@ -70,6 +73,7 @@ enum{XLO,XHI,YLO,YHI,ZLO,ZHI,INTERIOR};         // same as Domain
 
 enum{GS,PS,GSPS};
 enum{SIMPLE,ARRHENIUS};                       // type of reaction
+enum{VIB_NONE,VIB_DISCRETE,VIB_SMOOTH};       // same as Collide
 enum{PERIODIC,OUTFLOW,REFLECT,SURFACE,AXISYM};           // several files
 enum{PKEEP,PINSERT,PDONE,PDISCARD,PENTRY,PEXIT,PSURF};   // several files
 
@@ -167,6 +171,8 @@ SurfReactAdsorb::SurfReactAdsorb(SPARTA *sparta, int narg, char **arg) :
   nu_react = NULL;
   nu_tau = NULL;
   rxn_occur = NULL;
+  nu_last = NULL;
+  cur_state = NULL;
   face_tau = NULL;
   tau = NULL;
 
@@ -306,6 +312,8 @@ SurfReactAdsorb::~SurfReactAdsorb()
     memory->destroy(nu_react);
     memory->destroy(nu_tau);
     memory->destroy(rxn_occur);
+    memory->destroy(nu_last);
+    memory->destroy(cur_state);
 
     // added PS particles
 
@@ -1262,6 +1270,19 @@ void SurfReactAdsorb::grid_changed()
     error->all(FLERR,"Grid changed on timestep when "
                "surf_react adsorb sync did not occur");
 
+  // particles desorbed by PS_chemistry() on this step carry the local
+  //   index of their surf in flag = PSURF + 1 + index for the next move,
+  //   but the local surf lists have changed and particles may have
+  //   migrated, so the index can name another surf
+  // reset them to PSURF: still move by dtremain, without excluding a surf
+
+  if (psflag) {
+    Particle::OnePart *particles = particle->particles;
+    int nlocal = particle->nlocal;
+    for (int i = 0; i < nlocal; i++)
+      if (particles[i].flag > PSURF) particles[i].flag = PSURF;
+  }
+
   // realloc species_delta and mark, init to zeroes
 
   memory->destroy(surf_species_delta);
@@ -1420,7 +1441,16 @@ void SurfReactAdsorb::PS_chemistry()
   //   if child cells is a split cell, find subcell via update->split()
   // if not, skip the particle, another proc will add it
   // if yes, add it to particle list using values in allpart
-  // dtremain must be set separately
+  // dtremain and flag must be set separately
+  // flag lets the next move() advance the particle by dtremain,
+  //   set in PS_react(), instead of a full timestep, as for particles
+  //   inserted by fix emit/face (PINSERT) or fix emit/surf
+  //   (PSURF + 1 + surf index)
+  // PSURF also excludes the surf element the particle desorbs from in
+  //   its first move, the local index of that surf is found by its ID
+  //   among the surfs of the grid cell, if not found use PINSERT
+  // grid_changed() drops the exclusion if load balancing or adaptation
+  //   changes the local surf lists before that move
   // grid->hash must be filled to use grid->id_find_child()
   // NOTE: does this need logic for handling split cells ?
 
@@ -1446,7 +1476,43 @@ void SurfReactAdsorb::PS_chemistry()
     }
 
     particle->add_particle(p->id,p->ispecies,icell,p->x,p->v,p->erot,p->evib);
-    particle->particles[particle->nlocal-1].dtremain = p->dtremain;
+    Particle::OnePart *ip = &particle->particles[particle->nlocal-1];
+    ip->dtremain = p->dtremain;
+    ip->flag = PINSERT;
+
+    // set custom particle attributes, e.g. vib mode levels or
+    //   ambipolar ion flag, at the wall temperature of the desorption,
+    //   as SurfCollideDiffuse::collide() does for surface reaction products
+
+    // levels its collision model set are kept: temp_vib < 0
+
+    if (modify->n_update_custom) {
+      double vstream[3] = {0.0,0.0,0.0};
+      double tvib = p->temp;
+      if (p->nlevel) {
+        int index_vibmode = particle->find_custom((char *) "vibmode");
+        int *levels = particle->eiarray[particle->ewhich[index_vibmode]]
+          [particle->nlocal-1];
+        for (int imode = 0; imode < p->nlevel; imode++)
+          levels[imode] = p->level[imode];
+        tvib = -1.0;
+      }
+      modify->update_custom(particle->nlocal-1,p->temp,p->temp,tvib,vstream);
+    }
+
+    if (p->surfid) {
+      int nsurf = cells[icell].nsurf;
+      surfint *csurfs = cells[icell].csurfs;
+      for (int m = 0; m < nsurf; m++) {
+        int jsurf = csurfs[m];
+        surfint id = (dimension == 3) ? surf->tris[jsurf].id :
+          surf->lines[jsurf].id;
+        if (id == p->surfid) {
+          ip->flag = PSURF + 1 + jsurf;
+          break;
+        }
+      }
+    }
   }
 }
 
@@ -2549,14 +2615,19 @@ void SurfReactAdsorb::init_reactions_ps()
   memory->destroy(nu_react);
   memory->destroy(nu_tau);
   memory->destroy(rxn_occur);
+  memory->destroy(nu_last);
+  memory->destroy(cur_state);
   nu_react = NULL;
   nu_tau = NULL;
   rxn_occur = NULL;
+  nu_last = NULL;
   if (nactive_ps) {
     memory->create(nu_react,nactive_ps,"surf_adsorb:nu_react");
     memory->create(nu_tau,nactive_ps,"surf_adsorb:nu_tau");
     memory->create(rxn_occur,nactive_ps,"surf_adsorb:rxn_occur");
+    memory->create(nu_last,nactive_ps,"surf_adsorb:nu_last");
   }
+  memory->create(cur_state,nspecies_surf,"surf_adsorb:cur_state");
 
   int n = 0;
 
@@ -3092,11 +3163,27 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
       }
     }
     //if (rxn_occur[i]) tau[isurf][react_num] += update->dt;
-    if (rxn_occur[i]) tau[isurf][i] += update->dt*nsync;
+    if (rxn_occur[i] && tau[isurf][i] > TAU_PENDING)
+      tau[isurf][i] += update->dt*nsync;
   }
+
+  // the rates follow the current surface state: the state at the last
+  //   sync plus the changes of the events so far, species_delta, which
+  //   PS_chemistry() calls this with zeroed and only this proc changes;
+  //   else the events of one interval are not limited by the adsorbed
+  //   particles, and a rate k with k*dt*nsync > 1 desorbs more of them
+  //   than there are
+
+  for (int i = 0; i < nactive_ps; i++) nu_last[i] = 0.0;
 
   while (1) {
     long int sum_nu_tau = 0;
+
+    int cur_total = 0;
+    for (int k = 0; k < nspecies_surf; k++) {
+      cur_state[k] = species_state[isurf][k] + species_delta[isurf][k];
+      cur_total += cur_state[k];
+    }
 
     for (int i = 0; i < nactive_ps; i++) {
       nu_react[i] = 0.0;
@@ -3108,7 +3195,7 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
         nu_react[i] = r->k_react;
 
         if (r->type == SB) {
-          double surf_cover = total_state[isurf] * ms_inv;
+          double surf_cover = cur_total * ms_inv;
           nu_react[i] *= pow((1-surf_cover),r->stoich_reactants[0]);
         } else {
           int factor_pow = -1;
@@ -3116,9 +3203,10 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
           if (r->state_reactants[j][0] == 's') {
             factor_pow += r->stoich_reactants[j];
             if (r->part_reactants[j] == 0) {
-              nu_react[i] *= stoich_pow(total_state[isurf],r->stoich_reactants[j]);
+              nu_react[i] *= stoich_pow(cur_total,r->stoich_reactants[j]);
             } else {
-              nu_react[i] *= stoich_pow(species_state[isurf][r->reactants_ad_index[j]],r->stoich_reactants[j]);
+              nu_react[i] *= stoich_pow(cur_state[r->reactants_ad_index[j]],
+                                        r->stoich_reactants[j]);
             }
           }
         }
@@ -3135,6 +3223,27 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
           factor_pow += r->stoich_reactants[j];
         }
         */
+
+        // a reaction whose reactants are used up (or whose rate is <= 0,
+        //   e.g. SB at full coverage) has no events; its clock waits
+        //   until its rate is positive again and restarts then with a
+        //   fresh exponential waiting time at the new rate, else the next
+        //   adsorbed particles react at once for the time that passed
+        //   without them
+        // a rate that turns positive in a later interval counts from its
+        //   start, as for a reaction that never stopped
+        // nu_last = -1 marks a reaction that ran out in this call
+
+        if (nu_react[i] <= 0.0) {
+          nu_react[i] = 0.0;
+          tau[isurf][i] = TAU_PENDING;
+          if (nu_last[i] > 0.0) nu_last[i] = -1.0;
+        } else {
+          if (tau[isurf][i] <= TAU_PENDING)
+            tau[isurf][i] = (nu_last[i] < 0.0 ? 0.0 : update->dt*nsync) +
+              (1.0 + log(random->uniform()))/nu_react[i];
+          nu_last[i] = nu_react[i];
+        }
 
         //nu_tau[i] = MAX(floor(nu_react[i] * tau[isurf][react_num]),0);
         nu_tau[i] = MAX(floor(nu_react[i] * tau[isurf][i]),0);
@@ -3221,9 +3330,16 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
         // calls to add_particle(), followed by add_particle_mine()
         //   for add_particle() use dummy icell = 0, will be reset later
         //   add_particle_mine() copies new particle to mypart list,
+        //     with the ID of the surf element it desorbs from,
         //     then removes it from Particle class
         //   concatenated mypart list is processed in PS_chemistry()
         //   added particle's grid cells are identified by owning procs
+        // the particle desorbs at a random time in the current timestep,
+        //   but is added only at its end, and counted from then on, so
+        //   in its first move it catches up the rest of this timestep and
+        //   moves the full next one: dtremain = dt + uniform fraction of dt
+        // this way the time it spends in the gas, as counted at the end of
+        //   each timestep, is on average its true time of flight
 
         switch (r->type) {
 
@@ -3237,16 +3353,18 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 
             particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
             p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*random->uniform();
+            p->dtremain = update->dt*(1.0 + random->uniform());
 
-            if (r->cmodel_ip != NOMODEL)
-              cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
-                                             r->cmodel_ip_coeffs);
-            else {
-              surf->sc[isc]->persurf_wrapper(p,norm,isurf);
+            SurfCollide *scatter;
+            if (r->cmodel_ip != NOMODEL) {
+              scatter = cmodels[r->cmodel_ip];
+              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+            } else {
+              scatter = surf->sc[isc];
+              scatter->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p);
+            add_particle_mine(p,isurf,scatter);
             particle->nlocal--;
 
             break;
@@ -3262,16 +3380,18 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 
             particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
             p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*random->uniform();
+            p->dtremain = update->dt*(1.0 + random->uniform());
 
-            if (r->cmodel_ip != NOMODEL)
-              cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
-                                             r->cmodel_ip_coeffs);
-            else {
-              surf->sc[isc]->persurf_wrapper(p,norm,isurf);
+            SurfCollide *scatter;
+            if (r->cmodel_ip != NOMODEL) {
+              scatter = cmodels[r->cmodel_ip];
+              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+            } else {
+              scatter = surf->sc[isc];
+              scatter->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p);
+            add_particle_mine(p,isurf,scatter);
             particle->nlocal--;
 
             break;
@@ -3292,16 +3412,18 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 
             particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
             p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*random->uniform();
+            p->dtremain = update->dt*(1.0 + random->uniform());
 
-            if (r->cmodel_ip != NOMODEL)
-              cmodels[r->cmodel_ip]->wrapper(p,norm,r->cmodel_ip_flags,
-                                             r->cmodel_ip_coeffs);
-            else {
-              surf->sc[isc]->persurf_wrapper(p,norm,isurf);
+            SurfCollide *scatter;
+            if (r->cmodel_ip != NOMODEL) {
+              scatter = cmodels[r->cmodel_ip];
+              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+            } else {
+              scatter = surf->sc[isc];
+              scatter->persurf_wrapper(p,norm,isurf);
             }
 
-            add_particle_mine(p);
+            add_particle_mine(p,isurf,scatter);
             particle->nlocal--;
 
             break;
@@ -3315,10 +3437,58 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 }
 
 /* ----------------------------------------------------------------------
-   add new particle P to mypart list
+   wall temperatures for Modify::update_custom() of product k (0 = ip,
+     1 = jp, species isp) of GS reaction index reaction (1 to N) that
+     reset the products' velocities
+   temp = that of the product's collision model, twall for a model
+     without one (specular, adiabatic) or none
+   tvib = -1 if the model set the levels of several vib modes (cll)
+   jp is scattered with the model of ip if it is the 2nd particle of a
+     product with stoichiometry 2, else with the model of jp, as in react()
 ------------------------------------------------------------------------- */
 
-void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p)
+void SurfReactAdsorb::product_temp(int reaction, int k, int isp,
+                                   double &temp, double &tvib)
+{
+  OneReaction_GS *r = &rlist_gs[reaction-1];
+
+  int jslot = 0;
+  if (k == 1) {
+    if (r->type == DA) {
+      int ngas = 0;
+      for (int j = 1; j < r->nproduct; j++)
+        if (r->state_products[j][0] == 'g') ngas++;
+      if (ngas > 1) jslot = 1;
+    } else if (r->type == CI) {
+      if (r->stoich_products[0] != 2) jslot = 1;
+    }
+  }
+
+  int model = jslot ? r->cmodel_jp : r->cmodel_ip;
+  double *coeffs = jslot ? r->cmodel_jp_coeffs : r->cmodel_ip_coeffs;
+
+  temp = twall;
+  if (model == DIFFUSE || model == CLL || model == TD || model == IMPULSIVE)
+    temp = coeffs[0];
+  tvib = temp;
+
+  if (model == CLL && collide && collide->vibstyle == VIB_DISCRETE &&
+      particle->species[isp].vibdof > 2 &&
+      particle->find_custom((char *) "vibmode") >= 0) tvib = -1.0;
+}
+
+/* ----------------------------------------------------------------------
+   add new particle P to mypart list
+   isurf = box face or index of the surf element P desorbs from,
+     stored as the surf ID, since the proc that adds P may index
+     distributed surfs differently
+   scatter = SurfCollide model that set P's velocity and internal energies,
+     its wall temperature is stored for Modify::update_custom(),
+     twall if the model has none, e.g. specular or adiabatic
+------------------------------------------------------------------------- */
+
+void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p, int isurf,
+                                        SurfCollide *scatter)
 {
   if (npart == maxmypart) {
     maxmypart += DELTA_PART;
@@ -3333,6 +3503,24 @@ void SurfReactAdsorb::add_particle_mine(Particle::OnePart *p)
   mypart[npart].erot = p->erot;
   mypart[npart].evib = p->evib;
   mypart[npart].dtremain = p->dtremain;
+  double temp = scatter->current_tsurf();
+  mypart[npart].temp = (temp > 0.0) ? temp : twall;
+
+  // vib mode levels the collision model set, e.g. cll with several modes
+
+  mypart[npart].nlevel = 0;
+  if (scatter->levels_set()) {
+    int index_vibmode = particle->find_custom((char *) "vibmode");
+    int *levels = particle->eiarray[particle->ewhich[index_vibmode]]
+      [p - particle->particles];
+    int nmode = particle->species[p->ispecies].nvibmode;
+    mypart[npart].nlevel = nmode;
+    for (int imode = 0; imode < nmode; imode++)
+      mypart[npart].level[imode] = levels[imode];
+  }
+  if (mode == FACE) mypart[npart].surfid = 0;
+  else if (domain->dimension == 3) mypart[npart].surfid = surf->tris[isurf].id;
+  else mypart[npart].surfid = surf->lines[isurf].id;
   npart++;
 }
 

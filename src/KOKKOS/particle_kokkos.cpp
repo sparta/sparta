@@ -131,6 +131,7 @@ ParticleKokkos::ParticleKokkos(SPARTA *sparta) : Particle(sparta)
 #ifndef SPARTA_KOKKOS_EXACT
   weight_rand_pool_seeded = 0;
 #endif
+  custom_backup = NULL;
 
   d_resize = DAT::t_int_scalar("particle:resize");
   h_resize = HAT::t_int_scalar("particle:resize_mirror");
@@ -153,6 +154,8 @@ ParticleKokkos::ParticleKokkos(SPARTA *sparta) : Particle(sparta)
 ParticleKokkos::~ParticleKokkos()
 {
   if (copy || copymode) return;
+
+  free_custom_backup();
 
   particles = NULL;
   species = NULL;
