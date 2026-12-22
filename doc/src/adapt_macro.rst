@@ -117,8 +117,8 @@ the macro cell is higher than the mean temperature of its child cells.
 The :doc:`compute sonine/grid <compute_sonine_grid>` command tallies
 moments about the mean velocity of each child cell, so its values for a
 macro cell are approximate if the flow velocity varies across it.  The
-*variation* style keeps such velocity gradients unmerged when the flow
-velocity is one of its values.
+*variation* style does not merge cells across such velocity gradients
+when the flow velocity is one of its values.
 
 A compute has no values for child cells which are not in its grid group,
 and a :doc:`fix ave/grid <fix_ave_grid>` command none for child cells
