@@ -17,7 +17,8 @@
 #
 # Note:
 #  - The "comm/sort" option to the "global" command is used to match MPI runs.
-# The "comm/sort" option should not be used for production runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
 ################################################################################
 
 seed                12345
@@ -34,7 +35,7 @@ global              nrho 1e10 fnum 5e3
 species             air.species O
 mixture             air O temp 300.0 vstream 0.0 0.0 0.0
 
-fix                 in emit/face air xlo
+fix                 in emit/face air xlo twopass
 
 timestep            6.0e-4
 
