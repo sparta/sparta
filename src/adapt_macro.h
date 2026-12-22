@@ -41,6 +41,7 @@ class AdaptMacro : protected Pointers {
   void adapt(bigint &, bigint &);
   bigint ncells(int);
   int uses_fix(const char *);
+  int uses_host_compute();
   void write_file();
 
  private:

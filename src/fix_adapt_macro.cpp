@@ -67,9 +67,9 @@ FixAdaptMacro::FixAdaptMacro(SPARTA *sparta, int narg, char **arg) :
   MacroGrid macro(sparta);
   macro.create_storage();
 
-  // no particle data is used, so KOKKOS does not copy it to the host
+  // no particle data is modified
+  // init() sets datamask_read, since the computes used may change
 
-  datamask_read = EMPTY_MASK;
   datamask_modify = EMPTY_MASK;
 }
 
@@ -96,6 +96,11 @@ void FixAdaptMacro::init()
   // re-check args in case computes or fixes changed
 
   adapt->check_args(nevery);
+
+  // with KOKKOS, computes without KOKKOS support invoked by AdaptMacro
+  //   read the particles on the host, else no particle data is needed there
+
+  datamask_read = adapt->uses_host_compute() ? ALL_MASK : EMPTY_MASK;
 
   // insure each fix ave/grid whose values are used comes before this fix
   //   so that its tallies are up-to-date on timesteps adaptation occurs

@@ -449,6 +449,21 @@ int AdaptMacro::uses_fix(const char *id)
 }
 
 /* ----------------------------------------------------------------------
+   return 1 if a value uses a compute which is not a KOKKOS style, else 0
+   such a compute reads the particles on the host when it is invoked
+------------------------------------------------------------------------- */
+
+int AdaptMacro::uses_host_compute()
+{
+  for (int i = 0; i < nvalue; i++) {
+    if (values[i].which != MacroGrid::COMPUTE) continue;
+    if (!modify->compute[modify->find_compute(values[i].id)]->kokkos_flag)
+      return 1;
+  }
+  return 0;
+}
+
+/* ----------------------------------------------------------------------
    coarsen: merge the child macro cells of a parent cell into the parent
    eligible cells: no surfs, in group, not changed by action1,
      their macro cell is above minlevel
