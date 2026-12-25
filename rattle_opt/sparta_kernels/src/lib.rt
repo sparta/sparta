@@ -12,41 +12,13 @@
 //! Effective license: GPL-2.0-only.
 //! Do NOT push rattle-opt or distribute combined with Apache-2.0 @rattle.
 
-use core::num::MaybeNan;
 use core::simd::StdFloat;
 use core::simd::prelude::*;
-use core::slice::{chunk_at_mut, copy_chunk_at};
-use dsp_core::{add64, mul64, neg64, sub64};
+use dsp_core::{add64, load_f64x4, mul64, neg64, sqrt64_total, store_f64x4, sub64};
 
-ghost { from RattleIeee.Arithmetic use sqrt };
-ghost { from RattleIeee.Float use binary64, canonicalize };
+ghost { from RattleIeee.Float use canonicalize };
 
 const TWO_PI: f64 = 6.28318530717958647692;
-
-#[inline(always)]
-fn sqrt64(x: f64) -> f64
-    ensures { canonicalize result ≡ sqrt binary64 x }
-{
-    f64::from_bits(MaybeNan::new(x).sqrt().to_bits())
-}
-
-#[inline(always)]
-fn load_f64x4(s: &[f64], off: usize) -> f64x4
-    requires { off + 4 ≤ length s.now }
-    ensures { (l : ℕ) → l < 4 → specs.lane_f64 result l ≡ specs.lane_f64 s.now (off + l) }
-{
-    f64x4::from_array(copy_chunk_at::<f64, 4>(s, off))
-}
-
-#[inline(always)]
-fn store_f64x4(s: &mut [f64], off: usize, v: f64x4)
-    requires { off + 4 ≤ length s.old }
-    ensures len { length s.new ≡ length s.old }
-    ensures inside { (l : ℕ) → l < 4 → specs.lane_f64 s.new (off + l) ≡ specs.lane_f64 v l }
-    ensures before { (k : ℕ) → k < off → specs.lane_f64 s.new k ≡ specs.lane_f64 s.old k }
-{
-    *chunk_at_mut::<f64, 4>(s, off) = v.to_array();
-}
 
 // ============================================================================
 // 1. VHS elastic binary collision scattering (alpha = 1.0, equal masses)
@@ -76,14 +48,14 @@ fn vhs_scatter_scalar(
     let dy = sub64(v1y, v2y);
     let dz = sub64(v1z, v2z);
     let vr2 = add64(add64(mul64(dx, dx), mul64(dy, dy)), mul64(dz, dz));
-    let vr = sqrt64(vr2);
+    let vr = sqrt64_total(vr2);
 
     let ucmf = mul64(add64(v1x, v2x), 0.5);
     let vcmf = mul64(add64(v1y, v2y), 0.5);
     let wcmf = mul64(add64(v1z, v2z), 0.5);
 
     let cos_x = sub64(mul64(2.0, rf1), 1.0);
-    let sin_x = sqrt64(sub64(1.0, mul64(cos_x, cos_x)));
+    let sin_x = sqrt64_total(sub64(1.0, mul64(cos_x, cos_x)));
     let eps = mul64(rf2, TWO_PI);
     let (sin_eps, cos_eps) = eps.sin_cos();
 

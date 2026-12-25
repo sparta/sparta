@@ -2,17 +2,15 @@
 -- LOCAL-PRIVATE-ORACLE-ONLY specifications for `sparta_kernels`.
 
 from Rattle.core.specs.Numbers.Elementary.Models.Trig use cos as trig_cos, sin as trig_sin
-pub from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64
+pub from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64, zero64
 from RattleIeee.Arithmetic use add, mul, sqrt, sub
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use le, lt
 from RattleIeee.Float use Float, binary64, neg
+from reals.Rational.Rat use leb, ltb, neg as neg_q, ℚ, 𝟘, 𝟙, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌, ◌//◌
 from std.Bool use cond, ◌||◌
 
--- Exact IEEE-754 binary64 constants
-abbrev pub zero64 : Float
-zero64 = of_bits binary64 0x0000000000000000
-
+-- Exact IEEE-754 binary64 constants (`zero64` re-exported from `dsp_core`)
 abbrev pub half64 : Float
 half64 = of_bits binary64 0x3fe0000000000000
 
@@ -107,3 +105,43 @@ abbrev pub push_axis_v_spec : Float → Float → Float → Float → Float
 push_axis_v_spec x v box_len dt =
     let xp = push_xp x v dt in
     cond (lt xp zero64 || le box_len xp) (neg v) v
+
+-- ============================================================================
+-- 3. Exact ℚ physics models (conservation & specular box-bounds invariants)
+-- ============================================================================
+
+abbrev pub half_q : ℚ
+half_q = 1 // 2
+
+abbrev pub two_q : ℚ
+two_q = 𝟙 +ℚ 𝟙
+
+abbrev pub vhs_cm_q : ℚ → ℚ → ℚ
+vhs_cm_q a b = (a +ℚ b) *ℚ half_q
+
+abbrev pub vhs_v1_q : ℚ → ℚ → ℚ → ℚ
+vhs_v1_q a b u = vhs_cm_q a b +ℚ half_q *ℚ u
+
+abbrev pub vhs_v2_q : ℚ → ℚ → ℚ → ℚ
+vhs_v2_q a b u = vhs_cm_q a b -ℚ half_q *ℚ u
+
+abbrev pub norm_sq3_q : ℚ → ℚ → ℚ → ℚ
+norm_sq3_q x y z = x *ℚ x +ℚ y *ℚ y +ℚ z *ℚ z
+
+abbrev pub vhs_ua_q : ℚ → ℚ → ℚ
+vhs_ua_q vr cx = vr *ℚ cx
+
+abbrev pub vhs_vb_q : ℚ → ℚ → ℚ → ℚ
+vhs_vb_q vr sx ce = (vr *ℚ sx) *ℚ ce
+
+abbrev pub vhs_wc_q : ℚ → ℚ → ℚ → ℚ
+vhs_wc_q vr sx se = (vr *ℚ sx) *ℚ se
+
+abbrev pub push_x_q : ℚ → ℚ → ℚ
+push_x_q xp box_len =
+    cond (ltb xp 𝟘) (neg_q xp)
+      (cond (leb box_len xp) (two_q *ℚ box_len -ℚ xp) xp)
+
+abbrev pub push_v_q : ℚ → ℚ → ℚ → ℚ
+push_v_q xp v box_len =
+    cond (ltb xp 𝟘 || leb box_len xp) (neg_q v) v

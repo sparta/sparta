@@ -10,17 +10,29 @@
 - **Target Repo:** `sparta/sparta` (base `8bf2f8d`, local branch `rattle-opt`)
 - **Effective License:** `GPL-2.0-only` (`local-private-oracle-only`)
 - **Proved Crate:** `//sparta_kernels:sparta_kernels` (`#![targets("x86_64-linux")]`, `#![total]`, `proved = True`, **0 axioms**, **0 `unsafe`**, **0 duplicates**)
+- **Upstream One-Way Dependency:** MIT `@rattle_dsp_proofs//dsp_core` (`2bf953f98` at `/home/offlineartisan/rattle/proofs`)
 - **Shared Library:** `//:libsparta_rattle.so` (`o3 = True`, `whole_program = True`)
 - **Formal Proof Coverage:** x86-64 Linux Rattle kernels in `sparta_kernels/` only.
 
 ## 2. Formal Proof Inventory (`//sparta_kernels:all` — 0 Axioms)
-- `load_f64x4` / `store_f64x4`: total 4-lane `f64x4` slice load/store helpers with exact length preservation, inside-window lane equality, and before-window preservation.
-- `sqrt64`: total scalar `f64` square root via `core::num::MaybeNan::new(x).sqrt().to_bits()` (`canonicalize result ≡ sqrt binary64 x`, no preconditions, compiles to `vsqrtsd`).
+- **One-way `dsp_core` reuse (deduplicated):**
+  - `src/lib.rt`: imports `dsp_core::{load_f64x4, store_f64x4, sqrt64_total}` (local `sqrt64`, `load_f64x4`, and `store_f64x4` removed).
+  - `specs/Lib.antt`: re-exports `Rattle.dsp_core.specs.Lanes.zero64` (local `zero64` removed).
+  - `proofs/Lib.antt`: imports `Rattle.dsp_core.specs.Lemmas.Canon.{lt_canon_l, le_canon_r}` and `Rattle.dsp_core.specs.Lemmas.SimdLanes64.elem_lane_f64_rec` (local `lt_canon_l`, `le_canon_r`, and `elem_eq_lane` removed).
 - `vhs_scatter_scalar` / `vhs_scatter_f64x4`: exact IEEE-754 binary64 equal-mass elastic VHS binary collision scattering (`alpha = 1.0`, `m1 = m2 = 1.0`, `mr = divisor = 0.5`, `TWO_PI = 0x401921fb54442d18`) using `@rattle//library/core`'s proved correctly-rounded (`<= 0.5 ULP`) `f64::sin_cos` and 4-lane AVX2 `core::simd::StdFloat::{sqrt, sin, cos}`. Proved lane-for-lane bit-exact against `vhs_v1{x,y,z}_spec` / `vhs_v2{x,y,z}_spec` (via `trig_sin_canon`, `trig_cos_canon`, and `Rattle.dsp_core.specs.Lemmas.SimdLanes64`).
 - `vhs_scatter_f64_batch_base` / `vhs_scatter_f64_batch_opt`: `#![total]` termination, memory safety, exact output-slice length preservation, and **proved lane-for-lane 0-ULP IEEE-754 equivalence** across all 6 output arrays (`v1x_out .. v2z_out`) through both the `f64x4` main loop (`vhs_opt_main`) and scalar tail (`vhs_opt_tail`).
 - `push_axis_scalar` / `push_axis_f64x4`: exact IEEE-754 binary64 single-axis ballistic push with specular reflection on `[0, box_len)`. `push_axis_f64x4` is completely branchless (`simd_lt`, `simd_ge`, `bitor`, `select`) and formally proved lane-for-lane bit-exact (`clane_f64` for position, exact `lane_f64` for velocity) with scalar `if/else if` for all IEEE-754 inputs.
 - `ballistic_push_f64_batch_base` / `ballistic_push_f64_batch_opt`: `#![total]` termination, memory safety, exact output-slice length preservation, and **proved lane-for-lane 0-ULP IEEE-754 equivalence** across all 6 output arrays (`x_out .. vz_out`) through both the `f64x4` main loop (`push_opt_main`) and scalar tail (`push_opt_tail`).
 - `test_sparta_smoke`: `rattle_test` (`//sparta_kernels:sparta_kernels_test`) PASSED.
+- **Exact `ℚ` Physics Conservation & Box-Bounds Theorems (`sparta_kernels/specs/Lib.antt`, `sparta_kernels/proofs/Lib.antt`, 0 axioms):**
+  - `vhs_momentum_conserved_q`: exact `ℚ` momentum conservation for all `v1, v2, u ∈ ℚ³` (`v1' + v2' ≡ v1 + v2` on all 3 axes, via `two_mul_half_q` and `vhs_momentum_axis_q`).
+  - `vhs_energy_conserved_q`: exact `ℚ` kinetic energy conservation for all `v1, v2, u ∈ ℚ³` with `‖u‖² ≡ ‖v1 - v2‖²` (`‖v1'‖² + ‖v2'‖² ≡ ‖v1‖² + ‖v2‖²`).
+  - `vhs_rel_speed_sq_preserved_q`: exact `ℚ` spherical parameterization identity (`cx² + sx² ≡ 1 ∧ ce² + se² ≡ 1 → (vr·cx)² + (vr·sx·ce)² + (vr·sx·se)² ≡ vr²`).
+  - `push_axis_speed_sq_q`: exact `ℚ` kinetic energy / speed-squared conservation under single-bounce specular reflection (`push_v_q xp v L ^ 2 ≡ v ^ 2`).
+  - `push_axis_bounds_q`: exact `ℚ` single-bounce confinement invariant (`0 < L ∧ -L ≤ xp ∧ xp ≤ 2L → 0 ≤ push_x_q xp L ≤ L`).
+- **Regime C `ℝ` Forward Error Bounds (`sparta_kernels/proofs/Lib.antt`, `Near`/`Estimate` + `linear`, 0 axioms):**
+  - `push_xp_step_near`: on `push_xp x v dt` (`add binary64 x (mul binary64 dt v)`), 2 roundings give `Near (s_x + s_dt * s_v) (ulp binary64 * (s_x + 2 * (s_dt * s_v)))`.
+  - `vhs_cm_step_near`: on `mul binary64 half (add binary64 v1 v2)`, 2 roundings give `Near (s_half * (s_v1 + s_v2)) (2 * ulp binary64 * (s_half * (s_v1 + s_v2)))`.
 
 ## 3. Exported C ABI Symbols & Binary Audit (`build/libsparta_rattle.so`)
 - **4 exported `T` symbols (`nm -D`):**
@@ -30,9 +42,9 @@
   - `sparta_rattle_ballistic_push_f64_opt`
 - **`ud2` trap count:** **0** across all 4 exported C ABI wrappers, all 4 `sparta_bridge::*` bodies, and both `sparta_kernels::*_opt` bodies (only the unreachable `_overflow` and `_panic` runtime stubs contain `ud2`).
 - **`%ymm` AVX2 SIMD instruction count:**
-  - `sparta_kernels::vhs_scatter_f64_batch_opt`: **419** `%ymm` instructions
+  - `sparta_kernels::vhs_scatter_f64_batch_opt`: **420** `%ymm` instructions
   - `sparta_kernels::ballistic_push_f64_batch_opt`: **83** `%ymm` instructions
-  - Total across the two `opt` kernel bodies: **502** `%ymm` instructions (**540** total in `libsparta_rattle.so`)
+  - Total across the two `opt` kernel bodies: **503** `%ymm` instructions
 - **Duplicate lemma scan (`dup_scan.py --min 2 --extra "$PWD"`):** **0** `DUPLICATE`
 - **Axioms / postulates / `sorry` / `unproved` / `proved = False`:** **0**
 - **`unsafe` in `sparta_kernels/src/`:** **0**
@@ -42,7 +54,11 @@
   - **Verdict:** **CAUGHT RED** by `bazel test --nocache_test_results //sparta_kernels:all` (exit 1; `RattleTheorem` rejected `push_axis_f64x4-returns`).
 - **Mutation 2 (semantic constant corruption):** Temporarily changed `let ucmf = mul64(add64(v1x, v2x), 0.5);` to `0.25` in `vhs_scatter_scalar` (`sparta_kernels/src/lib.rt`).
   - **Verdict:** **CAUGHT RED** by `bazel test --nocache_test_results //sparta_kernels:all` (exit 1; `RattleTheorem` rejected `vhs_scatter_scalar-returns`).
-- Reverted cleanly → **GREEN** (`//sparta_kernels:sparta_kernels_test` PASSED, exit 0).
+- **Mutation 3 (exact `ℚ` conservation sign corruption):** Temporarily flipped `vhs_v2_q a b u = vhs_cm_q a b -ℚ half_q *ℚ u` to `vhs_cm_q a b +ℚ half_q *ℚ u` in `sparta_kernels/specs/Lib.antt`.
+  - **Verdict:** **CAUGHT RED** by `bazel test --nocache_test_results //sparta_kernels:all` (exit 1; `RattleTheorem` rejected both `vhs_momentum_axis_q` (`SidesDifferBy (plus 1 1 (2 ∷ []) end)`) and `vhs_energy_conserved_q` (`SidesDifferBy` on all 6 cross-terms)).
+- **Mutation 4 (`push_xp_step_near` Regime C bound):** Temporarily tightened error coefficient from `whole 2` to `whole 1` on `push_xp_step_near` (`sparta_kernels/proofs/Lib.antt`).
+  - **Verdict:** **CAUGHT RED** by `bazel test --nocache_test_results //sparta_kernels:all` (exit 1; `RattleTheorem`: `NotByTheseFacts` on `linear` at `sparta_kernels/proofs/Lib.antt:774`).
+- Reverted cleanly → **GREEN** (`scripts/check.sh` exit 0, `//sparta_kernels:sparta_kernels_test` PASSED).
 
 ## 5. Direct C++ FFI Parity & Pinned CPU-0 Benchmarks
 Hardware: AMD Ryzen 9 7900X3D (Zen 4), pinned `taskset -c 0`, GCC 16.2.1 (`-O3 -std=c++20 -march=znver4 -fno-fast-math -ffp-contract=off`), 3 warmup + 25 timed rounds against frozen oracle (`oracle/`, `N = 65,536`).

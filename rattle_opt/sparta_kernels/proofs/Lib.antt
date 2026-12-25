@@ -12,28 +12,43 @@ from Rattle.core.specs.Numbers.F64 use zero as f64_zero
 from Rattle.core.specs.Numbers.Simd use bools, either
 from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64
 from Rattle.dsp_core.specs.Lemmas.Canon use
-    add-canon-l, add-canon-r, canon, canon-idem, mul-canon-l, mul-canon-r,
+    add-canon-l, add-canon-r, canon, canon-idem, le_canon_r, lt_canon_l, mul-canon-l, mul-canon-r,
     sqrt-canon, sub-canon-l, sub-canon-r
+from Rattle.dsp_core.specs.Lemmas.ErrorFloats use IsFinite, huge, real, tiny
+from Rattle.dsp_core.specs.Lemmas.ErrorLinear use
+    atom as ratom, follows as rfollows, linear, ◌&◌, ◌≤±◌
+from Rattle.dsp_core.specs.Lemmas.Estimate use add as e_add, check, given, mul as e_mul
+from Rattle.dsp_core.specs.Lemmas.Near use Near, Near-self, ulp
 from Rattle.dsp_core.specs.Lemmas.SimdLanes use get_or_replicate
 from Rattle.dsp_core.specs.Lemmas.SimdLanes64 use
-    simd_add64_cc, simd_add64_rc, simd_le64, simd_lt64, simd_mul64,
+    elem_lane_f64_rec, simd_add64_cc, simd_add64_rc, simd_le64, simd_lt64, simd_mul64,
     simd_mul64_cc, simd_mul64_cr, simd_mul64_rc, simd_neg64, simd_select64,
     simd_sqrt64, simd_sub64_cc, simd_sub64_cr, simd_sub64_rc
 use Rattle.sparta_kernels.crate.needs
 from Rattle.sparta_kernels.specs use
-    half64, one64, push_axis_v_spec, push_axis_x_spec, push_xp, two64, two_pi64,
-    vhs_cm, vhs_cos_x, vhs_sin_x, vhs_ua, vhs_v1x_spec, vhs_v1y_spec, vhs_v1z_spec,
-    vhs_v2x_spec, vhs_v2y_spec, vhs_v2z_spec, vhs_vb, vhs_vr, vhs_wc, zero64
+    half64, half_q, norm_sq3_q, one64, push_axis_v_spec, push_axis_x_spec, push_v_q, push_x_q,
+    push_xp, two64, two_pi64, two_q, vhs_cm, vhs_cm_q, vhs_cos_x, vhs_sin_x, vhs_ua, vhs_ua_q,
+    vhs_v1_q, vhs_v1x_spec, vhs_v1y_spec, vhs_v1z_spec, vhs_v2_q, vhs_v2x_spec, vhs_v2y_spec,
+    vhs_v2z_spec, vhs_vb, vhs_vb_q, vhs_vr, vhs_wc, vhs_wc_q, zero64
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring
 from RattleIeee.Arithmetic use add, mul, sqrt, sub
 from RattleIeee.Compare use le, lt
 from RattleIeee.Float use Float, binary64, canonical_nan, canonicalize, neg
 from RattleIntegers.Integer use ℤ
 from native.List use elements, get_elem?, get_or, length, length-zip_with, set
-from std.Bool use Bool, cond, false, ◌||◌
+from native.Rat.Dec use T
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use whole, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌≤◌ as ◌≤ℝ◌
+from reals.Rational.Rat use
+    computes as rat_computes, leb, ltb, neg as neg_q, ℚ, 𝟘, 𝟙, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌,
+    ◌-◌ as ◌-ℚ◌, ◌<◌ as ◌<ℚ◌, ◌≤◌ as ◌≤ℚ◌
+from reals.Rational.RatLaws use same, total
+from std.Bool use Bool, cond, false, not, true, ◌||◌
 from std.List use List, zip_with
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- ============================================================================
 -- Local IEEE-754 / Trig / SIMD lane helper lemmas (0 axioms)
@@ -46,12 +61,6 @@ trig_sin_canon x = grind
 pub trig_cos_canon : (x : Float) → trig_cos (canonicalize x) ≡ trig_cos x
 unfolding trig_cos
 trig_cos_canon x = grind
-
-lt_canon_l : (x y : Float) → lt (canonicalize x) y ≡ lt x y
-lt_canon_l x y = grind
-
-le_canon_r : (x y : Float) → le x (canonicalize y) ≡ le x y
-le_canon_r x y = grind
 
 get_or_in_bounds : (xs : List Float) (l : ℕ) (d1 d2 : Float) → l < length xs
     → get_or xs l d1 ≡ get_or xs l d2
@@ -69,10 +78,6 @@ simd_bitor_lane m1 m2 r l eq i1 i2 =
 set_len : (xs : List Float) (i : ℕ) (v : Float) (n : ℕ) → length xs ≡ n
     → length (set xs i v) ≡ n
 set_len xs i v n h = grind only (elements, with_elements, h)
-
-elem_eq_lane : (xs : List Float) (i : ℕ) (v : Float)
-    → get_elem? xs i ≡ some v → lane_f64 xs i ≡ v
-elem_eq_lane xs i v h = grind only (elements, with_elements, h)
 
 set_lane_eq : (xs : List Float) (i : ℕ) (v : Float) → i < length xs
     → lane_f64 (set xs i v) i ≡ v
@@ -239,14 +244,14 @@ vhs_scatter_f64_batch_base-vhs_base-preserved known =
               (s1 ∙ p.0, s2 ∙ p.1, s3 ∙ p.2, s4 ∙ p.3, s5 ∙ p.4, s6 ∙ p.5)
           | inr eq_i ↦
               let e = known.vhs_scatter_scalar-o1x.ensures.value in
-              let e1 = elem_eq_lane known.args.v1x_in.now i known.element-v1x_in.value known.element-v1x_in.is in
-              let e2 = elem_eq_lane known.args.v1y_in.now i known.element-v1y_in.value known.element-v1y_in.is in
-              let e3 = elem_eq_lane known.args.v1z_in.now i known.element-v1z_in.value known.element-v1z_in.is in
-              let e4 = elem_eq_lane known.args.v2x_in.now i known.element-v2x_in.value known.element-v2x_in.is in
-              let e5 = elem_eq_lane known.args.v2y_in.now i known.element-v2y_in.value known.element-v2y_in.is in
-              let e6 = elem_eq_lane known.args.v2z_in.now i known.element-v2z_in.value known.element-v2z_in.is in
-              let e7 = elem_eq_lane known.args.rf1.now i known.element-rf1.value known.element-rf1.is in
-              let e8 = elem_eq_lane known.args.rf2.now i known.element-rf2.value known.element-rf2.is in
+              let e1 = elem_lane_f64_rec known.args.v1x_in.now i known.element-v1x_in.value known.element-v1x_in.is in
+              let e2 = elem_lane_f64_rec known.args.v1y_in.now i known.element-v1y_in.value known.element-v1y_in.is in
+              let e3 = elem_lane_f64_rec known.args.v1z_in.now i known.element-v1z_in.value known.element-v1z_in.is in
+              let e4 = elem_lane_f64_rec known.args.v2x_in.now i known.element-v2x_in.value known.element-v2x_in.is in
+              let e5 = elem_lane_f64_rec known.args.v2y_in.now i known.element-v2y_in.value known.element-v2y_in.is in
+              let e6 = elem_lane_f64_rec known.args.v2z_in.now i known.element-v2z_in.value known.element-v2z_in.is in
+              let e7 = elem_lane_f64_rec known.args.rf1.now i known.element-rf1.value known.element-rf1.is in
+              let e8 = elem_lane_f64_rec known.args.rf2.now i known.element-rf2.value known.element-rf2.is in
               let s1 = ap (clane_f64 (set known.vhs_base.v1x_out i r.0)) eq_i
                   ∙ ap canonicalize (set_lane_eq known.vhs_base.v1x_out i r.0 omega) in
               let s2 = ap (clane_f64 (set known.vhs_base.v1y_out i r.1)) eq_i
@@ -339,14 +344,14 @@ vhs_scatter_f64_batch_opt-vhs_opt_tail-preserved known =
               (s1 ∙ p.0, s2 ∙ p.1, s3 ∙ p.2, s4 ∙ p.3, s5 ∙ p.4, s6 ∙ p.5)
           | inr eq_i ↦
               let e = known.vhs_scatter_scalar-o1x.ensures.value in
-              let e1 = elem_eq_lane known.args.v1x_in.now i known.element-v1x_in.value known.element-v1x_in.is in
-              let e2 = elem_eq_lane known.args.v1y_in.now i known.element-v1y_in.value known.element-v1y_in.is in
-              let e3 = elem_eq_lane known.args.v1z_in.now i known.element-v1z_in.value known.element-v1z_in.is in
-              let e4 = elem_eq_lane known.args.v2x_in.now i known.element-v2x_in.value known.element-v2x_in.is in
-              let e5 = elem_eq_lane known.args.v2y_in.now i known.element-v2y_in.value known.element-v2y_in.is in
-              let e6 = elem_eq_lane known.args.v2z_in.now i known.element-v2z_in.value known.element-v2z_in.is in
-              let e7 = elem_eq_lane known.args.rf1.now i known.element-rf1.value known.element-rf1.is in
-              let e8 = elem_eq_lane known.args.rf2.now i known.element-rf2.value known.element-rf2.is in
+              let e1 = elem_lane_f64_rec known.args.v1x_in.now i known.element-v1x_in.value known.element-v1x_in.is in
+              let e2 = elem_lane_f64_rec known.args.v1y_in.now i known.element-v1y_in.value known.element-v1y_in.is in
+              let e3 = elem_lane_f64_rec known.args.v1z_in.now i known.element-v1z_in.value known.element-v1z_in.is in
+              let e4 = elem_lane_f64_rec known.args.v2x_in.now i known.element-v2x_in.value known.element-v2x_in.is in
+              let e5 = elem_lane_f64_rec known.args.v2y_in.now i known.element-v2y_in.value known.element-v2y_in.is in
+              let e6 = elem_lane_f64_rec known.args.v2z_in.now i known.element-v2z_in.value known.element-v2z_in.is in
+              let e7 = elem_lane_f64_rec known.args.rf1.now i known.element-rf1.value known.element-rf1.is in
+              let e8 = elem_lane_f64_rec known.args.rf2.now i known.element-rf2.value known.element-rf2.is in
               let s1 = ap (clane_f64 (set known.vhs_opt_tail.v1x_out i r.0)) eq_i
                   ∙ ap canonicalize (set_lane_eq known.vhs_opt_tail.v1x_out i r.0 omega) in
               let s2 = ap (clane_f64 (set known.vhs_opt_tail.v1y_out i r.1)) eq_i
@@ -468,12 +473,12 @@ ballistic_push_f64_batch_base-push_base-preserved known =
               let ex = known.push_axis_scalar-ox.ensures.value in
               let ey = known.push_axis_scalar-oy.ensures.value in
               let ez = known.push_axis_scalar-oz.ensures.value in
-              let e1 = elem_eq_lane known.args.x_in.now i known.element-x_in.value known.element-x_in.is in
-              let e2 = elem_eq_lane known.args.vx_in.now i known.element-vx_in.value known.element-vx_in.is in
-              let e3 = elem_eq_lane known.args.y_in.now i known.element-y_in.value known.element-y_in.is in
-              let e4 = elem_eq_lane known.args.vy_in.now i known.element-vy_in.value known.element-vy_in.is in
-              let e5 = elem_eq_lane known.args.z_in.now i known.element-z_in.value known.element-z_in.is in
-              let e6 = elem_eq_lane known.args.vz_in.now i known.element-vz_in.value known.element-vz_in.is in
+              let e1 = elem_lane_f64_rec known.args.x_in.now i known.element-x_in.value known.element-x_in.is in
+              let e2 = elem_lane_f64_rec known.args.vx_in.now i known.element-vx_in.value known.element-vx_in.is in
+              let e3 = elem_lane_f64_rec known.args.y_in.now i known.element-y_in.value known.element-y_in.is in
+              let e4 = elem_lane_f64_rec known.args.vy_in.now i known.element-vy_in.value known.element-vy_in.is in
+              let e5 = elem_lane_f64_rec known.args.z_in.now i known.element-z_in.value known.element-z_in.is in
+              let e6 = elem_lane_f64_rec known.args.vz_in.now i known.element-vz_in.value known.element-vz_in.is in
               let s1 = ap (clane_f64 (set known.push_base.x_out i rx.0)) eq_i
                   ∙ ap canonicalize (set_lane_eq known.push_base.x_out i rx.0 omega) in
               let s2 = ap (clane_f64 (set known.push_base.y_out i ry.0)) eq_i
@@ -576,12 +581,12 @@ ballistic_push_f64_batch_opt-push_opt_tail-preserved known =
               let ex = known.push_axis_scalar-ox.ensures.value in
               let ey = known.push_axis_scalar-oy.ensures.value in
               let ez = known.push_axis_scalar-oz.ensures.value in
-              let e1 = elem_eq_lane known.args.x_in.now i known.element-x_in.value known.element-x_in.is in
-              let e2 = elem_eq_lane known.args.vx_in.now i known.element-vx_in.value known.element-vx_in.is in
-              let e3 = elem_eq_lane known.args.y_in.now i known.element-y_in.value known.element-y_in.is in
-              let e4 = elem_eq_lane known.args.vy_in.now i known.element-vy_in.value known.element-vy_in.is in
-              let e5 = elem_eq_lane known.args.z_in.now i known.element-z_in.value known.element-z_in.is in
-              let e6 = elem_eq_lane known.args.vz_in.now i known.element-vz_in.value known.element-vz_in.is in
+              let e1 = elem_lane_f64_rec known.args.x_in.now i known.element-x_in.value known.element-x_in.is in
+              let e2 = elem_lane_f64_rec known.args.vx_in.now i known.element-vx_in.value known.element-vx_in.is in
+              let e3 = elem_lane_f64_rec known.args.y_in.now i known.element-y_in.value known.element-y_in.is in
+              let e4 = elem_lane_f64_rec known.args.vy_in.now i known.element-vy_in.value known.element-vy_in.is in
+              let e5 = elem_lane_f64_rec known.args.z_in.now i known.element-z_in.value known.element-z_in.is in
+              let e6 = elem_lane_f64_rec known.args.vz_in.now i known.element-vz_in.value known.element-vz_in.is in
               let s1 = ap (clane_f64 (set known.push_opt_tail.x_out i rx.0)) eq_i
                   ∙ ap canonicalize (set_lane_eq known.push_opt_tail.x_out i rx.0 omega) in
               let s2 = ap (clane_f64 (set known.push_opt_tail.y_out i ry.0)) eq_i
@@ -602,3 +607,191 @@ ballistic_push_f64_batch_opt-push_opt_tail-preserved known =
               , grind_qf only (eq_i, s6, ez, e5, e6)
               )
         ])
+
+-- ============================================================================
+-- 5. Exact ℚ physics conservation & specular box-bounds theorems (0 axioms)
+-- ============================================================================
+
+two_mul_half_q : two_q *ℚ half_q ≡ 𝟙
+unfolding two_q half_q rat_computes
+two_mul_half_q = same _ _ refl
+
+vhs_momentum_axis_q : (a b u : ℚ) → vhs_v1_q a b u +ℚ vhs_v2_q a b u ≡ a +ℚ b
+vhs_momentum_axis_q a b u =
+    let s1 : vhs_v1_q a b u +ℚ vhs_v2_q a b u ≡ (a +ℚ b) *ℚ (two_q *ℚ half_q) =
+        ring (reify atom) unfold alike in tt in
+    let s2 : (a +ℚ b) *ℚ (two_q *ℚ half_q) ≡ (a +ℚ b) *ℚ 𝟙 =
+        ap (λ c. (a +ℚ b) *ℚ c) two_mul_half_q in
+    let s3 : (a +ℚ b) *ℚ 𝟙 ≡ a +ℚ b =
+        ring (reify atom) unfold alike in tt in
+    s1 ∙ s2 ∙ s3
+
+-- 5a. VHS elastic collision: exact ℚ momentum conservation.
+pub vhs_momentum_conserved_q :
+    (v1x v1y v1z v2x v2y v2z ua vb wc : ℚ)
+    → (vhs_v1_q v1x v2x ua +ℚ vhs_v2_q v1x v2x ua ≡ v1x +ℚ v2x)
+      × (vhs_v1_q v1y v2y vb +ℚ vhs_v2_q v1y v2y vb ≡ v1y +ℚ v2y)
+      × (vhs_v1_q v1z v2z wc +ℚ vhs_v2_q v1z v2z wc ≡ v1z +ℚ v2z)
+vhs_momentum_conserved_q v1x v1y v1z v2x v2y v2z ua vb wc =
+    ( vhs_momentum_axis_q v1x v2x ua
+    , vhs_momentum_axis_q v1y v2y vb
+    , vhs_momentum_axis_q v1z v2z wc
+    )
+
+-- 5b. VHS elastic collision: exact ℚ kinetic energy conservation.
+pub vhs_energy_conserved_q :
+    (v1x v1y v1z v2x v2y v2z ua vb wc : ℚ)
+    → norm_sq3_q ua vb wc ≡ norm_sq3_q (v1x -ℚ v2x) (v1y -ℚ v2y) (v1z -ℚ v2z)
+    → norm_sq3_q (vhs_v1_q v1x v2x ua) (vhs_v1_q v1y v2y vb) (vhs_v1_q v1z v2z wc)
+      +ℚ norm_sq3_q (vhs_v2_q v1x v2x ua) (vhs_v2_q v1y v2y vb) (vhs_v2_q v1z v2z wc)
+      ≡ norm_sq3_q v1x v1y v1z +ℚ norm_sq3_q v2x v2y v2z
+vhs_energy_conserved_q v1x v1y v1z v2x v2y v2z ua vb wc hrel =
+    let s_sum = norm_sq3_q (v1x +ℚ v2x) (v1y +ℚ v2y) (v1z +ℚ v2z) in
+    let s_diff = norm_sq3_q (v1x -ℚ v2x) (v1y -ℚ v2y) (v1z -ℚ v2z) in
+    let s_u = norm_sq3_q ua vb wc in
+    let s_e0 = norm_sq3_q v1x v1y v1z +ℚ norm_sq3_q v2x v2y v2z in
+    let s1 :
+        norm_sq3_q (vhs_v1_q v1x v2x ua) (vhs_v1_q v1y v2y vb) (vhs_v1_q v1z v2z wc)
+        +ℚ norm_sq3_q (vhs_v2_q v1x v2x ua) (vhs_v2_q v1y v2y vb) (vhs_v2_q v1z v2z wc)
+        ≡ ((two_q *ℚ half_q) *ℚ half_q) *ℚ (s_sum +ℚ s_u) =
+        ring (reify atom) unfold alike in tt in
+    let s2 :
+        ((two_q *ℚ half_q) *ℚ half_q) *ℚ (s_sum +ℚ s_u)
+        ≡ (𝟙 *ℚ half_q) *ℚ (s_sum +ℚ s_u) =
+        ap (λ c. (c *ℚ half_q) *ℚ (s_sum +ℚ s_u)) two_mul_half_q in
+    let s3 :
+        (𝟙 *ℚ half_q) *ℚ (s_sum +ℚ s_u)
+        ≡ half_q *ℚ (s_sum +ℚ s_diff) =
+        ap (λ d. (𝟙 *ℚ half_q) *ℚ (s_sum +ℚ d)) hrel
+        ∙ ring (reify atom) unfold alike in tt in
+    let s4 :
+        half_q *ℚ (s_sum +ℚ s_diff)
+        ≡ (two_q *ℚ half_q) *ℚ s_e0 =
+        ring (reify atom) unfold alike in tt in
+    let s5 : (two_q *ℚ half_q) *ℚ s_e0 ≡ s_e0 =
+        ap (λ c. c *ℚ s_e0) two_mul_half_q
+        ∙ ring (reify atom) unfold alike in tt in
+    s1 ∙ s2 ∙ s3 ∙ s4 ∙ s5
+
+-- 5c. VHS spherical parameterization: exact ℚ relative speed squared preservation.
+pub vhs_rel_speed_sq_preserved_q :
+    (vr cx sx ce se : ℚ)
+    → cx *ℚ cx +ℚ sx *ℚ sx ≡ 𝟙
+    → ce *ℚ ce +ℚ se *ℚ se ≡ 𝟙
+    → norm_sq3_q (vhs_ua_q vr cx) (vhs_vb_q vr sx ce) (vhs_wc_q vr sx se) ≡ vr *ℚ vr
+vhs_rel_speed_sq_preserved_q vr cx sx ce se hx he =
+    let s1 :
+        norm_sq3_q (vhs_ua_q vr cx) (vhs_vb_q vr sx ce) (vhs_wc_q vr sx se)
+        ≡ (vr *ℚ vr) *ℚ (cx *ℚ cx) +ℚ ((vr *ℚ vr) *ℚ (sx *ℚ sx)) *ℚ (ce *ℚ ce +ℚ se *ℚ se) =
+        ring (reify atom) unfold alike in tt in
+    let s2 :
+        (vr *ℚ vr) *ℚ (cx *ℚ cx) +ℚ ((vr *ℚ vr) *ℚ (sx *ℚ sx)) *ℚ (ce *ℚ ce +ℚ se *ℚ se)
+        ≡ (vr *ℚ vr) *ℚ (cx *ℚ cx +ℚ sx *ℚ sx) =
+        ap (λ c. (vr *ℚ vr) *ℚ (cx *ℚ cx) +ℚ ((vr *ℚ vr) *ℚ (sx *ℚ sx)) *ℚ c) he
+        ∙ ring (reify atom) unfold alike in tt in
+    let s3 : (vr *ℚ vr) *ℚ (cx *ℚ cx +ℚ sx *ℚ sx) ≡ vr *ℚ vr =
+        ap (λ c. (vr *ℚ vr) *ℚ c) hx
+        ∙ ring (reify atom) unfold alike in tt in
+    s1 ∙ s2 ∙ s3
+
+cond_q_cases :
+    {P : ℚ → Type 0} (b : Bool) (x y : ℚ)
+    → (T b → P x) → (¬ T b → P y) → P (cond b x y)
+cond_q_cases true x y ht hf = ht tt
+cond_q_cases false x y ht hf = hf λ t. t
+
+not_t_of_t_not : (b : Bool) → T (not b) → ¬ T b
+not_t_of_t_not true h = λ _. h
+not_t_of_t_not false h = λ t. t
+
+t_of_not_t_not : (b : Bool) → ¬ T (not b) → T b
+t_of_not_t_not true h = tt
+t_of_not_t_not false h = h tt
+
+-- 5d. Ballistic specular wall push: exact ℚ speed-squared conservation.
+pub push_axis_speed_sq_q :
+    (xp v box_len : ℚ)
+    → push_v_q xp v box_len *ℚ push_v_q xp v box_len ≡ v *ℚ v
+unfolding push_v_q
+push_axis_speed_sq_q xp v box_len =
+    cond_q_cases {P = λ w. w *ℚ w ≡ v *ℚ v} (ltb xp 𝟘 || leb box_len xp) (neg_q v) v
+      (λ _. ring (reify atom) unfold alike in tt)
+      (λ _. refl)
+
+-- 5e. Ballistic specular wall push: exact ℚ single-bounce box-bounds invariant.
+pub push_axis_bounds_q :
+    (xp box_len : ℚ)
+    → 𝟘 <ℚ box_len
+    → neg_q box_len ≤ℚ xp
+    → xp ≤ℚ two_q *ℚ box_len
+    → (𝟘 ≤ℚ push_x_q xp box_len) × (push_x_q xp box_len ≤ℚ box_len)
+unfolding push_x_q ◌≤ℚ◌
+push_axis_bounds_q xp box_len _ hlo hhi =
+    cond_q_cases {P = λ w. (𝟘 ≤ℚ w) × (w ≤ℚ box_len)}
+      (ltb xp 𝟘) (neg_q xp) (cond (leb box_len xp) (two_q *ℚ box_len -ℚ xp) xp)
+      (λ h_lt.
+        let h_not_ge0 : ¬ (𝟘 ≤ℚ xp) = not_t_of_t_not (leb 𝟘 xp) h_lt in
+        let h_xp_le0 : xp ≤ℚ 𝟘 = total 𝟘 xp h_not_ge0 in
+        ( lin h_xp_le0 (reify atom) unfold follows in tt
+        , lin hlo (reify atom) unfold follows in tt
+        ))
+      (λ h_nlt.
+        let h_0_le_xp : 𝟘 ≤ℚ xp = t_of_not_t_not (leb 𝟘 xp) h_nlt in
+        cond_q_cases {P = λ w. (𝟘 ≤ℚ w) × (w ≤ℚ box_len)}
+          (leb box_len xp) (two_q *ℚ box_len -ℚ xp) xp
+          (λ h_ge_L.
+            ( lin hhi (reify atom) unfold follows in tt
+            , lin h_ge_L (reify atom) unfold follows in tt
+            ))
+          (λ h_lt_L.
+            let h_xp_le_L : xp ≤ℚ box_len = total box_len xp h_lt_L in
+            (h_0_le_xp, h_xp_le_L)))
+
+-- ============================================================================
+-- 6. Regime C ℝ forward error bounds (Near/Estimate, 0 axioms)
+-- ============================================================================
+
+mod _ where
+  unfolding rfollows
+
+  -- Ballistic advection step: `push_xp x v dt` = `add binary64 x (mul binary64 dt v)`.
+  -- Two roundings give error ≤ `ulp binary64 * (s_x + 2 * (s_dt * s_v))`.
+  pub push_xp_step_near :
+      (x v dt : Float) (s_x s_v s_dt : ℝ)
+      → IsFinite x → IsFinite v → IsFinite dt
+      → (real x ≤± s_x) × (real v ≤± s_v) × (real dt ≤± s_dt)
+      → (whole 2 *ℝ tiny ≤ℝ s_dt *ℝ s_v) × (s_x +ℝ s_dt *ℝ s_v ≤ℝ huge)
+      → Near (s_x +ℝ s_dt *ℝ s_v)
+          (ulp binary64 *ℝ (s_x +ℝ whole 2 *ℝ (s_dt *ℝ s_v)))
+          (push_xp x v dt)
+          (real x +ℝ real dt *ℝ real v)
+  push_xp_step_near x v dt s_x s_v s_dt f_x f_v f_dt bounds range =
+      let est = e_add binary64
+          (given (Near-self s_x x f_x bounds.0))
+          (e_mul binary64
+            (given (Near-self s_dt dt f_dt bounds.2))
+            (given (Near-self s_v v f_v bounds.1))) in
+      check est (linear (bounds & range) (reify ratom))
+
+  -- Equal-mass center-of-mass velocity: `mul binary64 half (add binary64 v1 v2)`.
+  -- Two roundings give error ≤ `2 * ulp binary64 * (s_half * (s_v1 + s_v2))`.
+  pub vhs_cm_step_near :
+      (half v1 v2 : Float) (s_half s_v1 s_v2 : ℝ)
+      → IsFinite half → IsFinite v1 → IsFinite v2
+      → (real half ≤± s_half) × (real v1 ≤± s_v1) × (real v2 ≤± s_v2)
+      → (tiny ≤ℝ s_v1 +ℝ s_v2)
+        × (s_v1 +ℝ s_v2 ≤ℝ huge)
+        × (whole 2 *ℝ tiny ≤ℝ s_half *ℝ (s_v1 +ℝ s_v2))
+        × (s_half *ℝ (s_v1 +ℝ s_v2) ≤ℝ huge)
+      → Near (s_half *ℝ (s_v1 +ℝ s_v2))
+          (whole 2 *ℝ ulp binary64 *ℝ (s_half *ℝ (s_v1 +ℝ s_v2)))
+          (mul binary64 half (add binary64 v1 v2))
+          (real half *ℝ (real v1 +ℝ real v2))
+  vhs_cm_step_near half v1 v2 s_half s_v1 s_v2 f_half f_v1 f_v2 bounds range =
+      let est = e_mul binary64
+          (given (Near-self s_half half f_half bounds.0))
+          (e_add binary64
+            (given (Near-self s_v1 v1 f_v1 bounds.1))
+            (given (Near-self s_v2 v2 f_v2 bounds.2))) in
+      check est
+        (linear (bounds & range.0 & range.1 & range.2 & range.3) (reify ratom))
