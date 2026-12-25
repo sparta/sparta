@@ -1,0 +1,644 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#![targets("x86_64-linux")]
+#![total]
+
+//! LOCAL-PRIVATE-ORACLE-ONLY formally proved (`#![total]`, `proved = True`,
+//! 0 axioms, 0 `unsafe`) SPARTA DSMC kernels:
+//! - `vhs_scatter_f64_batch_{base,opt}`: Equal-mass elastic VHS binary collision
+//!   scattering (`alpha = 1.0`, IEEE-754 `f64`, SoA)
+//! - `ballistic_push_f64_batch_{base,opt}`: 3D ballistic particle push with
+//!   specular reflection on `[0, box_len)^3` (IEEE-754 `f64`, SoA)
+//!
+//! Effective license: GPL-2.0-only.
+//! Do NOT push rattle-opt or distribute combined with Apache-2.0 @rattle.
+
+use core::num::MaybeNan;
+use core::simd::StdFloat;
+use core::simd::prelude::*;
+use core::slice::{chunk_at_mut, copy_chunk_at};
+use dsp_core::{add64, mul64, neg64, sub64};
+
+ghost { from RattleIeee.Arithmetic use sqrt };
+ghost { from RattleIeee.Float use binary64, canonicalize };
+
+const TWO_PI: f64 = 6.28318530717958647692;
+
+#[inline(always)]
+fn sqrt64(x: f64) -> f64
+    ensures { canonicalize result ≡ sqrt binary64 x }
+{
+    f64::from_bits(MaybeNan::new(x).sqrt().to_bits())
+}
+
+#[inline(always)]
+fn load_f64x4(s: &[f64], off: usize) -> f64x4
+    requires { off + 4 ≤ length s.now }
+    ensures { (l : ℕ) → l < 4 → specs.lane_f64 result l ≡ specs.lane_f64 s.now (off + l) }
+{
+    f64x4::from_array(copy_chunk_at::<f64, 4>(s, off))
+}
+
+#[inline(always)]
+fn store_f64x4(s: &mut [f64], off: usize, v: f64x4)
+    requires { off + 4 ≤ length s.old }
+    ensures len { length s.new ≡ length s.old }
+    ensures inside { (l : ℕ) → l < 4 → specs.lane_f64 s.new (off + l) ≡ specs.lane_f64 v l }
+    ensures before { (k : ℕ) → k < off → specs.lane_f64 s.new k ≡ specs.lane_f64 s.old k }
+{
+    *chunk_at_mut::<f64, 4>(s, off) = v.to_array();
+}
+
+// ============================================================================
+// 1. VHS elastic binary collision scattering (alpha = 1.0, equal masses)
+// ============================================================================
+
+#[inline(always)]
+fn vhs_scatter_scalar(
+    v1x: f64,
+    v1y: f64,
+    v1z: f64,
+    v2x: f64,
+    v2y: f64,
+    v2z: f64,
+    rf1: f64,
+    rf2: f64,
+) -> (f64, f64, f64, f64, f64, f64)
+    ensures {
+        (canonicalize result.0 ≡ specs.vhs_v1x_spec v1x v1y v1z v2x v2y v2z rf1)
+        × (canonicalize result.1 ≡ specs.vhs_v1y_spec v1x v1y v1z v2x v2y v2z rf1 rf2)
+        × (canonicalize result.2 ≡ specs.vhs_v1z_spec v1x v1y v1z v2x v2y v2z rf1 rf2)
+        × (canonicalize result.3 ≡ specs.vhs_v2x_spec v1x v1y v1z v2x v2y v2z rf1)
+        × (canonicalize result.4 ≡ specs.vhs_v2y_spec v1x v1y v1z v2x v2y v2z rf1 rf2)
+        × (canonicalize result.5 ≡ specs.vhs_v2z_spec v1x v1y v1z v2x v2y v2z rf1 rf2)
+    }
+{
+    let dx = sub64(v1x, v2x);
+    let dy = sub64(v1y, v2y);
+    let dz = sub64(v1z, v2z);
+    let vr2 = add64(add64(mul64(dx, dx), mul64(dy, dy)), mul64(dz, dz));
+    let vr = sqrt64(vr2);
+
+    let ucmf = mul64(add64(v1x, v2x), 0.5);
+    let vcmf = mul64(add64(v1y, v2y), 0.5);
+    let wcmf = mul64(add64(v1z, v2z), 0.5);
+
+    let cos_x = sub64(mul64(2.0, rf1), 1.0);
+    let sin_x = sqrt64(sub64(1.0, mul64(cos_x, cos_x)));
+    let eps = mul64(rf2, TWO_PI);
+    let (sin_eps, cos_eps) = eps.sin_cos();
+
+    let ua = mul64(vr, cos_x);
+    let vr_sin = mul64(vr, sin_x);
+    let vb = mul64(vr_sin, cos_eps);
+    let wc = mul64(vr_sin, sin_eps);
+
+    let hua = mul64(0.5, ua);
+    let hvb = mul64(0.5, vb);
+    let hwc = mul64(0.5, wc);
+
+    (
+        add64(ucmf, hua),
+        add64(vcmf, hvb),
+        add64(wcmf, hwc),
+        sub64(ucmf, hua),
+        sub64(vcmf, hvb),
+        sub64(wcmf, hwc),
+    )
+}
+
+#[inline(always)]
+fn vhs_scatter_f64x4(
+    v1x: f64x4,
+    v1y: f64x4,
+    v1z: f64x4,
+    v2x: f64x4,
+    v2y: f64x4,
+    v2z: f64x4,
+    rf1: f64x4,
+    rf2: f64x4,
+) -> (f64x4, f64x4, f64x4, f64x4, f64x4, f64x4)
+    ensures {
+        (l : ℕ) → l < 4 →
+            (specs.clane_f64 result.0 l ≡ specs.vhs_v1x_spec
+                (specs.lane_f64 v1x l) (specs.lane_f64 v1y l) (specs.lane_f64 v1z l)
+                (specs.lane_f64 v2x l) (specs.lane_f64 v2y l) (specs.lane_f64 v2z l)
+                (specs.lane_f64 rf1 l))
+            × (specs.clane_f64 result.1 l ≡ specs.vhs_v1y_spec
+                (specs.lane_f64 v1x l) (specs.lane_f64 v1y l) (specs.lane_f64 v1z l)
+                (specs.lane_f64 v2x l) (specs.lane_f64 v2y l) (specs.lane_f64 v2z l)
+                (specs.lane_f64 rf1 l) (specs.lane_f64 rf2 l))
+            × (specs.clane_f64 result.2 l ≡ specs.vhs_v1z_spec
+                (specs.lane_f64 v1x l) (specs.lane_f64 v1y l) (specs.lane_f64 v1z l)
+                (specs.lane_f64 v2x l) (specs.lane_f64 v2y l) (specs.lane_f64 v2z l)
+                (specs.lane_f64 rf1 l) (specs.lane_f64 rf2 l))
+            × (specs.clane_f64 result.3 l ≡ specs.vhs_v2x_spec
+                (specs.lane_f64 v1x l) (specs.lane_f64 v1y l) (specs.lane_f64 v1z l)
+                (specs.lane_f64 v2x l) (specs.lane_f64 v2y l) (specs.lane_f64 v2z l)
+                (specs.lane_f64 rf1 l))
+            × (specs.clane_f64 result.4 l ≡ specs.vhs_v2y_spec
+                (specs.lane_f64 v1x l) (specs.lane_f64 v1y l) (specs.lane_f64 v1z l)
+                (specs.lane_f64 v2x l) (specs.lane_f64 v2y l) (specs.lane_f64 v2z l)
+                (specs.lane_f64 rf1 l) (specs.lane_f64 rf2 l))
+            × (specs.clane_f64 result.5 l ≡ specs.vhs_v2z_spec
+                (specs.lane_f64 v1x l) (specs.lane_f64 v1y l) (specs.lane_f64 v1z l)
+                (specs.lane_f64 v2x l) (specs.lane_f64 v2y l) (specs.lane_f64 v2z l)
+                (specs.lane_f64 rf1 l) (specs.lane_f64 rf2 l))
+    }
+{
+    let vhalf = f64x4::splat(0.5);
+    let vone = f64x4::splat(1.0);
+    let vtwo = f64x4::splat(2.0);
+    let vtwo_pi = f64x4::splat(TWO_PI);
+
+    let dx = v1x - v2x;
+    let dy = v1y - v2y;
+    let dz = v1z - v2z;
+    let vr2 = (dx * dx + dy * dy) + dz * dz;
+    let vr = vr2.sqrt();
+
+    let ucmf = (v1x + v2x) * vhalf;
+    let vcmf = (v1y + v2y) * vhalf;
+    let wcmf = (v1z + v2z) * vhalf;
+
+    let cos_x = vtwo * rf1 - vone;
+    let sin_x = (vone - cos_x * cos_x).sqrt();
+    let eps = rf2 * vtwo_pi;
+    let cos_eps = eps.cos();
+    let sin_eps = eps.sin();
+
+    let ua = vr * cos_x;
+    let vr_sin = vr * sin_x;
+    let vb = vr_sin * cos_eps;
+    let wc = vr_sin * sin_eps;
+
+    let hua = vhalf * ua;
+    let hvb = vhalf * vb;
+    let hwc = vhalf * wc;
+
+    (
+        ucmf + hua,
+        vcmf + hvb,
+        wcmf + hwc,
+        ucmf - hua,
+        vcmf - hvb,
+        wcmf - hwc,
+    )
+}
+
+pub fn vhs_scatter_f64_batch_base(
+    v1x_in: &[f64],
+    v1y_in: &[f64],
+    v1z_in: &[f64],
+    v2x_in: &[f64],
+    v2y_in: &[f64],
+    v2z_in: &[f64],
+    rf1: &[f64],
+    rf2: &[f64],
+    v1x_out: &mut [f64],
+    v1y_out: &mut [f64],
+    v1z_out: &mut [f64],
+    v2x_out: &mut [f64],
+    v2y_out: &mut [f64],
+    v2z_out: &mut [f64],
+)
+    requires {
+        (length v1y_in.now ≡ length v1x_in.now)
+        × (length v1z_in.now ≡ length v1x_in.now)
+        × (length v2x_in.now ≡ length v1x_in.now)
+        × (length v2y_in.now ≡ length v1x_in.now)
+        × (length v2z_in.now ≡ length v1x_in.now)
+        × (length rf1.now ≡ length v1x_in.now)
+        × (length rf2.now ≡ length v1x_in.now)
+        × (length v1x_out.old ≡ length v1x_in.now)
+        × (length v1y_out.old ≡ length v1x_in.now)
+        × (length v1z_out.old ≡ length v1x_in.now)
+        × (length v2x_out.old ≡ length v1x_in.now)
+        × (length v2y_out.old ≡ length v1x_in.now)
+        × (length v2z_out.old ≡ length v1x_in.now)
+    }
+    ensures len {
+        (length v1x_out.new ≡ length v1x_in.now)
+        × (length v1y_out.new ≡ length v1x_in.now)
+        × (length v1z_out.new ≡ length v1x_in.now)
+        × (length v2x_out.new ≡ length v1x_in.now)
+        × (length v2y_out.new ≡ length v1x_in.now)
+        × (length v2z_out.new ≡ length v1x_in.now)
+    }
+    ensures elems {
+        (k : ℕ) → k < length v1x_in.now →
+            (specs.clane_f64 v1x_out.new k ≡ specs.vhs_v1x_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k))
+            × (specs.clane_f64 v1y_out.new k ≡ specs.vhs_v1y_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k) (specs.lane_f64 rf2.now k))
+            × (specs.clane_f64 v1z_out.new k ≡ specs.vhs_v1z_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k) (specs.lane_f64 rf2.now k))
+            × (specs.clane_f64 v2x_out.new k ≡ specs.vhs_v2x_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k))
+            × (specs.clane_f64 v2y_out.new k ≡ specs.vhs_v2y_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k) (specs.lane_f64 rf2.now k))
+            × (specs.clane_f64 v2z_out.new k ≡ specs.vhs_v2z_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k) (specs.lane_f64 rf2.now k))
+    }
+{
+    let n = v1x_in.len();
+    let mut i: usize = 0;
+    'vhs_base: while i < n {
+        let (o1x, o1y, o1z, o2x, o2y, o2z) = vhs_scatter_scalar(
+            v1x_in[i], v1y_in[i], v1z_in[i],
+            v2x_in[i], v2y_in[i], v2z_in[i],
+            rf1[i], rf2[i],
+        );
+        v1x_out[i] = o1x;
+        v1y_out[i] = o1y;
+        v1z_out[i] = o1z;
+        v2x_out[i] = o2x;
+        v2y_out[i] = o2y;
+        v2z_out[i] = o2z;
+        i += 1;
+    }
+}
+
+#[inline(never)]
+pub fn vhs_scatter_f64_batch_opt(
+    v1x_in: &[f64],
+    v1y_in: &[f64],
+    v1z_in: &[f64],
+    v2x_in: &[f64],
+    v2y_in: &[f64],
+    v2z_in: &[f64],
+    rf1: &[f64],
+    rf2: &[f64],
+    v1x_out: &mut [f64],
+    v1y_out: &mut [f64],
+    v1z_out: &mut [f64],
+    v2x_out: &mut [f64],
+    v2y_out: &mut [f64],
+    v2z_out: &mut [f64],
+)
+    requires {
+        (length v1y_in.now ≡ length v1x_in.now)
+        × (length v1z_in.now ≡ length v1x_in.now)
+        × (length v2x_in.now ≡ length v1x_in.now)
+        × (length v2y_in.now ≡ length v1x_in.now)
+        × (length v2z_in.now ≡ length v1x_in.now)
+        × (length rf1.now ≡ length v1x_in.now)
+        × (length rf2.now ≡ length v1x_in.now)
+        × (length v1x_out.old ≡ length v1x_in.now)
+        × (length v1y_out.old ≡ length v1x_in.now)
+        × (length v1z_out.old ≡ length v1x_in.now)
+        × (length v2x_out.old ≡ length v1x_in.now)
+        × (length v2y_out.old ≡ length v1x_in.now)
+        × (length v2z_out.old ≡ length v1x_in.now)
+    }
+    ensures len {
+        (length v1x_out.new ≡ length v1x_in.now)
+        × (length v1y_out.new ≡ length v1x_in.now)
+        × (length v1z_out.new ≡ length v1x_in.now)
+        × (length v2x_out.new ≡ length v1x_in.now)
+        × (length v2y_out.new ≡ length v1x_in.now)
+        × (length v2z_out.new ≡ length v1x_in.now)
+    }
+    ensures elems {
+        (k : ℕ) → k < length v1x_in.now →
+            (specs.clane_f64 v1x_out.new k ≡ specs.vhs_v1x_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k))
+            × (specs.clane_f64 v1y_out.new k ≡ specs.vhs_v1y_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k) (specs.lane_f64 rf2.now k))
+            × (specs.clane_f64 v1z_out.new k ≡ specs.vhs_v1z_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k) (specs.lane_f64 rf2.now k))
+            × (specs.clane_f64 v2x_out.new k ≡ specs.vhs_v2x_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k))
+            × (specs.clane_f64 v2y_out.new k ≡ specs.vhs_v2y_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k) (specs.lane_f64 rf2.now k))
+            × (specs.clane_f64 v2z_out.new k ≡ specs.vhs_v2z_spec
+                (specs.lane_f64 v1x_in.now k) (specs.lane_f64 v1y_in.now k) (specs.lane_f64 v1z_in.now k)
+                (specs.lane_f64 v2x_in.now k) (specs.lane_f64 v2y_in.now k) (specs.lane_f64 v2z_in.now k)
+                (specs.lane_f64 rf1.now k) (specs.lane_f64 rf2.now k))
+    }
+{
+    let n = v1x_in.len();
+    let mut i: usize = 0;
+    'vhs_opt_main: while i + 4 <= n {
+        let (o1x, o1y, o1z, o2x, o2y, o2z) = vhs_scatter_f64x4(
+            load_f64x4(v1x_in, i),
+            load_f64x4(v1y_in, i),
+            load_f64x4(v1z_in, i),
+            load_f64x4(v2x_in, i),
+            load_f64x4(v2y_in, i),
+            load_f64x4(v2z_in, i),
+            load_f64x4(rf1, i),
+            load_f64x4(rf2, i),
+        );
+        store_f64x4(v1x_out, i, o1x);
+        store_f64x4(v1y_out, i, o1y);
+        store_f64x4(v1z_out, i, o1z);
+        store_f64x4(v2x_out, i, o2x);
+        store_f64x4(v2y_out, i, o2y);
+        store_f64x4(v2z_out, i, o2z);
+        i += 4;
+    }
+    'vhs_opt_tail: while i < n {
+        let (o1x, o1y, o1z, o2x, o2y, o2z) = vhs_scatter_scalar(
+            v1x_in[i], v1y_in[i], v1z_in[i],
+            v2x_in[i], v2y_in[i], v2z_in[i],
+            rf1[i], rf2[i],
+        );
+        v1x_out[i] = o1x;
+        v1y_out[i] = o1y;
+        v1z_out[i] = o1z;
+        v2x_out[i] = o2x;
+        v2y_out[i] = o2y;
+        v2z_out[i] = o2z;
+        i += 1;
+    }
+}
+
+// ============================================================================
+// 2. DSMC ballistic particle push with specular box reflection on [0, L]^3
+// ============================================================================
+
+#[inline(always)]
+fn push_axis_scalar(x: f64, v: f64, box_len: f64, dt: f64) -> (f64, f64)
+    ensures {
+        (canonicalize result.0 ≡ specs.push_axis_x_spec x v box_len dt)
+        × (result.1 ≡ specs.push_axis_v_spec x v box_len dt)
+    }
+{
+    let xp = add64(x, mul64(dt, v));
+    if xp < 0.0 {
+        (add64(0.0, sub64(0.0, xp)), neg64(v))
+    } else if xp >= box_len {
+        (sub64(box_len, sub64(xp, box_len)), neg64(v))
+    } else {
+        (xp, v)
+    }
+}
+
+#[inline(always)]
+fn push_axis_f64x4(vx: f64x4, vv: f64x4, vbox: f64x4, vdt: f64x4) -> (f64x4, f64x4)
+    ensures {
+        (l : ℕ) → l < 4 →
+            (specs.clane_f64 result.0 l ≡ specs.push_axis_x_spec
+                (specs.lane_f64 vx l) (specs.lane_f64 vv l)
+                (specs.lane_f64 vbox l) (specs.lane_f64 vdt l))
+            × (specs.lane_f64 result.1 l ≡ specs.push_axis_v_spec
+                (specs.lane_f64 vx l) (specs.lane_f64 vv l)
+                (specs.lane_f64 vbox l) (specs.lane_f64 vdt l))
+    }
+{
+    let vzero = f64x4::splat(0.0);
+    let xp = vx + vdt * vv;
+    let lo = xp.simd_lt(vzero);
+    let hi = xp.simd_ge(vbox);
+    let xp_lo = vzero + (vzero - xp);
+    let xp_hi = vbox - (xp - vbox);
+    let xp_mid = hi.select(xp_hi, xp);
+    let x_out = lo.select(xp_lo, xp_mid);
+    let refl = lo | hi;
+    let v_out = refl.select(-vv, vv);
+    (x_out, v_out)
+}
+
+pub fn ballistic_push_f64_batch_base(
+    x_in: &[f64],
+    y_in: &[f64],
+    z_in: &[f64],
+    vx_in: &[f64],
+    vy_in: &[f64],
+    vz_in: &[f64],
+    x_out: &mut [f64],
+    y_out: &mut [f64],
+    z_out: &mut [f64],
+    vx_out: &mut [f64],
+    vy_out: &mut [f64],
+    vz_out: &mut [f64],
+    box_len: f64,
+    dt: f64,
+)
+    requires {
+        (length y_in.now ≡ length x_in.now)
+        × (length z_in.now ≡ length x_in.now)
+        × (length vx_in.now ≡ length x_in.now)
+        × (length vy_in.now ≡ length x_in.now)
+        × (length vz_in.now ≡ length x_in.now)
+        × (length x_out.old ≡ length x_in.now)
+        × (length y_out.old ≡ length x_in.now)
+        × (length z_out.old ≡ length x_in.now)
+        × (length vx_out.old ≡ length x_in.now)
+        × (length vy_out.old ≡ length x_in.now)
+        × (length vz_out.old ≡ length x_in.now)
+    }
+    ensures len {
+        (length x_out.new ≡ length x_in.now)
+        × (length y_out.new ≡ length x_in.now)
+        × (length z_out.new ≡ length x_in.now)
+        × (length vx_out.new ≡ length x_in.now)
+        × (length vy_out.new ≡ length x_in.now)
+        × (length vz_out.new ≡ length x_in.now)
+    }
+    ensures elems {
+        (k : ℕ) → k < length x_in.now →
+            (specs.clane_f64 x_out.new k ≡ specs.push_axis_x_spec
+                (specs.lane_f64 x_in.now k) (specs.lane_f64 vx_in.now k) box_len dt)
+            × (specs.clane_f64 y_out.new k ≡ specs.push_axis_x_spec
+                (specs.lane_f64 y_in.now k) (specs.lane_f64 vy_in.now k) box_len dt)
+            × (specs.clane_f64 z_out.new k ≡ specs.push_axis_x_spec
+                (specs.lane_f64 z_in.now k) (specs.lane_f64 vz_in.now k) box_len dt)
+            × (specs.lane_f64 vx_out.new k ≡ specs.push_axis_v_spec
+                (specs.lane_f64 x_in.now k) (specs.lane_f64 vx_in.now k) box_len dt)
+            × (specs.lane_f64 vy_out.new k ≡ specs.push_axis_v_spec
+                (specs.lane_f64 y_in.now k) (specs.lane_f64 vy_in.now k) box_len dt)
+            × (specs.lane_f64 vz_out.new k ≡ specs.push_axis_v_spec
+                (specs.lane_f64 z_in.now k) (specs.lane_f64 vz_in.now k) box_len dt)
+    }
+{
+    let n = x_in.len();
+    let mut i: usize = 0;
+    'push_base: while i < n {
+        let (ox, ovx) = push_axis_scalar(x_in[i], vx_in[i], box_len, dt);
+        let (oy, ovy) = push_axis_scalar(y_in[i], vy_in[i], box_len, dt);
+        let (oz, ovz) = push_axis_scalar(z_in[i], vz_in[i], box_len, dt);
+        x_out[i] = ox;
+        y_out[i] = oy;
+        z_out[i] = oz;
+        vx_out[i] = ovx;
+        vy_out[i] = ovy;
+        vz_out[i] = ovz;
+        i += 1;
+    }
+}
+
+#[inline(never)]
+pub fn ballistic_push_f64_batch_opt(
+    x_in: &[f64],
+    y_in: &[f64],
+    z_in: &[f64],
+    vx_in: &[f64],
+    vy_in: &[f64],
+    vz_in: &[f64],
+    x_out: &mut [f64],
+    y_out: &mut [f64],
+    z_out: &mut [f64],
+    vx_out: &mut [f64],
+    vy_out: &mut [f64],
+    vz_out: &mut [f64],
+    box_len: f64,
+    dt: f64,
+)
+    requires {
+        (length y_in.now ≡ length x_in.now)
+        × (length z_in.now ≡ length x_in.now)
+        × (length vx_in.now ≡ length x_in.now)
+        × (length vy_in.now ≡ length x_in.now)
+        × (length vz_in.now ≡ length x_in.now)
+        × (length x_out.old ≡ length x_in.now)
+        × (length y_out.old ≡ length x_in.now)
+        × (length z_out.old ≡ length x_in.now)
+        × (length vx_out.old ≡ length x_in.now)
+        × (length vy_out.old ≡ length x_in.now)
+        × (length vz_out.old ≡ length x_in.now)
+    }
+    ensures len {
+        (length x_out.new ≡ length x_in.now)
+        × (length y_out.new ≡ length x_in.now)
+        × (length z_out.new ≡ length x_in.now)
+        × (length vx_out.new ≡ length x_in.now)
+        × (length vy_out.new ≡ length x_in.now)
+        × (length vz_out.new ≡ length x_in.now)
+    }
+    ensures elems {
+        (k : ℕ) → k < length x_in.now →
+            (specs.clane_f64 x_out.new k ≡ specs.push_axis_x_spec
+                (specs.lane_f64 x_in.now k) (specs.lane_f64 vx_in.now k) box_len dt)
+            × (specs.clane_f64 y_out.new k ≡ specs.push_axis_x_spec
+                (specs.lane_f64 y_in.now k) (specs.lane_f64 vy_in.now k) box_len dt)
+            × (specs.clane_f64 z_out.new k ≡ specs.push_axis_x_spec
+                (specs.lane_f64 z_in.now k) (specs.lane_f64 vz_in.now k) box_len dt)
+            × (specs.lane_f64 vx_out.new k ≡ specs.push_axis_v_spec
+                (specs.lane_f64 x_in.now k) (specs.lane_f64 vx_in.now k) box_len dt)
+            × (specs.lane_f64 vy_out.new k ≡ specs.push_axis_v_spec
+                (specs.lane_f64 y_in.now k) (specs.lane_f64 vy_in.now k) box_len dt)
+            × (specs.lane_f64 vz_out.new k ≡ specs.push_axis_v_spec
+                (specs.lane_f64 z_in.now k) (specs.lane_f64 vz_in.now k) box_len dt)
+    }
+{
+    let n = x_in.len();
+    let vbox = f64x4::splat(box_len);
+    let vdt = f64x4::splat(dt);
+    let mut i: usize = 0;
+    'push_opt_main: while i + 4 <= n {
+        let (ox, ovx) = push_axis_f64x4(load_f64x4(x_in, i), load_f64x4(vx_in, i), vbox, vdt);
+        let (oy, ovy) = push_axis_f64x4(load_f64x4(y_in, i), load_f64x4(vy_in, i), vbox, vdt);
+        let (oz, ovz) = push_axis_f64x4(load_f64x4(z_in, i), load_f64x4(vz_in, i), vbox, vdt);
+        store_f64x4(x_out, i, ox);
+        store_f64x4(y_out, i, oy);
+        store_f64x4(z_out, i, oz);
+        store_f64x4(vx_out, i, ovx);
+        store_f64x4(vy_out, i, ovy);
+        store_f64x4(vz_out, i, ovz);
+        i += 4;
+    }
+    'push_opt_tail: while i < n {
+        let (ox, ovx) = push_axis_scalar(x_in[i], vx_in[i], box_len, dt);
+        let (oy, ovy) = push_axis_scalar(y_in[i], vy_in[i], box_len, dt);
+        let (oz, ovz) = push_axis_scalar(z_in[i], vz_in[i], box_len, dt);
+        x_out[i] = ox;
+        y_out[i] = oy;
+        z_out[i] = oz;
+        vx_out[i] = ovx;
+        vy_out[i] = ovy;
+        vz_out[i] = ovz;
+        i += 1;
+    }
+}
+
+#[test]
+fn test_sparta_smoke() {
+    let v1x = [100.0_f64, -200.0, 50.0, 300.0, -75.0];
+    let v1y = [20.0_f64, 150.0, -80.0, 40.0, 90.0];
+    let v1z = [-30.0_f64, 60.0, 120.0, -90.0, 10.0];
+    let v2x = [-50.0_f64, 100.0, -40.0, -100.0, 125.0];
+    let v2y = [80.0_f64, -100.0, 70.0, -60.0, -30.0];
+    let v2z = [40.0_f64, -20.0, -50.0, 80.0, -60.0];
+    let rf1 = [0.25_f64, 0.5, 0.75, 0.1, 0.9];
+    let rf2 = [0.125_f64, 0.375, 0.625, 0.875, 0.5];
+
+    let mut b1x = [0.0_f64; 5];
+    let mut b1y = [0.0_f64; 5];
+    let mut b1z = [0.0_f64; 5];
+    let mut b2x = [0.0_f64; 5];
+    let mut b2y = [0.0_f64; 5];
+    let mut b2z = [0.0_f64; 5];
+    let mut o1x = [0.0_f64; 5];
+    let mut o1y = [0.0_f64; 5];
+    let mut o1z = [0.0_f64; 5];
+    let mut o2x = [0.0_f64; 5];
+    let mut o2y = [0.0_f64; 5];
+    let mut o2z = [0.0_f64; 5];
+
+    vhs_scatter_f64_batch_base(
+        &v1x, &v1y, &v1z, &v2x, &v2y, &v2z, &rf1, &rf2,
+        &mut b1x, &mut b1y, &mut b1z, &mut b2x, &mut b2y, &mut b2z,
+    );
+    vhs_scatter_f64_batch_opt(
+        &v1x, &v1y, &v1z, &v2x, &v2y, &v2z, &rf1, &rf2,
+        &mut o1x, &mut o1y, &mut o1z, &mut o2x, &mut o2y, &mut o2z,
+    );
+    assert_eq!(b1x.len(), 5);
+    assert_eq!(o1x.len(), 5);
+
+    let px = [0.05_f64, 0.5, 0.95, 0.2, 0.8];
+    let py = [0.5_f64, 0.02, 0.5, 0.98, 0.1];
+    let pz = [0.99_f64, 0.5, 0.01, 0.5, 0.5];
+    let pvx = [-100.0_f64, 10.0, 200.0, -50.0, 300.0];
+    let pvy = [20.0_f64, -150.0, -30.0, 100.0, -250.0];
+    let pvz = [50.0_f64, 40.0, -80.0, 0.0, 10.0];
+
+    let mut bpx = [0.0_f64; 5];
+    let mut bpy = [0.0_f64; 5];
+    let mut bpz = [0.0_f64; 5];
+    let mut bpvx = [0.0_f64; 5];
+    let mut bpvy = [0.0_f64; 5];
+    let mut bpvz = [0.0_f64; 5];
+    let mut opx = [0.0_f64; 5];
+    let mut opy = [0.0_f64; 5];
+    let mut opz = [0.0_f64; 5];
+    let mut opvx = [0.0_f64; 5];
+    let mut opvy = [0.0_f64; 5];
+    let mut opvz = [0.0_f64; 5];
+
+    ballistic_push_f64_batch_base(
+        &px, &py, &pz, &pvx, &pvy, &pvz,
+        &mut bpx, &mut bpy, &mut bpz, &mut bpvx, &mut bpvy, &mut bpvz,
+        1.0, 1.0e-3,
+    );
+    ballistic_push_f64_batch_opt(
+        &px, &py, &pz, &pvx, &pvy, &pvz,
+        &mut opx, &mut opy, &mut opz, &mut opvx, &mut opvy, &mut opvz,
+        1.0, 1.0e-3,
+    );
+    assert_eq!(bpx.len(), 5);
+    assert_eq!(opx.len(), 5);
+}

@@ -1,0 +1,109 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+-- LOCAL-PRIVATE-ORACLE-ONLY specifications for `sparta_kernels`.
+
+from Rattle.core.specs.Numbers.Elementary.Models.Trig use cos as trig_cos, sin as trig_sin
+pub from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64
+from RattleIeee.Arithmetic use add, mul, sqrt, sub
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, binary64, neg
+from std.Bool use cond, ◌||◌
+
+-- Exact IEEE-754 binary64 constants
+abbrev pub zero64 : Float
+zero64 = of_bits binary64 0x0000000000000000
+
+abbrev pub half64 : Float
+half64 = of_bits binary64 0x3fe0000000000000
+
+abbrev pub one64 : Float
+one64 = of_bits binary64 0x3ff0000000000000
+
+abbrev pub two64 : Float
+two64 = of_bits binary64 0x4000000000000000
+
+-- 2.0 * 3.14159265358979323846 in IEEE-754 binary64
+abbrev pub two_pi64 : Float
+two_pi64 = of_bits binary64 0x401921fb54442d18
+
+-- ============================================================================
+-- 1. VHS equal-mass elastic binary collision scattering (alpha = 1.0, SoA)
+-- ============================================================================
+
+abbrev pub vhs_vr : Float → Float → Float → Float → Float → Float → Float
+vhs_vr v1x v1y v1z v2x v2y v2z =
+    let dx = sub binary64 v1x v2x in
+    let dy = sub binary64 v1y v2y in
+    let dz = sub binary64 v1z v2z in
+    let vr2 = add binary64 (add binary64 (mul binary64 dx dx) (mul binary64 dy dy)) (mul binary64 dz dz) in
+    sqrt binary64 vr2
+
+abbrev pub vhs_cm : Float → Float → Float
+vhs_cm a b = mul binary64 (add binary64 a b) half64
+
+abbrev pub vhs_cos_x : Float → Float
+vhs_cos_x rf1 = sub binary64 (mul binary64 two64 rf1) one64
+
+abbrev pub vhs_sin_x : Float → Float
+vhs_sin_x rf1 =
+    let cx = vhs_cos_x rf1 in
+    sqrt binary64 (sub binary64 one64 (mul binary64 cx cx))
+
+abbrev pub vhs_ua : Float → Float → Float → Float → Float → Float → Float → Float
+vhs_ua v1x v1y v1z v2x v2y v2z rf1 =
+    mul binary64 (vhs_vr v1x v1y v1z v2x v2y v2z) (vhs_cos_x rf1)
+
+abbrev pub vhs_vb : Float → Float → Float → Float → Float → Float → Float → Float → Float
+vhs_vb v1x v1y v1z v2x v2y v2z rf1 rf2 =
+    let vr_sin = mul binary64 (vhs_vr v1x v1y v1z v2x v2y v2z) (vhs_sin_x rf1) in
+    let eps = mul binary64 rf2 two_pi64 in
+    mul binary64 vr_sin (trig_cos eps)
+
+abbrev pub vhs_wc : Float → Float → Float → Float → Float → Float → Float → Float → Float
+vhs_wc v1x v1y v1z v2x v2y v2z rf1 rf2 =
+    let vr_sin = mul binary64 (vhs_vr v1x v1y v1z v2x v2y v2z) (vhs_sin_x rf1) in
+    let eps = mul binary64 rf2 two_pi64 in
+    mul binary64 vr_sin (trig_sin eps)
+
+abbrev pub vhs_v1x_spec : Float → Float → Float → Float → Float → Float → Float → Float
+vhs_v1x_spec v1x v1y v1z v2x v2y v2z rf1 =
+    add binary64 (vhs_cm v1x v2x) (mul binary64 half64 (vhs_ua v1x v1y v1z v2x v2y v2z rf1))
+
+abbrev pub vhs_v1y_spec : Float → Float → Float → Float → Float → Float → Float → Float → Float
+vhs_v1y_spec v1x v1y v1z v2x v2y v2z rf1 rf2 =
+    add binary64 (vhs_cm v1y v2y) (mul binary64 half64 (vhs_vb v1x v1y v1z v2x v2y v2z rf1 rf2))
+
+abbrev pub vhs_v1z_spec : Float → Float → Float → Float → Float → Float → Float → Float → Float
+vhs_v1z_spec v1x v1y v1z v2x v2y v2z rf1 rf2 =
+    add binary64 (vhs_cm v1z v2z) (mul binary64 half64 (vhs_wc v1x v1y v1z v2x v2y v2z rf1 rf2))
+
+abbrev pub vhs_v2x_spec : Float → Float → Float → Float → Float → Float → Float → Float
+vhs_v2x_spec v1x v1y v1z v2x v2y v2z rf1 =
+    sub binary64 (vhs_cm v1x v2x) (mul binary64 half64 (vhs_ua v1x v1y v1z v2x v2y v2z rf1))
+
+abbrev pub vhs_v2y_spec : Float → Float → Float → Float → Float → Float → Float → Float → Float
+vhs_v2y_spec v1x v1y v1z v2x v2y v2z rf1 rf2 =
+    sub binary64 (vhs_cm v1y v2y) (mul binary64 half64 (vhs_vb v1x v1y v1z v2x v2y v2z rf1 rf2))
+
+abbrev pub vhs_v2z_spec : Float → Float → Float → Float → Float → Float → Float → Float → Float
+vhs_v2z_spec v1x v1y v1z v2x v2y v2z rf1 rf2 =
+    sub binary64 (vhs_cm v1z v2z) (mul binary64 half64 (vhs_wc v1x v1y v1z v2x v2y v2z rf1 rf2))
+
+-- ============================================================================
+-- 2. DSMC ballistic particle push with single-reflection specular box walls
+-- ============================================================================
+
+abbrev pub push_xp : Float → Float → Float → Float
+push_xp x v dt = add binary64 x (mul binary64 dt v)
+
+abbrev pub push_axis_x_spec : Float → Float → Float → Float → Float
+push_axis_x_spec x v box_len dt =
+    let xp = push_xp x v dt in
+    let xp_lo = add binary64 zero64 (sub binary64 zero64 xp) in
+    let xp_hi = sub binary64 box_len (sub binary64 xp box_len) in
+    cond (lt xp zero64) xp_lo (cond (le box_len xp) xp_hi xp)
+
+abbrev pub push_axis_v_spec : Float → Float → Float → Float → Float
+push_axis_v_spec x v box_len dt =
+    let xp = push_xp x v dt in
+    cond (lt xp zero64 || le box_len xp) (neg v) v
