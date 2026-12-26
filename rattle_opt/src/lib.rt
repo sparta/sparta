@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#![targets("x86_64-linux")]
+#![total]
+
+//! LOCAL-PRIVATE-ORACLE-ONLY C ABI bridge for `sparta_kernels`.
+//!
+//! Effective license: GPL-2.0-only.
+//! Do NOT push rattle-opt or distribute combined with Apache-2.0 @rattle.
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sparta_rattle_vhs_scatter_f64_base(
+    v1x_in: &[f64],
+    v1y_in: &[f64],
+    v1z_in: &[f64],
+    v2x_in: &[f64],
+    v2y_in: &[f64],
+    v2z_in: &[f64],
+    rf1: &[f64],
+    rf2: &[f64],
+    v1x_out: &mut [f64],
+    v1y_out: &mut [f64],
+    v1z_out: &mut [f64],
+    v2x_out: &mut [f64],
+    v2y_out: &mut [f64],
+    v2z_out: &mut [f64],
+)
+    requires {
+        (length v1y_in.now ≡ length v1x_in.now)
+        × (length v1z_in.now ≡ length v1x_in.now)
+        × (length v2x_in.now ≡ length v1x_in.now)
+        × (length v2y_in.now ≡ length v1x_in.now)
+        × (length v2z_in.now ≡ length v1x_in.now)
+        × (length rf1.now ≡ length v1x_in.now)
+        × (length rf2.now ≡ length v1x_in.now)
+        × (length v1x_out.old ≡ length v1x_in.now)
+        × (length v1y_out.old ≡ length v1x_in.now)
+        × (length v1z_out.old ≡ length v1x_in.now)
+        × (length v2x_out.old ≡ length v1x_in.now)
+        × (length v2y_out.old ≡ length v1x_in.now)
+        × (length v2z_out.old ≡ length v1x_in.now)
+    }
+    ensures {
+        (length v1x_out.new ≡ length v1x_in.now)
+        × (length v1y_out.new ≡ length v1x_in.now)
+        × (length v1z_out.new ≡ length v1x_in.now)
+        × (length v2x_out.new ≡ length v1x_in.now)
+        × (length v2y_out.new ≡ length v1x_in.now)
+        × (length v2z_out.new ≡ length v1x_in.now)
+    }
+{
+    sparta_kernels::vhs_scatter_f64_batch_base(
+        v1x_in, v1y_in, v1z_in,
+        v2x_in, v2y_in, v2z_in,
+        rf1, rf2,
+        v1x_out, v1y_out, v1z_out,
+        v2x_out, v2y_out, v2z_out,
+    );
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sparta_rattle_vhs_scatter_f64_opt(
+    v1x_in: &[f64],
+    v1y_in: &[f64],
+    v1z_in: &[f64],
+    v2x_in: &[f64],
+    v2y_in: &[f64],
+    v2z_in: &[f64],
+    rf1: &[f64],
+    rf2: &[f64],
+    v1x_out: &mut [f64],
+    v1y_out: &mut [f64],
+    v1z_out: &mut [f64],
+    v2x_out: &mut [f64],
+    v2y_out: &mut [f64],
+    v2z_out: &mut [f64],
+)
+    requires {
+        (length v1y_in.now ≡ length v1x_in.now)
+        × (length v1z_in.now ≡ length v1x_in.now)
+        × (length v2x_in.now ≡ length v1x_in.now)
+        × (length v2y_in.now ≡ length v1x_in.now)
+        × (length v2z_in.now ≡ length v1x_in.now)
+        × (length rf1.now ≡ length v1x_in.now)
+        × (length rf2.now ≡ length v1x_in.now)
+        × (length v1x_out.old ≡ length v1x_in.now)
+        × (length v1y_out.old ≡ length v1x_in.now)
+        × (length v1z_out.old ≡ length v1x_in.now)
+        × (length v2x_out.old ≡ length v1x_in.now)
+        × (length v2y_out.old ≡ length v1x_in.now)
+        × (length v2z_out.old ≡ length v1x_in.now)
+    }
+    ensures {
+        (length v1x_out.new ≡ length v1x_in.now)
+        × (length v1y_out.new ≡ length v1x_in.now)
+        × (length v1z_out.new ≡ length v1x_in.now)
+        × (length v2x_out.new ≡ length v1x_in.now)
+        × (length v2y_out.new ≡ length v1x_in.now)
+        × (length v2z_out.new ≡ length v1x_in.now)
+    }
+{
+    sparta_kernels::vhs_scatter_f64_batch_opt(
+        v1x_in, v1y_in, v1z_in,
+        v2x_in, v2y_in, v2z_in,
+        rf1, rf2,
+        v1x_out, v1y_out, v1z_out,
+        v2x_out, v2y_out, v2z_out,
+    );
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sparta_rattle_ballistic_push_f64_base(
+    x_in: &[f64],
+    y_in: &[f64],
+    z_in: &[f64],
+    vx_in: &[f64],
+    vy_in: &[f64],
+    vz_in: &[f64],
+    x_out: &mut [f64],
+    y_out: &mut [f64],
+    z_out: &mut [f64],
+    vx_out: &mut [f64],
+    vy_out: &mut [f64],
+    vz_out: &mut [f64],
+    box_len: f64,
+    dt: f64,
+)
+    requires {
+        (length y_in.now ≡ length x_in.now)
+        × (length z_in.now ≡ length x_in.now)
+        × (length vx_in.now ≡ length x_in.now)
+        × (length vy_in.now ≡ length x_in.now)
+        × (length vz_in.now ≡ length x_in.now)
+        × (length x_out.old ≡ length x_in.now)
+        × (length y_out.old ≡ length x_in.now)
+        × (length z_out.old ≡ length x_in.now)
+        × (length vx_out.old ≡ length x_in.now)
+        × (length vy_out.old ≡ length x_in.now)
+        × (length vz_out.old ≡ length x_in.now)
+    }
+    ensures {
+        (length x_out.new ≡ length x_in.now)
+        × (length y_out.new ≡ length x_in.now)
+        × (length z_out.new ≡ length x_in.now)
+        × (length vx_out.new ≡ length x_in.now)
+        × (length vy_out.new ≡ length x_in.now)
+        × (length vz_out.new ≡ length x_in.now)
+    }
+{
+    sparta_kernels::ballistic_push_f64_batch_base(
+        x_in, y_in, z_in,
+        vx_in, vy_in, vz_in,
+        x_out, y_out, z_out,
+        vx_out, vy_out, vz_out,
+        box_len, dt,
+    );
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sparta_rattle_ballistic_push_f64_opt(
+    x_in: &[f64],
+    y_in: &[f64],
+    z_in: &[f64],
+    vx_in: &[f64],
+    vy_in: &[f64],
+    vz_in: &[f64],
+    x_out: &mut [f64],
+    y_out: &mut [f64],
+    z_out: &mut [f64],
+    vx_out: &mut [f64],
+    vy_out: &mut [f64],
+    vz_out: &mut [f64],
+    box_len: f64,
+    dt: f64,
+)
+    requires {
+        (length y_in.now ≡ length x_in.now)
+        × (length z_in.now ≡ length x_in.now)
+        × (length vx_in.now ≡ length x_in.now)
+        × (length vy_in.now ≡ length x_in.now)
+        × (length vz_in.now ≡ length x_in.now)
+        × (length x_out.old ≡ length x_in.now)
+        × (length y_out.old ≡ length x_in.now)
+        × (length z_out.old ≡ length x_in.now)
+        × (length vx_out.old ≡ length x_in.now)
+        × (length vy_out.old ≡ length x_in.now)
+        × (length vz_out.old ≡ length x_in.now)
+    }
+    ensures {
+        (length x_out.new ≡ length x_in.now)
+        × (length y_out.new ≡ length x_in.now)
+        × (length z_out.new ≡ length x_in.now)
+        × (length vx_out.new ≡ length x_in.now)
+        × (length vy_out.new ≡ length x_in.now)
+        × (length vz_out.new ≡ length x_in.now)
+    }
+{
+    sparta_kernels::ballistic_push_f64_batch_opt(
+        x_in, y_in, z_in,
+        vx_in, vy_in, vz_in,
+        x_out, y_out, z_out,
+        vx_out, vy_out, vz_out,
+        box_len, dt,
+    );
+}

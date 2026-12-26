@@ -1,0 +1,199 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+-- LOCAL-PRIVATE-ORACLE-ONLY loop invariants and termination measures for `sparta_kernels`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.sparta_kernels.crate.given use
+    ballistic_push_f64_batch_base-given, ballistic_push_f64_batch_opt-given,
+    vhs_scatter_f64_batch_base-given, vhs_scatter_f64_batch_opt-given
+from Rattle.sparta_kernels.specs use
+    clane_f64, lane_f64, push_axis_v_spec, push_axis_x_spec,
+    vhs_v1x_spec, vhs_v1y_spec, vhs_v1z_spec, vhs_v2x_spec, vhs_v2y_spec, vhs_v2z_spec
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub vhs_scatter_f64_batch_base {𝓁} : vhs_scatter_f64_batch_base-given {𝓁, _}
+vhs_scatter_f64_batch_base = record {
+  vhs_base = λ now.
+      (now.i ≤ now.n)
+      × (length now.v1x_out.old ≡ now.n)
+      × (length now.v1y_out.old ≡ now.n)
+      × (length now.v1z_out.old ≡ now.n)
+      × (length now.v2x_out.old ≡ now.n)
+      × (length now.v2y_out.old ≡ now.n)
+      × (length now.v2z_out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          (clane_f64 now.v1x_out.old k ≡ vhs_v1x_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k))
+          × (clane_f64 now.v1y_out.old k ≡ vhs_v1y_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v1z_out.old k ≡ vhs_v1z_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v2x_out.old k ≡ vhs_v2x_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k))
+          × (clane_f64 now.v2y_out.old k ≡ vhs_v2y_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v2z_out.old k ≡ vhs_v2z_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k)));
+  vhs_base-measure = λ now. now.n - now.i;
+}
+
+abbrev pub vhs_scatter_f64_batch_opt {𝓁} : vhs_scatter_f64_batch_opt-given {𝓁, _}
+vhs_scatter_f64_batch_opt = record {
+  vhs_opt_main = λ now.
+      (now.i ≤ now.n)
+      × (length now.v1x_out.old ≡ now.n)
+      × (length now.v1y_out.old ≡ now.n)
+      × (length now.v1z_out.old ≡ now.n)
+      × (length now.v2x_out.old ≡ now.n)
+      × (length now.v2y_out.old ≡ now.n)
+      × (length now.v2z_out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          (clane_f64 now.v1x_out.old k ≡ vhs_v1x_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k))
+          × (clane_f64 now.v1y_out.old k ≡ vhs_v1y_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v1z_out.old k ≡ vhs_v1z_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v2x_out.old k ≡ vhs_v2x_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k))
+          × (clane_f64 now.v2y_out.old k ≡ vhs_v2y_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v2z_out.old k ≡ vhs_v2z_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k)));
+  vhs_opt_main-measure = λ now. now.n - now.i;
+  vhs_opt_tail = λ now.
+      (now.i ≤ now.n)
+      × (length now.v1x_out.old ≡ now.n)
+      × (length now.v1y_out.old ≡ now.n)
+      × (length now.v1z_out.old ≡ now.n)
+      × (length now.v2x_out.old ≡ now.n)
+      × (length now.v2y_out.old ≡ now.n)
+      × (length now.v2z_out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          (clane_f64 now.v1x_out.old k ≡ vhs_v1x_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k))
+          × (clane_f64 now.v1y_out.old k ≡ vhs_v1y_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v1z_out.old k ≡ vhs_v1z_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v2x_out.old k ≡ vhs_v2x_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k))
+          × (clane_f64 now.v2y_out.old k ≡ vhs_v2y_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k))
+          × (clane_f64 now.v2z_out.old k ≡ vhs_v2z_spec
+              (lane_f64 now.v1x_in.now k) (lane_f64 now.v1y_in.now k) (lane_f64 now.v1z_in.now k)
+              (lane_f64 now.v2x_in.now k) (lane_f64 now.v2y_in.now k) (lane_f64 now.v2z_in.now k)
+              (lane_f64 now.rf1.now k) (lane_f64 now.rf2.now k)));
+  vhs_opt_tail-measure = λ now. now.n - now.i;
+}
+
+abbrev pub ballistic_push_f64_batch_base {𝓁} : ballistic_push_f64_batch_base-given {𝓁, _}
+ballistic_push_f64_batch_base = record {
+  push_base = λ now.
+      (now.i ≤ now.n)
+      × (length now.x_out.old ≡ now.n)
+      × (length now.y_out.old ≡ now.n)
+      × (length now.z_out.old ≡ now.n)
+      × (length now.vx_out.old ≡ now.n)
+      × (length now.vy_out.old ≡ now.n)
+      × (length now.vz_out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          (clane_f64 now.x_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.x_in.now k) (lane_f64 now.vx_in.now k) now.args.box_len now.args.dt)
+          × (clane_f64 now.y_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.y_in.now k) (lane_f64 now.vy_in.now k) now.args.box_len now.args.dt)
+          × (clane_f64 now.z_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.z_in.now k) (lane_f64 now.vz_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vx_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.x_in.now k) (lane_f64 now.vx_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vy_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.y_in.now k) (lane_f64 now.vy_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vz_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.z_in.now k) (lane_f64 now.vz_in.now k) now.args.box_len now.args.dt));
+  push_base-measure = λ now. now.n - now.i;
+}
+
+abbrev pub ballistic_push_f64_batch_opt {𝓁} : ballistic_push_f64_batch_opt-given {𝓁, _}
+ballistic_push_f64_batch_opt = record {
+  push_opt_main = λ now.
+      (now.i ≤ now.n)
+      × (length now.x_out.old ≡ now.n)
+      × (length now.y_out.old ≡ now.n)
+      × (length now.z_out.old ≡ now.n)
+      × (length now.vx_out.old ≡ now.n)
+      × (length now.vy_out.old ≡ now.n)
+      × (length now.vz_out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          (clane_f64 now.x_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.x_in.now k) (lane_f64 now.vx_in.now k) now.args.box_len now.args.dt)
+          × (clane_f64 now.y_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.y_in.now k) (lane_f64 now.vy_in.now k) now.args.box_len now.args.dt)
+          × (clane_f64 now.z_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.z_in.now k) (lane_f64 now.vz_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vx_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.x_in.now k) (lane_f64 now.vx_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vy_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.y_in.now k) (lane_f64 now.vy_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vz_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.z_in.now k) (lane_f64 now.vz_in.now k) now.args.box_len now.args.dt));
+  push_opt_main-measure = λ now. now.n - now.i;
+  push_opt_tail = λ now.
+      (now.i ≤ now.n)
+      × (length now.x_out.old ≡ now.n)
+      × (length now.y_out.old ≡ now.n)
+      × (length now.z_out.old ≡ now.n)
+      × (length now.vx_out.old ≡ now.n)
+      × (length now.vy_out.old ≡ now.n)
+      × (length now.vz_out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          (clane_f64 now.x_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.x_in.now k) (lane_f64 now.vx_in.now k) now.args.box_len now.args.dt)
+          × (clane_f64 now.y_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.y_in.now k) (lane_f64 now.vy_in.now k) now.args.box_len now.args.dt)
+          × (clane_f64 now.z_out.old k ≡ push_axis_x_spec
+              (lane_f64 now.z_in.now k) (lane_f64 now.vz_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vx_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.x_in.now k) (lane_f64 now.vx_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vy_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.y_in.now k) (lane_f64 now.vy_in.now k) now.args.box_len now.args.dt)
+          × (lane_f64 now.vz_out.old k ≡ push_axis_v_spec
+              (lane_f64 now.z_in.now k) (lane_f64 now.vz_in.now k) now.args.box_len now.args.dt));
+  push_opt_tail-measure = λ now. now.n - now.i;
+}

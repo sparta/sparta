@@ -1,0 +1,797 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+-- LOCAL-PRIVATE-ORACLE-ONLY proofs for `sparta_kernels` (0 axioms).
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.core.specs.Lemmas.Numbers.Simd use get_or-zip_with
+from Rattle.core.specs.Numbers.Elementary.Models.Trig use cos as trig_cos, sin as trig_sin
+from Rattle.core.specs.Numbers.F64 use zero as f64_zero
+from Rattle.core.specs.Numbers.Simd use bools, either
+from Rattle.dsp_core.specs.Lanes use clane_f64, lane_f64
+from Rattle.dsp_core.specs.Lemmas.Canon use
+    add-canon-l, add-canon-r, canon, canon-idem, le_canon_r, lt_canon_l, mul-canon-l, mul-canon-r,
+    sqrt-canon, sub-canon-l, sub-canon-r
+from Rattle.dsp_core.specs.Lemmas.ErrorFloats use IsFinite, huge, real, tiny
+from Rattle.dsp_core.specs.Lemmas.ErrorLinear use
+    atom as ratom, follows as rfollows, linear, ◌&◌, ◌≤±◌
+from Rattle.dsp_core.specs.Lemmas.Estimate use add as e_add, check, given, mul as e_mul
+from Rattle.dsp_core.specs.Lemmas.Near use Near, Near-self, ulp
+from Rattle.dsp_core.specs.Lemmas.SimdLanes use get_or_replicate
+from Rattle.dsp_core.specs.Lemmas.SimdLanes64 use
+    elem_lane_f64_rec, simd_add64_cc, simd_add64_rc, simd_le64, simd_lt64, simd_mul64,
+    simd_mul64_cc, simd_mul64_cr, simd_mul64_rc, simd_neg64, simd_select64,
+    simd_sqrt64, simd_sub64_cc, simd_sub64_cr, simd_sub64_rc
+use Rattle.sparta_kernels.crate.needs
+from Rattle.sparta_kernels.specs use
+    half64, half_q, norm_sq3_q, one64, push_axis_v_spec, push_axis_x_spec, push_v_q, push_x_q,
+    push_xp, two64, two_pi64, two_q, vhs_cm, vhs_cm_q, vhs_cos_x, vhs_sin_x, vhs_ua, vhs_ua_q,
+    vhs_v1_q, vhs_v1x_spec, vhs_v1y_spec, vhs_v1z_spec, vhs_v2_q, vhs_v2x_spec, vhs_v2y_spec,
+    vhs_v2z_spec, vhs_vb, vhs_vb_q, vhs_vr, vhs_wc, vhs_wc_q, zero64
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring
+from RattleIeee.Arithmetic use add, mul, sqrt, sub
+from RattleIeee.Compare use le, lt
+from RattleIeee.Float use Float, binary64, canonical_nan, canonicalize, neg
+from RattleIntegers.Integer use ℤ
+from native.List use elements, get_elem?, get_or, length, length-zip_with, set
+from native.Rat.Dec use T
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use whole, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌≤◌ as ◌≤ℝ◌
+from reals.Rational.Rat use
+    computes as rat_computes, leb, ltb, neg as neg_q, ℚ, 𝟘, 𝟙, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌,
+    ◌-◌ as ◌-ℚ◌, ◌<◌ as ◌<ℚ◌, ◌≤◌ as ◌≤ℚ◌
+from reals.Rational.RatLaws use same, total
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, zip_with
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ============================================================================
+-- Local IEEE-754 / Trig / SIMD lane helper lemmas (0 axioms)
+-- ============================================================================
+
+pub trig_sin_canon : (x : Float) → trig_sin (canonicalize x) ≡ trig_sin x
+unfolding trig_sin
+trig_sin_canon x = grind
+
+pub trig_cos_canon : (x : Float) → trig_cos (canonicalize x) ≡ trig_cos x
+unfolding trig_cos
+trig_cos_canon x = grind
+
+get_or_in_bounds : (xs : List Float) (l : ℕ) (d1 d2 : Float) → l < length xs
+    → get_or xs l d1 ≡ get_or xs l d2
+get_or_in_bounds xs l d1 d2 lt_len = grind only (elements, with_elements, lt_len)
+
+simd_bitor_lane :
+    (m1 m2 r : List ℤ) (l : ℕ)
+    → bools r ≡ zip_with either (bools m1) (bools m2)
+    → l < length (bools m1) → l < length (bools m2)
+    → get_or (bools r) l false ≡ (get_or (bools m1) l false || get_or (bools m2) l false)
+simd_bitor_lane m1 m2 r l eq i1 i2 =
+    ap (λ xs. get_or xs l false) eq
+    ∙ get_or-zip_with either (bools m1) (bools m2) l false false false i1 i2
+
+set_len : (xs : List Float) (i : ℕ) (v : Float) (n : ℕ) → length xs ≡ n
+    → length (set xs i v) ≡ n
+set_len xs i v n h = grind only (elements, with_elements, h)
+
+set_lane_eq : (xs : List Float) (i : ℕ) (v : Float) → i < length xs
+    → lane_f64 (set xs i v) i ≡ v
+set_lane_eq xs i v lt_len = grind only (elements, with_elements, lt_len)
+
+set_lane_ne : (xs : List Float) (i k : ℕ) (v : Float) → k < i → i < length xs
+    → lane_f64 (set xs i v) k ≡ lane_f64 xs k
+set_lane_ne xs i k v lt_ki lt_len = grind only (elements, with_elements, lt_ki, lt_len)
+
+pub ruleset default_tactic = (with_elements, auto, canon, trig_sin_canon, trig_cos_canon, elements)
+
+-- ============================================================================
+-- 1. VHS scatter SIMD lane equivalence proof
+-- ============================================================================
+
+pub vhs_scatter_f64x4-returns {𝓁} : needs.vhs_scatter_f64x4-returns-goal {𝓁}
+vhs_scatter_f64x4-returns known l hl =
+    let x1 = lane_f64 known.args.v1x l in
+    let y1 = lane_f64 known.args.v1y l in
+    let z1 = lane_f64 known.args.v1z l in
+    let x2 = lane_f64 known.args.v2x l in
+    let y2 = lane_f64 known.args.v2y l in
+    let z2 = lane_f64 known.args.v2z l in
+    let r1 = lane_f64 known.args.rf1 l in
+    let r2 = lane_f64 known.args.rf2 l in
+
+    -- Splats
+    let hhalf : lane_f64 known.splat-vhalf.result l ≡ half64 =
+        ap (λ xs. lane_f64 xs l) known.splat-vhalf.ensures.value
+        ∙ get_or_replicate 4 half64 canonical_nan l hl in
+    let hone : lane_f64 known.splat-vone.result l ≡ one64 =
+        ap (λ xs. lane_f64 xs l) known.splat-vone.ensures.value
+        ∙ get_or_replicate 4 one64 canonical_nan l hl in
+    let htwo : lane_f64 known.splat-vtwo.result l ≡ two64 =
+        ap (λ xs. lane_f64 xs l) known.splat-vtwo.ensures.value
+        ∙ get_or_replicate 4 two64 canonical_nan l hl in
+    let h2pi : lane_f64 known.splat-vtwo_pi.result l ≡ two_pi64 =
+        ap (λ xs. lane_f64 xs l) known.splat-vtwo_pi.ensures.value
+        ∙ get_or_replicate 4 two_pi64 canonical_nan l hl in
+
+    -- dx, dy, dz, vr2, vr
+    let hdx = simd_sub64_cc known.args.v1x known.args.v2x known.sub-dx.result l known.sub-dx.ensures.value omega omega
+        ∙ sub-canon-l binary64 x1 (canonicalize x2) ∙ sub-canon-r binary64 x1 x2 in
+    let hdy = simd_sub64_cc known.args.v1y known.args.v2y known.sub-dy.result l known.sub-dy.ensures.value omega omega
+        ∙ sub-canon-l binary64 y1 (canonicalize y2) ∙ sub-canon-r binary64 y1 y2 in
+    let hdz = simd_sub64_cc known.args.v1z known.args.v2z known.sub-dz.result l known.sub-dz.ensures.value omega omega
+        ∙ sub-canon-l binary64 z1 (canonicalize z2) ∙ sub-canon-r binary64 z1 z2 in
+    let hdx2 = simd_mul64_cc known.sub-dx.result known.sub-dx.result known.mul.result l known.mul.ensures.value omega omega in
+    let hdy2 = simd_mul64_cc known.sub-dy.result known.sub-dy.result known.mul-2.result l known.mul-2.ensures.value omega omega in
+    let hxy2 = simd_add64_cc known.mul.result known.mul-2.result known.add.result l known.add.ensures.value omega omega in
+    let hdz2 = simd_mul64_cc known.sub-dz.result known.sub-dz.result known.mul-3.result l known.mul-3.ensures.value omega omega in
+    let hvr2 = simd_add64_cc known.add.result known.mul-3.result known.add-vr2.result l known.add-vr2.ensures.value omega omega in
+    let hvr_raw = simd_sqrt64 known.add-vr2.result known.sqrt-vr.result l known.sqrt-vr.ensures.value omega
+        ∙ sym (sqrt-canon binary64 (lane_f64 known.add-vr2.result l)) in
+    let hvr : clane_f64 known.sqrt-vr.result l ≡ vhs_vr x1 y1 z1 x2 y2 z2 =
+        grind_qf only (hdx, hdy, hdz, hdx2, hdy2, hxy2, hdz2, hvr2, hvr_raw) in
+
+    -- Center-of-mass velocities
+    let hsx = simd_add64_cc known.args.v1x known.args.v2x known.add-2.result l known.add-2.ensures.value omega omega
+        ∙ add-canon-l binary64 x1 (canonicalize x2) ∙ add-canon-r binary64 x1 x2 in
+    let hucmf : clane_f64 known.mul-ucmf.result l ≡ vhs_cm x1 x2 =
+        simd_mul64_cr known.add-2.result known.splat-vhalf.result known.mul-ucmf.result l known.mul-ucmf.ensures.value omega omega
+        ∙ ap (λ a. mul binary64 a (lane_f64 known.splat-vhalf.result l)) hsx
+        ∙ ap (mul binary64 (add binary64 x1 x2)) hhalf in
+    let hsy = simd_add64_cc known.args.v1y known.args.v2y known.add-3.result l known.add-3.ensures.value omega omega
+        ∙ add-canon-l binary64 y1 (canonicalize y2) ∙ add-canon-r binary64 y1 y2 in
+    let hvcmf : clane_f64 known.mul-vcmf.result l ≡ vhs_cm y1 y2 =
+        simd_mul64_cr known.add-3.result known.splat-vhalf.result known.mul-vcmf.result l known.mul-vcmf.ensures.value omega omega
+        ∙ ap (λ a. mul binary64 a (lane_f64 known.splat-vhalf.result l)) hsy
+        ∙ ap (mul binary64 (add binary64 y1 y2)) hhalf in
+    let hsz = simd_add64_cc known.args.v1z known.args.v2z known.add-4.result l known.add-4.ensures.value omega omega
+        ∙ add-canon-l binary64 z1 (canonicalize z2) ∙ add-canon-r binary64 z1 z2 in
+    let hwcmf : clane_f64 known.mul-wcmf.result l ≡ vhs_cm z1 z2 =
+        simd_mul64_cr known.add-4.result known.splat-vhalf.result known.mul-wcmf.result l known.mul-wcmf.ensures.value omega omega
+        ∙ ap (λ a. mul binary64 a (lane_f64 known.splat-vhalf.result l)) hsz
+        ∙ ap (mul binary64 (add binary64 z1 z2)) hhalf in
+
+    -- cos_x, sin_x
+    let h2r1 = simd_mul64 known.splat-vtwo.result known.args.rf1 known.mul-4.result l known.mul-4.ensures.value omega omega
+        ∙ ap (λ a. mul binary64 a r1) htwo in
+    let hcos_x : clane_f64 known.sub-cos_x.result l ≡ vhs_cos_x r1 =
+        simd_sub64_cr known.mul-4.result known.splat-vone.result known.sub-cos_x.result l known.sub-cos_x.ensures.value omega omega
+        ∙ ap (λ a. sub binary64 a (lane_f64 known.splat-vone.result l)) h2r1
+        ∙ ap (sub binary64 (mul binary64 two64 r1)) hone in
+    let hcos2 = simd_mul64_cc known.sub-cos_x.result known.sub-cos_x.result known.mul-5.result l known.mul-5.ensures.value omega omega in
+    let homc2 = simd_sub64_rc known.splat-vone.result known.mul-5.result known.sub.result l known.sub.ensures.value omega omega in
+    let hsin_x_raw = simd_sqrt64 known.sub.result known.sqrt-sin_x.result l known.sqrt-sin_x.ensures.value omega
+        ∙ sym (sqrt-canon binary64 (lane_f64 known.sub.result l)) in
+    let hsin_x : clane_f64 known.sqrt-sin_x.result l ≡ vhs_sin_x r1 =
+        grind_qf only (hone, hcos_x, hcos2, homc2, hsin_x_raw) in
+
+    -- eps, cos(eps), sin(eps)
+    let heps : clane_f64 known.mul-eps.result l ≡ mul binary64 r2 two_pi64 =
+        simd_mul64 known.args.rf2 known.splat-vtwo_pi.result known.mul-eps.result l known.mul-eps.ensures.value omega omega
+        ∙ ap (mul binary64 r2) h2pi in
+    let hcos_lane = known.cos-cos_eps.ensures.same.1 l omega in
+    let hcos_eps : clane_f64 known.cos-cos_eps.result l ≡ trig_cos (mul binary64 r2 two_pi64) =
+        ap canonicalize (get_or_in_bounds known.cos-cos_eps.result l canonical_nan f64_zero omega)
+        ∙ hcos_lane
+        ∙ ap trig_cos (get_or_in_bounds known.mul-eps.result l f64_zero canonical_nan omega)
+        ∙ sym (trig_cos_canon (lane_f64 known.mul-eps.result l))
+        ∙ ap trig_cos heps in
+    let hsin_lane = known.sin-sin_eps.ensures.same.1 l omega in
+    let hsin_eps : clane_f64 known.sin-sin_eps.result l ≡ trig_sin (mul binary64 r2 two_pi64) =
+        ap canonicalize (get_or_in_bounds known.sin-sin_eps.result l canonical_nan f64_zero omega)
+        ∙ hsin_lane
+        ∙ ap trig_sin (get_or_in_bounds known.mul-eps.result l f64_zero canonical_nan omega)
+        ∙ sym (trig_sin_canon (lane_f64 known.mul-eps.result l))
+        ∙ ap trig_sin heps in
+
+    -- ua, vr_sin, vb, wc, half*
+    let hua = simd_mul64_cc known.sqrt-vr.result known.sub-cos_x.result known.mul-ua.result l known.mul-ua.ensures.value omega omega in
+    let hvrs = simd_mul64_cc known.sqrt-vr.result known.sqrt-sin_x.result known.mul-vr_sin.result l known.mul-vr_sin.ensures.value omega omega in
+    let hvb = simd_mul64_cc known.mul-vr_sin.result known.cos-cos_eps.result known.mul-vb.result l known.mul-vb.ensures.value omega omega in
+    let hwc = simd_mul64_cc known.mul-vr_sin.result known.sin-sin_eps.result known.mul-wc.result l known.mul-wc.ensures.value omega omega in
+    let hhua = simd_mul64_rc known.splat-vhalf.result known.mul-ua.result known.mul-hua.result l known.mul-hua.ensures.value omega omega in
+    let hhvb = simd_mul64_rc known.splat-vhalf.result known.mul-vb.result known.mul-hvb.result l known.mul-hvb.ensures.value omega omega in
+    let hhwc = simd_mul64_rc known.splat-vhalf.result known.mul-wc.result known.mul-hwc.result l known.mul-hwc.ensures.value omega omega in
+
+    -- Final 6 outputs
+    let ho1x = simd_add64_cc known.mul-ucmf.result known.mul-hua.result known.add-5.result l known.add-5.ensures.value omega omega in
+    let ho1y = simd_add64_cc known.mul-vcmf.result known.mul-hvb.result known.add-6.result l known.add-6.ensures.value omega omega in
+    let ho1z = simd_add64_cc known.mul-wcmf.result known.mul-hwc.result known.add-7.result l known.add-7.ensures.value omega omega in
+    let ho2x = simd_sub64_cc known.mul-ucmf.result known.mul-hua.result known.sub-2.result l known.sub-2.ensures.value omega omega in
+    let ho2y = simd_sub64_cc known.mul-vcmf.result known.mul-hvb.result known.sub-3.result l known.sub-3.ensures.value omega omega in
+    let ho2z = simd_sub64_cc known.mul-wcmf.result known.mul-hwc.result known.sub-4.result l known.sub-4.ensures.value omega omega in
+
+    ( grind_qf only (hhalf, hvr, hucmf, hcos_x, hua, hhua, ho1x)
+    , grind_qf only (hhalf, hvr, hvcmf, hsin_x, hcos_eps, hvrs, hvb, hhvb, ho1y)
+    , grind_qf only (hhalf, hvr, hwcmf, hsin_x, hsin_eps, hvrs, hwc, hhwc, ho1z)
+    , grind_qf only (hhalf, hvr, hucmf, hcos_x, hua, hhua, ho2x)
+    , grind_qf only (hhalf, hvr, hvcmf, hsin_x, hcos_eps, hvrs, hvb, hhvb, ho2y)
+    , grind_qf only (hhalf, hvr, hwcmf, hsin_x, hsin_eps, hvrs, hwc, hhwc, ho2z)
+    )
+
+-- ============================================================================
+-- 2. VHS scatter loop preservation proofs (base, opt main, opt tail)
+-- ============================================================================
+
+pub vhs_scatter_f64_batch_base-vhs_base-preserved {𝓁} : needs.vhs_scatter_f64_batch_base-vhs_base-preserved-goal {𝓁}
+vhs_scatter_f64_batch_base-vhs_base-preserved known =
+    let i = known.vhs_base.i in
+    let n = known.len-n.result in
+    let prev = known.vhs_base.invariant.7 in
+    let r = known.vhs_scatter_scalar-o1x.result in
+    ( omega
+    , set_len known.vhs_base.v1x_out i r.0 n omega
+    , set_len known.vhs_base.v1y_out i r.1 n omega
+    , set_len known.vhs_base.v1z_out i r.2 n omega
+    , set_len known.vhs_base.v2x_out i r.3 n omega
+    , set_len known.vhs_base.v2y_out i r.4 n omega
+    , set_len known.vhs_base.v2z_out i r.5 n omega
+    , λ k hlt.
+        let c : (k < i) ⊎ (k ≡ i) = omega in
+        elim c [
+          | inl lt_i ↦
+              let s1 = ap canonicalize (set_lane_ne known.vhs_base.v1x_out i k r.0 lt_i omega) in
+              let s2 = ap canonicalize (set_lane_ne known.vhs_base.v1y_out i k r.1 lt_i omega) in
+              let s3 = ap canonicalize (set_lane_ne known.vhs_base.v1z_out i k r.2 lt_i omega) in
+              let s4 = ap canonicalize (set_lane_ne known.vhs_base.v2x_out i k r.3 lt_i omega) in
+              let s5 = ap canonicalize (set_lane_ne known.vhs_base.v2y_out i k r.4 lt_i omega) in
+              let s6 = ap canonicalize (set_lane_ne known.vhs_base.v2z_out i k r.5 lt_i omega) in
+              let p = prev k lt_i in
+              (s1 ∙ p.0, s2 ∙ p.1, s3 ∙ p.2, s4 ∙ p.3, s5 ∙ p.4, s6 ∙ p.5)
+          | inr eq_i ↦
+              let e = known.vhs_scatter_scalar-o1x.ensures.value in
+              let e1 = elem_lane_f64_rec known.args.v1x_in.now i known.element-v1x_in.value known.element-v1x_in.is in
+              let e2 = elem_lane_f64_rec known.args.v1y_in.now i known.element-v1y_in.value known.element-v1y_in.is in
+              let e3 = elem_lane_f64_rec known.args.v1z_in.now i known.element-v1z_in.value known.element-v1z_in.is in
+              let e4 = elem_lane_f64_rec known.args.v2x_in.now i known.element-v2x_in.value known.element-v2x_in.is in
+              let e5 = elem_lane_f64_rec known.args.v2y_in.now i known.element-v2y_in.value known.element-v2y_in.is in
+              let e6 = elem_lane_f64_rec known.args.v2z_in.now i known.element-v2z_in.value known.element-v2z_in.is in
+              let e7 = elem_lane_f64_rec known.args.rf1.now i known.element-rf1.value known.element-rf1.is in
+              let e8 = elem_lane_f64_rec known.args.rf2.now i known.element-rf2.value known.element-rf2.is in
+              let s1 = ap (clane_f64 (set known.vhs_base.v1x_out i r.0)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_base.v1x_out i r.0 omega) in
+              let s2 = ap (clane_f64 (set known.vhs_base.v1y_out i r.1)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_base.v1y_out i r.1 omega) in
+              let s3 = ap (clane_f64 (set known.vhs_base.v1z_out i r.2)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_base.v1z_out i r.2 omega) in
+              let s4 = ap (clane_f64 (set known.vhs_base.v2x_out i r.3)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_base.v2x_out i r.3 omega) in
+              let s5 = ap (clane_f64 (set known.vhs_base.v2y_out i r.4)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_base.v2y_out i r.4 omega) in
+              let s6 = ap (clane_f64 (set known.vhs_base.v2z_out i r.5)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_base.v2z_out i r.5 omega) in
+              ( grind_qf only (eq_i, s1, e, e1, e2, e3, e4, e5, e6, e7)
+              , grind_qf only (eq_i, s2, e, e1, e2, e3, e4, e5, e6, e7, e8)
+              , grind_qf only (eq_i, s3, e, e1, e2, e3, e4, e5, e6, e7, e8)
+              , grind_qf only (eq_i, s4, e, e1, e2, e3, e4, e5, e6, e7)
+              , grind_qf only (eq_i, s5, e, e1, e2, e3, e4, e5, e6, e7, e8)
+              , grind_qf only (eq_i, s6, e, e1, e2, e3, e4, e5, e6, e7, e8)
+              )
+        ])
+
+pub vhs_scatter_f64_batch_opt-vhs_opt_main-preserved {𝓁} : needs.vhs_scatter_f64_batch_opt-vhs_opt_main-preserved-goal {𝓁}
+vhs_scatter_f64_batch_opt-vhs_opt_main-preserved known =
+    let i = known.vhs_opt_main.i in
+    let prev = known.vhs_opt_main.invariant.7 in
+    (omega, omega, omega, omega, omega, omega, omega, λ k hlt.
+        let c : (k < i) ⊎ (i ≤ k) = omega in
+        elim c [
+          | inl lt_i ↦
+              let p = prev k lt_i in
+              ( ap canonicalize (known.store_f64x4.ensures.before k lt_i) ∙ p.0
+              , ap canonicalize (known.store_f64x4-2.ensures.before k lt_i) ∙ p.1
+              , ap canonicalize (known.store_f64x4-3.ensures.before k lt_i) ∙ p.2
+              , ap canonicalize (known.store_f64x4-4.ensures.before k lt_i) ∙ p.3
+              , ap canonicalize (known.store_f64x4-5.ensures.before k lt_i) ∙ p.4
+              , ap canonicalize (known.store_f64x4-6.ensures.before k lt_i) ∙ p.5
+              )
+          | inr ge_i ↦
+              let l = k - i in
+              let hl : l < 4 = omega in
+              let hk : i + l ≡ k = omega only ge_i in
+              let hs1 = ap (clane_f64 known.borrow-store_f64x4.new) (sym hk) ∙ ap canonicalize (known.store_f64x4.ensures.inside l hl) in
+              let hs2 = ap (clane_f64 known.borrow-store_f64x4-2.new) (sym hk) ∙ ap canonicalize (known.store_f64x4-2.ensures.inside l hl) in
+              let hs3 = ap (clane_f64 known.borrow-store_f64x4-3.new) (sym hk) ∙ ap canonicalize (known.store_f64x4-3.ensures.inside l hl) in
+              let hs4 = ap (clane_f64 known.borrow-store_f64x4-4.new) (sym hk) ∙ ap canonicalize (known.store_f64x4-4.ensures.inside l hl) in
+              let hs5 = ap (clane_f64 known.borrow-store_f64x4-5.new) (sym hk) ∙ ap canonicalize (known.store_f64x4-5.ensures.inside l hl) in
+              let hs6 = ap (clane_f64 known.borrow-store_f64x4-6.new) (sym hk) ∙ ap canonicalize (known.store_f64x4-6.ensures.inside l hl) in
+              let hm = known.vhs_scatter_f64x4-o1x.ensures.value l hl in
+              let l1 = known.load_f64x4.ensures.value l hl ∙ ap (lane_f64 known.args.v1x_in.now) hk in
+              let l2 = known.load_f64x4-2.ensures.value l hl ∙ ap (lane_f64 known.args.v1y_in.now) hk in
+              let l3 = known.load_f64x4-3.ensures.value l hl ∙ ap (lane_f64 known.args.v1z_in.now) hk in
+              let l4 = known.load_f64x4-4.ensures.value l hl ∙ ap (lane_f64 known.args.v2x_in.now) hk in
+              let l5 = known.load_f64x4-5.ensures.value l hl ∙ ap (lane_f64 known.args.v2y_in.now) hk in
+              let l6 = known.load_f64x4-6.ensures.value l hl ∙ ap (lane_f64 known.args.v2z_in.now) hk in
+              let l7 = known.load_f64x4-7.ensures.value l hl ∙ ap (lane_f64 known.args.rf1.now) hk in
+              let l8 = known.load_f64x4-8.ensures.value l hl ∙ ap (lane_f64 known.args.rf2.now) hk in
+              ( grind_qf only (hs1, hm, l1, l2, l3, l4, l5, l6, l7)
+              , grind_qf only (hs2, hm, l1, l2, l3, l4, l5, l6, l7, l8)
+              , grind_qf only (hs3, hm, l1, l2, l3, l4, l5, l6, l7, l8)
+              , grind_qf only (hs4, hm, l1, l2, l3, l4, l5, l6, l7)
+              , grind_qf only (hs5, hm, l1, l2, l3, l4, l5, l6, l7, l8)
+              , grind_qf only (hs6, hm, l1, l2, l3, l4, l5, l6, l7, l8)
+              )
+        ])
+
+pub vhs_scatter_f64_batch_opt-vhs_opt_tail-preserved {𝓁} : needs.vhs_scatter_f64_batch_opt-vhs_opt_tail-preserved-goal {𝓁}
+vhs_scatter_f64_batch_opt-vhs_opt_tail-preserved known =
+    let i = known.vhs_opt_tail.i in
+    let n = known.len-n.result in
+    let prev = known.vhs_opt_tail.invariant.7 in
+    let r = known.vhs_scatter_scalar-o1x.result in
+    ( omega
+    , set_len known.vhs_opt_tail.v1x_out i r.0 n omega
+    , set_len known.vhs_opt_tail.v1y_out i r.1 n omega
+    , set_len known.vhs_opt_tail.v1z_out i r.2 n omega
+    , set_len known.vhs_opt_tail.v2x_out i r.3 n omega
+    , set_len known.vhs_opt_tail.v2y_out i r.4 n omega
+    , set_len known.vhs_opt_tail.v2z_out i r.5 n omega
+    , λ k hlt.
+        let c : (k < i) ⊎ (k ≡ i) = omega in
+        elim c [
+          | inl lt_i ↦
+              let s1 = ap canonicalize (set_lane_ne known.vhs_opt_tail.v1x_out i k r.0 lt_i omega) in
+              let s2 = ap canonicalize (set_lane_ne known.vhs_opt_tail.v1y_out i k r.1 lt_i omega) in
+              let s3 = ap canonicalize (set_lane_ne known.vhs_opt_tail.v1z_out i k r.2 lt_i omega) in
+              let s4 = ap canonicalize (set_lane_ne known.vhs_opt_tail.v2x_out i k r.3 lt_i omega) in
+              let s5 = ap canonicalize (set_lane_ne known.vhs_opt_tail.v2y_out i k r.4 lt_i omega) in
+              let s6 = ap canonicalize (set_lane_ne known.vhs_opt_tail.v2z_out i k r.5 lt_i omega) in
+              let p = prev k lt_i in
+              (s1 ∙ p.0, s2 ∙ p.1, s3 ∙ p.2, s4 ∙ p.3, s5 ∙ p.4, s6 ∙ p.5)
+          | inr eq_i ↦
+              let e = known.vhs_scatter_scalar-o1x.ensures.value in
+              let e1 = elem_lane_f64_rec known.args.v1x_in.now i known.element-v1x_in.value known.element-v1x_in.is in
+              let e2 = elem_lane_f64_rec known.args.v1y_in.now i known.element-v1y_in.value known.element-v1y_in.is in
+              let e3 = elem_lane_f64_rec known.args.v1z_in.now i known.element-v1z_in.value known.element-v1z_in.is in
+              let e4 = elem_lane_f64_rec known.args.v2x_in.now i known.element-v2x_in.value known.element-v2x_in.is in
+              let e5 = elem_lane_f64_rec known.args.v2y_in.now i known.element-v2y_in.value known.element-v2y_in.is in
+              let e6 = elem_lane_f64_rec known.args.v2z_in.now i known.element-v2z_in.value known.element-v2z_in.is in
+              let e7 = elem_lane_f64_rec known.args.rf1.now i known.element-rf1.value known.element-rf1.is in
+              let e8 = elem_lane_f64_rec known.args.rf2.now i known.element-rf2.value known.element-rf2.is in
+              let s1 = ap (clane_f64 (set known.vhs_opt_tail.v1x_out i r.0)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_opt_tail.v1x_out i r.0 omega) in
+              let s2 = ap (clane_f64 (set known.vhs_opt_tail.v1y_out i r.1)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_opt_tail.v1y_out i r.1 omega) in
+              let s3 = ap (clane_f64 (set known.vhs_opt_tail.v1z_out i r.2)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_opt_tail.v1z_out i r.2 omega) in
+              let s4 = ap (clane_f64 (set known.vhs_opt_tail.v2x_out i r.3)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_opt_tail.v2x_out i r.3 omega) in
+              let s5 = ap (clane_f64 (set known.vhs_opt_tail.v2y_out i r.4)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_opt_tail.v2y_out i r.4 omega) in
+              let s6 = ap (clane_f64 (set known.vhs_opt_tail.v2z_out i r.5)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.vhs_opt_tail.v2z_out i r.5 omega) in
+              ( grind_qf only (eq_i, s1, e, e1, e2, e3, e4, e5, e6, e7)
+              , grind_qf only (eq_i, s2, e, e1, e2, e3, e4, e5, e6, e7, e8)
+              , grind_qf only (eq_i, s3, e, e1, e2, e3, e4, e5, e6, e7, e8)
+              , grind_qf only (eq_i, s4, e, e1, e2, e3, e4, e5, e6, e7)
+              , grind_qf only (eq_i, s5, e, e1, e2, e3, e4, e5, e6, e7, e8)
+              , grind_qf only (eq_i, s6, e, e1, e2, e3, e4, e5, e6, e7, e8)
+              )
+        ])
+
+-- ============================================================================
+-- 3. Ballistic push SIMD lane equivalence proof
+-- ============================================================================
+
+pub push_axis_f64x4-returns {𝓁} : needs.push_axis_f64x4-returns-goal {𝓁}
+push_axis_f64x4-returns known l hl =
+    let x = lane_f64 known.args.vx l in
+    let v = lane_f64 known.args.vv l in
+    let b = lane_f64 known.args.vbox l in
+    let d = lane_f64 known.args.vdt l in
+    let xp_s = push_xp x v d in
+
+    let hzero : lane_f64 known.splat-vzero.result l ≡ zero64 =
+        ap (λ xs. lane_f64 xs l) known.splat-vzero.ensures.value
+        ∙ get_or_replicate 4 zero64 canonical_nan l hl in
+    let hdtv = simd_mul64 known.args.vdt known.args.vv known.mul.result l known.mul.ensures.value omega omega in
+    let hxp : clane_f64 known.add-xp.result l ≡ xp_s =
+        simd_add64_rc known.args.vx known.mul.result known.add-xp.result l known.add-xp.ensures.value omega omega
+        ∙ ap (add binary64 x) hdtv in
+
+    -- Masks lo = (xp < 0), hi = (box_len <= xp), refl = lo | hi
+    let hlen_lo : l < length (bools known.simd_lt-lo.result) =
+        omega only (ap length known.simd_lt-lo.ensures.value, length-zip_with lt known.add-xp.result known.splat-vzero.result, known.add-xp.range-length, known.splat-vzero.range-length, hl) in
+    let hlen_hi : l < length (bools known.simd_ge-hi.result) =
+        omega only (ap length known.simd_ge-hi.ensures.value, length-zip_with le known.args.vbox known.add-xp.result, known.ranges.vbox-length, known.add-xp.range-length, hl) in
+    let hlen_refl : l < length (bools known.bitor-refl.result) =
+        omega only (ap length known.bitor-refl.ensures.value, length-zip_with either (bools known.simd_lt-lo.result) (bools known.simd_ge-hi.result), hlen_lo, hlen_hi) in
+    let hlo : get_or (bools known.simd_lt-lo.result) l false ≡ lt xp_s zero64 =
+        simd_lt64 known.add-xp.result known.splat-vzero.result known.simd_lt-lo.result l known.simd_lt-lo.ensures.value omega omega
+        ∙ sym (lt_canon_l (lane_f64 known.add-xp.result l) (lane_f64 known.splat-vzero.result l))
+        ∙ ap (λ a. lt a (lane_f64 known.splat-vzero.result l)) hxp
+        ∙ ap (lt xp_s) hzero in
+    let hhi : get_or (bools known.simd_ge-hi.result) l false ≡ le b xp_s =
+        simd_le64 known.args.vbox known.add-xp.result known.simd_ge-hi.result l known.simd_ge-hi.ensures.value omega omega
+        ∙ sym (le_canon_r b (lane_f64 known.add-xp.result l))
+        ∙ ap (le b) hxp in
+    let hrefl : get_or (bools known.bitor-refl.result) l false ≡ (lt xp_s zero64 || le b xp_s) =
+        simd_bitor_lane known.simd_lt-lo.result known.simd_ge-hi.result known.bitor-refl.result l known.bitor-refl.ensures.value hlen_lo hlen_hi
+        ∙ ap (λ a. a || get_or (bools known.simd_ge-hi.result) l false) hlo
+        ∙ ap (λ c. lt xp_s zero64 || c) hhi in
+
+    -- Reflected positions xp_lo and xp_hi
+    let hneg_xp = simd_sub64_rc known.splat-vzero.result known.add-xp.result known.sub.result l known.sub.ensures.value omega omega
+        ∙ ap (λ a. sub binary64 a (clane_f64 known.add-xp.result l)) hzero
+        ∙ ap (sub binary64 zero64) hxp in
+    let hxp_lo : clane_f64 known.add-xp_lo.result l ≡ add binary64 zero64 (sub binary64 zero64 xp_s) =
+        simd_add64_rc known.splat-vzero.result known.sub.result known.add-xp_lo.result l known.add-xp_lo.ensures.value omega omega
+        ∙ ap (λ a. add binary64 a (clane_f64 known.sub.result l)) hzero
+        ∙ ap (add binary64 zero64) hneg_xp in
+    let hxmb = simd_sub64_cr known.add-xp.result known.args.vbox known.sub-2.result l known.sub-2.ensures.value omega omega
+        ∙ ap (λ a. sub binary64 a b) hxp in
+    let hxp_hi : clane_f64 known.sub-xp_hi.result l ≡ sub binary64 b (sub binary64 xp_s b) =
+        simd_sub64_rc known.args.vbox known.sub-2.result known.sub-xp_hi.result l known.sub-xp_hi.ensures.value omega omega
+        ∙ ap (sub binary64 b) hxmb in
+
+    -- Select x_out and v_out
+    let hmid = simd_select64 known.simd_ge-hi.result known.sub-xp_hi.result known.add-xp.result known.select-xp_mid.result l known.select-xp_mid.ensures.value hlen_hi omega omega in
+    let hxout = simd_select64 known.simd_lt-lo.result known.add-xp_lo.result known.select-xp_mid.result known.select-x_out.result l known.select-x_out.ensures.value hlen_lo omega omega in
+    let hneg_v = simd_neg64 known.args.vv known.neg.result l known.neg.ensures.value omega in
+    let hvout = simd_select64 known.bitor-refl.result known.neg.result known.args.vv known.select-v_out.result l known.select-v_out.ensures.value hlen_refl omega omega in
+
+    ( grind_qf only (hxp, hlo, hhi, hxp_lo, hxp_hi, hmid, hxout)
+    , grind_qf only (hrefl, hneg_v, hvout)
+    )
+
+-- ============================================================================
+-- 4. Ballistic push loop preservation proofs (base, opt main, opt tail)
+-- ============================================================================
+
+pub ballistic_push_f64_batch_base-push_base-preserved {𝓁} : needs.ballistic_push_f64_batch_base-push_base-preserved-goal {𝓁}
+ballistic_push_f64_batch_base-push_base-preserved known =
+    let i = known.push_base.i in
+    let n = known.len-n.result in
+    let prev = known.push_base.invariant.7 in
+    let rx = known.push_axis_scalar-ox.result in
+    let ry = known.push_axis_scalar-oy.result in
+    let rz = known.push_axis_scalar-oz.result in
+    ( omega
+    , set_len known.push_base.x_out i rx.0 n omega
+    , set_len known.push_base.y_out i ry.0 n omega
+    , set_len known.push_base.z_out i rz.0 n omega
+    , set_len known.push_base.vx_out i rx.1 n omega
+    , set_len known.push_base.vy_out i ry.1 n omega
+    , set_len known.push_base.vz_out i rz.1 n omega
+    , λ k hlt.
+        let c : (k < i) ⊎ (k ≡ i) = omega in
+        elim c [
+          | inl lt_i ↦
+              let s1 = ap canonicalize (set_lane_ne known.push_base.x_out i k rx.0 lt_i omega) in
+              let s2 = ap canonicalize (set_lane_ne known.push_base.y_out i k ry.0 lt_i omega) in
+              let s3 = ap canonicalize (set_lane_ne known.push_base.z_out i k rz.0 lt_i omega) in
+              let s4 = set_lane_ne known.push_base.vx_out i k rx.1 lt_i omega in
+              let s5 = set_lane_ne known.push_base.vy_out i k ry.1 lt_i omega in
+              let s6 = set_lane_ne known.push_base.vz_out i k rz.1 lt_i omega in
+              let p = prev k lt_i in
+              (s1 ∙ p.0, s2 ∙ p.1, s3 ∙ p.2, s4 ∙ p.3, s5 ∙ p.4, s6 ∙ p.5)
+          | inr eq_i ↦
+              let ex = known.push_axis_scalar-ox.ensures.value in
+              let ey = known.push_axis_scalar-oy.ensures.value in
+              let ez = known.push_axis_scalar-oz.ensures.value in
+              let e1 = elem_lane_f64_rec known.args.x_in.now i known.element-x_in.value known.element-x_in.is in
+              let e2 = elem_lane_f64_rec known.args.vx_in.now i known.element-vx_in.value known.element-vx_in.is in
+              let e3 = elem_lane_f64_rec known.args.y_in.now i known.element-y_in.value known.element-y_in.is in
+              let e4 = elem_lane_f64_rec known.args.vy_in.now i known.element-vy_in.value known.element-vy_in.is in
+              let e5 = elem_lane_f64_rec known.args.z_in.now i known.element-z_in.value known.element-z_in.is in
+              let e6 = elem_lane_f64_rec known.args.vz_in.now i known.element-vz_in.value known.element-vz_in.is in
+              let s1 = ap (clane_f64 (set known.push_base.x_out i rx.0)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.push_base.x_out i rx.0 omega) in
+              let s2 = ap (clane_f64 (set known.push_base.y_out i ry.0)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.push_base.y_out i ry.0 omega) in
+              let s3 = ap (clane_f64 (set known.push_base.z_out i rz.0)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.push_base.z_out i rz.0 omega) in
+              let s4 = ap (lane_f64 (set known.push_base.vx_out i rx.1)) eq_i
+                  ∙ set_lane_eq known.push_base.vx_out i rx.1 omega in
+              let s5 = ap (lane_f64 (set known.push_base.vy_out i ry.1)) eq_i
+                  ∙ set_lane_eq known.push_base.vy_out i ry.1 omega in
+              let s6 = ap (lane_f64 (set known.push_base.vz_out i rz.1)) eq_i
+                  ∙ set_lane_eq known.push_base.vz_out i rz.1 omega in
+              ( grind_qf only (eq_i, s1, ex, e1, e2)
+              , grind_qf only (eq_i, s2, ey, e3, e4)
+              , grind_qf only (eq_i, s3, ez, e5, e6)
+              , grind_qf only (eq_i, s4, ex, e1, e2)
+              , grind_qf only (eq_i, s5, ey, e3, e4)
+              , grind_qf only (eq_i, s6, ez, e5, e6)
+              )
+        ])
+
+pub ballistic_push_f64_batch_opt-push_opt_main-preserved {𝓁} : needs.ballistic_push_f64_batch_opt-push_opt_main-preserved-goal {𝓁}
+ballistic_push_f64_batch_opt-push_opt_main-preserved known =
+    let i = known.push_opt_main.i in
+    let prev = known.push_opt_main.invariant.7 in
+    (omega, omega, omega, omega, omega, omega, omega, λ k hlt.
+        let c : (k < i) ⊎ (i ≤ k) = omega in
+        elim c [
+          | inl lt_i ↦
+              let p = prev k lt_i in
+              ( ap canonicalize (known.store_f64x4.ensures.before k lt_i) ∙ p.0
+              , ap canonicalize (known.store_f64x4-2.ensures.before k lt_i) ∙ p.1
+              , ap canonicalize (known.store_f64x4-3.ensures.before k lt_i) ∙ p.2
+              , known.store_f64x4-4.ensures.before k lt_i ∙ p.3
+              , known.store_f64x4-5.ensures.before k lt_i ∙ p.4
+              , known.store_f64x4-6.ensures.before k lt_i ∙ p.5
+              )
+          | inr ge_i ↦
+              let l = k - i in
+              let hl : l < 4 = omega in
+              let hk : i + l ≡ k = omega only ge_i in
+              let hbox : lane_f64 known.splat-vbox.result l ≡ known.args.box_len =
+                  ap (λ xs. lane_f64 xs l) known.splat-vbox.ensures.value
+                  ∙ get_or_replicate 4 known.args.box_len canonical_nan l hl in
+              let hdt : lane_f64 known.splat-vdt.result l ≡ known.args.dt =
+                  ap (λ xs. lane_f64 xs l) known.splat-vdt.ensures.value
+                  ∙ get_or_replicate 4 known.args.dt canonical_nan l hl in
+              let hs1 = ap (clane_f64 known.borrow-store_f64x4.new) (sym hk) ∙ ap canonicalize (known.store_f64x4.ensures.inside l hl) in
+              let hs2 = ap (clane_f64 known.borrow-store_f64x4-2.new) (sym hk) ∙ ap canonicalize (known.store_f64x4-2.ensures.inside l hl) in
+              let hs3 = ap (clane_f64 known.borrow-store_f64x4-3.new) (sym hk) ∙ ap canonicalize (known.store_f64x4-3.ensures.inside l hl) in
+              let hs4 = ap (lane_f64 known.borrow-store_f64x4-4.new) (sym hk) ∙ known.store_f64x4-4.ensures.inside l hl in
+              let hs5 = ap (lane_f64 known.borrow-store_f64x4-5.new) (sym hk) ∙ known.store_f64x4-5.ensures.inside l hl in
+              let hs6 = ap (lane_f64 known.borrow-store_f64x4-6.new) (sym hk) ∙ known.store_f64x4-6.ensures.inside l hl in
+              let hmx = known.push_axis_f64x4-ox.ensures.value l hl in
+              let hmy = known.push_axis_f64x4-oy.ensures.value l hl in
+              let hmz = known.push_axis_f64x4-oz.ensures.value l hl in
+              let l1 = known.load_f64x4.ensures.value l hl ∙ ap (lane_f64 known.args.x_in.now) hk in
+              let l2 = known.load_f64x4-2.ensures.value l hl ∙ ap (lane_f64 known.args.vx_in.now) hk in
+              let l3 = known.load_f64x4-3.ensures.value l hl ∙ ap (lane_f64 known.args.y_in.now) hk in
+              let l4 = known.load_f64x4-4.ensures.value l hl ∙ ap (lane_f64 known.args.vy_in.now) hk in
+              let l5 = known.load_f64x4-5.ensures.value l hl ∙ ap (lane_f64 known.args.z_in.now) hk in
+              let l6 = known.load_f64x4-6.ensures.value l hl ∙ ap (lane_f64 known.args.vz_in.now) hk in
+              ( grind_qf only (hs1, hmx, l1, l2, hbox, hdt)
+              , grind_qf only (hs2, hmy, l3, l4, hbox, hdt)
+              , grind_qf only (hs3, hmz, l5, l6, hbox, hdt)
+              , grind_qf only (hs4, hmx, l1, l2, hbox, hdt)
+              , grind_qf only (hs5, hmy, l3, l4, hbox, hdt)
+              , grind_qf only (hs6, hmz, l5, l6, hbox, hdt)
+              )
+        ])
+
+pub ballistic_push_f64_batch_opt-push_opt_tail-preserved {𝓁} : needs.ballistic_push_f64_batch_opt-push_opt_tail-preserved-goal {𝓁}
+ballistic_push_f64_batch_opt-push_opt_tail-preserved known =
+    let i = known.push_opt_tail.i in
+    let n = known.len-n.result in
+    let prev = known.push_opt_tail.invariant.7 in
+    let rx = known.push_axis_scalar-ox.result in
+    let ry = known.push_axis_scalar-oy.result in
+    let rz = known.push_axis_scalar-oz.result in
+    ( omega
+    , set_len known.push_opt_tail.x_out i rx.0 n omega
+    , set_len known.push_opt_tail.y_out i ry.0 n omega
+    , set_len known.push_opt_tail.z_out i rz.0 n omega
+    , set_len known.push_opt_tail.vx_out i rx.1 n omega
+    , set_len known.push_opt_tail.vy_out i ry.1 n omega
+    , set_len known.push_opt_tail.vz_out i rz.1 n omega
+    , λ k hlt.
+        let c : (k < i) ⊎ (k ≡ i) = omega in
+        elim c [
+          | inl lt_i ↦
+              let s1 = ap canonicalize (set_lane_ne known.push_opt_tail.x_out i k rx.0 lt_i omega) in
+              let s2 = ap canonicalize (set_lane_ne known.push_opt_tail.y_out i k ry.0 lt_i omega) in
+              let s3 = ap canonicalize (set_lane_ne known.push_opt_tail.z_out i k rz.0 lt_i omega) in
+              let s4 = set_lane_ne known.push_opt_tail.vx_out i k rx.1 lt_i omega in
+              let s5 = set_lane_ne known.push_opt_tail.vy_out i k ry.1 lt_i omega in
+              let s6 = set_lane_ne known.push_opt_tail.vz_out i k rz.1 lt_i omega in
+              let p = prev k lt_i in
+              (s1 ∙ p.0, s2 ∙ p.1, s3 ∙ p.2, s4 ∙ p.3, s5 ∙ p.4, s6 ∙ p.5)
+          | inr eq_i ↦
+              let ex = known.push_axis_scalar-ox.ensures.value in
+              let ey = known.push_axis_scalar-oy.ensures.value in
+              let ez = known.push_axis_scalar-oz.ensures.value in
+              let e1 = elem_lane_f64_rec known.args.x_in.now i known.element-x_in.value known.element-x_in.is in
+              let e2 = elem_lane_f64_rec known.args.vx_in.now i known.element-vx_in.value known.element-vx_in.is in
+              let e3 = elem_lane_f64_rec known.args.y_in.now i known.element-y_in.value known.element-y_in.is in
+              let e4 = elem_lane_f64_rec known.args.vy_in.now i known.element-vy_in.value known.element-vy_in.is in
+              let e5 = elem_lane_f64_rec known.args.z_in.now i known.element-z_in.value known.element-z_in.is in
+              let e6 = elem_lane_f64_rec known.args.vz_in.now i known.element-vz_in.value known.element-vz_in.is in
+              let s1 = ap (clane_f64 (set known.push_opt_tail.x_out i rx.0)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.push_opt_tail.x_out i rx.0 omega) in
+              let s2 = ap (clane_f64 (set known.push_opt_tail.y_out i ry.0)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.push_opt_tail.y_out i ry.0 omega) in
+              let s3 = ap (clane_f64 (set known.push_opt_tail.z_out i rz.0)) eq_i
+                  ∙ ap canonicalize (set_lane_eq known.push_opt_tail.z_out i rz.0 omega) in
+              let s4 = ap (lane_f64 (set known.push_opt_tail.vx_out i rx.1)) eq_i
+                  ∙ set_lane_eq known.push_opt_tail.vx_out i rx.1 omega in
+              let s5 = ap (lane_f64 (set known.push_opt_tail.vy_out i ry.1)) eq_i
+                  ∙ set_lane_eq known.push_opt_tail.vy_out i ry.1 omega in
+              let s6 = ap (lane_f64 (set known.push_opt_tail.vz_out i rz.1)) eq_i
+                  ∙ set_lane_eq known.push_opt_tail.vz_out i rz.1 omega in
+              ( grind_qf only (eq_i, s1, ex, e1, e2)
+              , grind_qf only (eq_i, s2, ey, e3, e4)
+              , grind_qf only (eq_i, s3, ez, e5, e6)
+              , grind_qf only (eq_i, s4, ex, e1, e2)
+              , grind_qf only (eq_i, s5, ey, e3, e4)
+              , grind_qf only (eq_i, s6, ez, e5, e6)
+              )
+        ])
+
+-- ============================================================================
+-- 5. Exact ℚ physics conservation & specular box-bounds theorems (0 axioms)
+-- ============================================================================
+
+two_mul_half_q : two_q *ℚ half_q ≡ 𝟙
+unfolding two_q half_q rat_computes
+two_mul_half_q = same _ _ refl
+
+vhs_momentum_axis_q : (a b u : ℚ) → vhs_v1_q a b u +ℚ vhs_v2_q a b u ≡ a +ℚ b
+vhs_momentum_axis_q a b u =
+    let s1 : vhs_v1_q a b u +ℚ vhs_v2_q a b u ≡ (a +ℚ b) *ℚ (two_q *ℚ half_q) =
+        ring (reify atom) unfold alike in tt in
+    let s2 : (a +ℚ b) *ℚ (two_q *ℚ half_q) ≡ (a +ℚ b) *ℚ 𝟙 =
+        ap (λ c. (a +ℚ b) *ℚ c) two_mul_half_q in
+    let s3 : (a +ℚ b) *ℚ 𝟙 ≡ a +ℚ b =
+        ring (reify atom) unfold alike in tt in
+    s1 ∙ s2 ∙ s3
+
+-- 5a. VHS elastic collision: exact ℚ momentum conservation.
+pub vhs_momentum_conserved_q :
+    (v1x v1y v1z v2x v2y v2z ua vb wc : ℚ)
+    → (vhs_v1_q v1x v2x ua +ℚ vhs_v2_q v1x v2x ua ≡ v1x +ℚ v2x)
+      × (vhs_v1_q v1y v2y vb +ℚ vhs_v2_q v1y v2y vb ≡ v1y +ℚ v2y)
+      × (vhs_v1_q v1z v2z wc +ℚ vhs_v2_q v1z v2z wc ≡ v1z +ℚ v2z)
+vhs_momentum_conserved_q v1x v1y v1z v2x v2y v2z ua vb wc =
+    ( vhs_momentum_axis_q v1x v2x ua
+    , vhs_momentum_axis_q v1y v2y vb
+    , vhs_momentum_axis_q v1z v2z wc
+    )
+
+-- 5b. VHS elastic collision: exact ℚ kinetic energy conservation.
+pub vhs_energy_conserved_q :
+    (v1x v1y v1z v2x v2y v2z ua vb wc : ℚ)
+    → norm_sq3_q ua vb wc ≡ norm_sq3_q (v1x -ℚ v2x) (v1y -ℚ v2y) (v1z -ℚ v2z)
+    → norm_sq3_q (vhs_v1_q v1x v2x ua) (vhs_v1_q v1y v2y vb) (vhs_v1_q v1z v2z wc)
+      +ℚ norm_sq3_q (vhs_v2_q v1x v2x ua) (vhs_v2_q v1y v2y vb) (vhs_v2_q v1z v2z wc)
+      ≡ norm_sq3_q v1x v1y v1z +ℚ norm_sq3_q v2x v2y v2z
+vhs_energy_conserved_q v1x v1y v1z v2x v2y v2z ua vb wc hrel =
+    let s_sum = norm_sq3_q (v1x +ℚ v2x) (v1y +ℚ v2y) (v1z +ℚ v2z) in
+    let s_diff = norm_sq3_q (v1x -ℚ v2x) (v1y -ℚ v2y) (v1z -ℚ v2z) in
+    let s_u = norm_sq3_q ua vb wc in
+    let s_e0 = norm_sq3_q v1x v1y v1z +ℚ norm_sq3_q v2x v2y v2z in
+    let s1 :
+        norm_sq3_q (vhs_v1_q v1x v2x ua) (vhs_v1_q v1y v2y vb) (vhs_v1_q v1z v2z wc)
+        +ℚ norm_sq3_q (vhs_v2_q v1x v2x ua) (vhs_v2_q v1y v2y vb) (vhs_v2_q v1z v2z wc)
+        ≡ ((two_q *ℚ half_q) *ℚ half_q) *ℚ (s_sum +ℚ s_u) =
+        ring (reify atom) unfold alike in tt in
+    let s2 :
+        ((two_q *ℚ half_q) *ℚ half_q) *ℚ (s_sum +ℚ s_u)
+        ≡ (𝟙 *ℚ half_q) *ℚ (s_sum +ℚ s_u) =
+        ap (λ c. (c *ℚ half_q) *ℚ (s_sum +ℚ s_u)) two_mul_half_q in
+    let s3 :
+        (𝟙 *ℚ half_q) *ℚ (s_sum +ℚ s_u)
+        ≡ half_q *ℚ (s_sum +ℚ s_diff) =
+        ap (λ d. (𝟙 *ℚ half_q) *ℚ (s_sum +ℚ d)) hrel
+        ∙ ring (reify atom) unfold alike in tt in
+    let s4 :
+        half_q *ℚ (s_sum +ℚ s_diff)
+        ≡ (two_q *ℚ half_q) *ℚ s_e0 =
+        ring (reify atom) unfold alike in tt in
+    let s5 : (two_q *ℚ half_q) *ℚ s_e0 ≡ s_e0 =
+        ap (λ c. c *ℚ s_e0) two_mul_half_q
+        ∙ ring (reify atom) unfold alike in tt in
+    s1 ∙ s2 ∙ s3 ∙ s4 ∙ s5
+
+-- 5c. VHS spherical parameterization: exact ℚ relative speed squared preservation.
+pub vhs_rel_speed_sq_preserved_q :
+    (vr cx sx ce se : ℚ)
+    → cx *ℚ cx +ℚ sx *ℚ sx ≡ 𝟙
+    → ce *ℚ ce +ℚ se *ℚ se ≡ 𝟙
+    → norm_sq3_q (vhs_ua_q vr cx) (vhs_vb_q vr sx ce) (vhs_wc_q vr sx se) ≡ vr *ℚ vr
+vhs_rel_speed_sq_preserved_q vr cx sx ce se hx he =
+    let s1 :
+        norm_sq3_q (vhs_ua_q vr cx) (vhs_vb_q vr sx ce) (vhs_wc_q vr sx se)
+        ≡ (vr *ℚ vr) *ℚ (cx *ℚ cx) +ℚ ((vr *ℚ vr) *ℚ (sx *ℚ sx)) *ℚ (ce *ℚ ce +ℚ se *ℚ se) =
+        ring (reify atom) unfold alike in tt in
+    let s2 :
+        (vr *ℚ vr) *ℚ (cx *ℚ cx) +ℚ ((vr *ℚ vr) *ℚ (sx *ℚ sx)) *ℚ (ce *ℚ ce +ℚ se *ℚ se)
+        ≡ (vr *ℚ vr) *ℚ (cx *ℚ cx +ℚ sx *ℚ sx) =
+        ap (λ c. (vr *ℚ vr) *ℚ (cx *ℚ cx) +ℚ ((vr *ℚ vr) *ℚ (sx *ℚ sx)) *ℚ c) he
+        ∙ ring (reify atom) unfold alike in tt in
+    let s3 : (vr *ℚ vr) *ℚ (cx *ℚ cx +ℚ sx *ℚ sx) ≡ vr *ℚ vr =
+        ap (λ c. (vr *ℚ vr) *ℚ c) hx
+        ∙ ring (reify atom) unfold alike in tt in
+    s1 ∙ s2 ∙ s3
+
+cond_q_cases :
+    {P : ℚ → Type 0} (b : Bool) (x y : ℚ)
+    → (T b → P x) → (¬ T b → P y) → P (cond b x y)
+cond_q_cases true x y ht hf = ht tt
+cond_q_cases false x y ht hf = hf λ t. t
+
+not_t_of_t_not : (b : Bool) → T (not b) → ¬ T b
+not_t_of_t_not true h = λ _. h
+not_t_of_t_not false h = λ t. t
+
+t_of_not_t_not : (b : Bool) → ¬ T (not b) → T b
+t_of_not_t_not true h = tt
+t_of_not_t_not false h = h tt
+
+-- 5d. Ballistic specular wall push: exact ℚ speed-squared conservation.
+pub push_axis_speed_sq_q :
+    (xp v box_len : ℚ)
+    → push_v_q xp v box_len *ℚ push_v_q xp v box_len ≡ v *ℚ v
+unfolding push_v_q
+push_axis_speed_sq_q xp v box_len =
+    cond_q_cases {P = λ w. w *ℚ w ≡ v *ℚ v} (ltb xp 𝟘 || leb box_len xp) (neg_q v) v
+      (λ _. ring (reify atom) unfold alike in tt)
+      (λ _. refl)
+
+-- 5e. Ballistic specular wall push: exact ℚ single-bounce box-bounds invariant.
+pub push_axis_bounds_q :
+    (xp box_len : ℚ)
+    → 𝟘 <ℚ box_len
+    → neg_q box_len ≤ℚ xp
+    → xp ≤ℚ two_q *ℚ box_len
+    → (𝟘 ≤ℚ push_x_q xp box_len) × (push_x_q xp box_len ≤ℚ box_len)
+unfolding push_x_q ◌≤ℚ◌
+push_axis_bounds_q xp box_len _ hlo hhi =
+    cond_q_cases {P = λ w. (𝟘 ≤ℚ w) × (w ≤ℚ box_len)}
+      (ltb xp 𝟘) (neg_q xp) (cond (leb box_len xp) (two_q *ℚ box_len -ℚ xp) xp)
+      (λ h_lt.
+        let h_not_ge0 : ¬ (𝟘 ≤ℚ xp) = not_t_of_t_not (leb 𝟘 xp) h_lt in
+        let h_xp_le0 : xp ≤ℚ 𝟘 = total 𝟘 xp h_not_ge0 in
+        ( lin h_xp_le0 (reify atom) unfold follows in tt
+        , lin hlo (reify atom) unfold follows in tt
+        ))
+      (λ h_nlt.
+        let h_0_le_xp : 𝟘 ≤ℚ xp = t_of_not_t_not (leb 𝟘 xp) h_nlt in
+        cond_q_cases {P = λ w. (𝟘 ≤ℚ w) × (w ≤ℚ box_len)}
+          (leb box_len xp) (two_q *ℚ box_len -ℚ xp) xp
+          (λ h_ge_L.
+            ( lin hhi (reify atom) unfold follows in tt
+            , lin h_ge_L (reify atom) unfold follows in tt
+            ))
+          (λ h_lt_L.
+            let h_xp_le_L : xp ≤ℚ box_len = total box_len xp h_lt_L in
+            (h_0_le_xp, h_xp_le_L)))
+
+-- ============================================================================
+-- 6. Regime C ℝ forward error bounds (Near/Estimate, 0 axioms)
+-- ============================================================================
+
+mod _ where
+  unfolding rfollows
+
+  -- Ballistic advection step: `push_xp x v dt` = `add binary64 x (mul binary64 dt v)`.
+  -- Two roundings give error ≤ `ulp binary64 * (s_x + 2 * (s_dt * s_v))`.
+  pub push_xp_step_near :
+      (x v dt : Float) (s_x s_v s_dt : ℝ)
+      → IsFinite x → IsFinite v → IsFinite dt
+      → (real x ≤± s_x) × (real v ≤± s_v) × (real dt ≤± s_dt)
+      → (whole 2 *ℝ tiny ≤ℝ s_dt *ℝ s_v) × (s_x +ℝ s_dt *ℝ s_v ≤ℝ huge)
+      → Near (s_x +ℝ s_dt *ℝ s_v)
+          (ulp binary64 *ℝ (s_x +ℝ whole 2 *ℝ (s_dt *ℝ s_v)))
+          (push_xp x v dt)
+          (real x +ℝ real dt *ℝ real v)
+  push_xp_step_near x v dt s_x s_v s_dt f_x f_v f_dt bounds range =
+      let est = e_add binary64
+          (given (Near-self s_x x f_x bounds.0))
+          (e_mul binary64
+            (given (Near-self s_dt dt f_dt bounds.2))
+            (given (Near-self s_v v f_v bounds.1))) in
+      check est (linear (bounds & range) (reify ratom))
+
+  -- Equal-mass center-of-mass velocity: `mul binary64 half (add binary64 v1 v2)`.
+  -- Two roundings give error ≤ `2 * ulp binary64 * (s_half * (s_v1 + s_v2))`.
+  pub vhs_cm_step_near :
+      (half v1 v2 : Float) (s_half s_v1 s_v2 : ℝ)
+      → IsFinite half → IsFinite v1 → IsFinite v2
+      → (real half ≤± s_half) × (real v1 ≤± s_v1) × (real v2 ≤± s_v2)
+      → (tiny ≤ℝ s_v1 +ℝ s_v2)
+        × (s_v1 +ℝ s_v2 ≤ℝ huge)
+        × (whole 2 *ℝ tiny ≤ℝ s_half *ℝ (s_v1 +ℝ s_v2))
+        × (s_half *ℝ (s_v1 +ℝ s_v2) ≤ℝ huge)
+      → Near (s_half *ℝ (s_v1 +ℝ s_v2))
+          (whole 2 *ℝ ulp binary64 *ℝ (s_half *ℝ (s_v1 +ℝ s_v2)))
+          (mul binary64 half (add binary64 v1 v2))
+          (real half *ℝ (real v1 +ℝ real v2))
+  vhs_cm_step_near half v1 v2 s_half s_v1 s_v2 f_half f_v1 f_v2 bounds range =
+      let est = e_mul binary64
+          (given (Near-self s_half half f_half bounds.0))
+          (e_add binary64
+            (given (Near-self s_v1 v1 f_v1 bounds.1))
+            (given (Near-self s_v2 v2 f_v2 bounds.2))) in
+      check est
+        (linear (bounds & range.0 & range.1 & range.2 & range.3) (reify ratom))
