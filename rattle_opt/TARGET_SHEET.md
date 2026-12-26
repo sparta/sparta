@@ -7,7 +7,7 @@
 
 | Field | Value |
 |---|---|
-| Upstream repository | SPARTA (`/home/offlineartisan/code/rattle-scratchpad/sparta`) |
+| Upstream repository | SPARTA (`/home/offlineartisan/code/zokkos-13/sparta`) |
 | Upstream commit | `8bf2f8d` (`Merge pull request #683 from bathmatt/async-data-migration`) |
 | Working branch | `rattle-opt` (strictly local — NEVER push) |
 | Upstream `LICENSE` | GNU General Public License, Version 2, June 1991 (identical to `rattle_opt/LICENSE`, verified via `diff -q`) |
