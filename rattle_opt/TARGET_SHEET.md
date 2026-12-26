@@ -7,7 +7,7 @@
 
 | Field | Value |
 |---|---|
-| Upstream repository | SPARTA (`/home/offlineartisan/code/zokkos-13/sparta`) |
+| Upstream repository | SPARTA (`<sparta>`) |
 | Upstream commit | `8bf2f8d` (`Merge pull request #683 from bathmatt/async-data-migration`) |
 | Working branch | `rattle-opt` (strictly local — NEVER push) |
 | Upstream `LICENSE` | GNU General Public License, Version 2, June 1991 (identical to `rattle_opt/LICENSE`, verified via `diff -q`) |
@@ -28,7 +28,7 @@
 1. `rattle_opt/` is strictly **local-private-oracle-only**.
 2. NEVER push `rattle-opt` to any remote.
 3. NEVER distribute combined binaries linking GPL-2.0 `sparta`/`rattle_opt` code with Apache-2.0 `@rattle` or `@rattle//library/std`.
-4. NEVER copy code, specs, constants, comments, or test vectors from `sparta` or `rattle_opt/` into `$RATTLE_DSP` (`/home/offlineartisan/rattle`) or permissive Zokkos (`/home/offlineartisan/.t3/scratch/2026-12-25-goal-rattlecage-kokkos-and-rewrite-d19d5f0b`).
+4. NEVER copy code, specs, constants, comments, or test vectors from `sparta` or `rattle_opt/` into `$RATTLE_DSP` or permissive Zokkos (`$KOKKOS_ZIG_DIR`).
 5. Every new file inside `rattle_opt/` MUST carry `SPDX-License-Identifier: GPL-2.0-only`.
 6. Generated `oracle/*.bin` files remain gitignored per `rattle_opt/.gitignore`.
 

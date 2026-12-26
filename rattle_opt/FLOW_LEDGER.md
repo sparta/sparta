@@ -10,7 +10,7 @@
 - **Target Repo:** `sparta/sparta` (base `8bf2f8d`, local branch `rattle-opt`)
 - **Effective License:** `GPL-2.0-only` (`local-private-oracle-only`)
 - **Proved Crate:** `//sparta_kernels:sparta_kernels` (`#![targets("x86_64-linux")]`, `#![total]`, `proved = True`, **0 axioms**, **0 `unsafe`**, **0 duplicates**)
-- **Upstream One-Way Dependency:** MIT `@rattle_dsp_proofs//dsp_core` (`2bf953f98` at `/home/offlineartisan/rattle/proofs`)
+- **Upstream One-Way Dependency:** MIT `@rattle_dsp_proofs//dsp_core` (`2bf953f98` at `$RATTLE_DSP/proofs`)
 - **Shared Library:** `//:libsparta_rattle.so` (`o3 = True`, `whole_program = True`)
 - **Formal Proof Coverage:** x86-64 Linux Rattle kernels in `sparta_kernels/` only.
 
