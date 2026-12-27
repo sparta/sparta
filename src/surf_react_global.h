@@ -38,7 +38,7 @@ class SurfReactGlobal : public SurfReact {
 
  protected:
   double prob_create,prob_destroy;
-  class RanKnuth *random;     // RNG for reaction probabilities
+  class RanXoshiro *random;     // RNG for reaction probabilities
 };
 
 }

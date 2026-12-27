@@ -25,7 +25,7 @@
 #include "modify.h"
 #include "comm.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "math_extra.h"
 #include "error.h"
@@ -69,7 +69,7 @@ SurfCollideAdiabaticKokkos::SurfCollideAdiabaticKokkos(SPARTA *sparta, int narg,
   //  KKCopy of this class, and a pointer stored there is dropped by the next
   //  copy() of the original over it
 
-  random_backup = new RanKnuth(12345 + comm->me);
+  random_backup = new RanXoshiro(12345 + comm->me);
 #endif
 
   // use 1D view for scalars to reduce GPU memory operations
@@ -245,7 +245,7 @@ void SurfCollideAdiabaticKokkos::pre_collide()
   if (random == NULL) {
     // initialize RNG
 
-    random = new RanKnuth(update->ranmaster->uniform());
+    random = new RanXoshiro(update->ranmaster->uniform());
     double seed = update->ranmaster->uniform();
     random->reset(seed,comm->me,100);
 
@@ -349,8 +349,8 @@ void SurfCollideAdiabaticKokkos::backup()
 
 #ifdef SPARTA_KOKKOS_EXACT
   if (!random_backup)
-    random_backup = new RanKnuth(12345 + comm->me);
-  memcpy(random_backup,random,sizeof(RanKnuth));
+    random_backup = new RanXoshiro(12345 + comm->me);
+  memcpy(random_backup,random,sizeof(RanXoshiro));
 #endif
 }
 
@@ -392,6 +392,6 @@ void SurfCollideAdiabaticKokkos::restore()
   Kokkos::deep_copy(d_scalars,0);
 
 #ifdef SPARTA_KOKKOS_EXACT
-  memcpy(random,random_backup,sizeof(RanKnuth));
+  memcpy(random,random_backup,sizeof(RanXoshiro));
 #endif
 }

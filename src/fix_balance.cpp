@@ -28,7 +28,7 @@
 #include "output.h"
 #include "dump.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "memory.h"
 #include "error.h"
 #include "timer.h"
@@ -125,7 +125,7 @@ FixBalance::FixBalance(SPARTA *sparta, int narg, char **arg) :
   // PROC: same stream on all procs, start is offset by proc ID
 
   if (bstyle == RANDOM || bstyle == PROC)
-    random = new RanKnuth(update->ranmaster->uniform());
+    random = new RanXoshiro(update->ranmaster->uniform());
   if (bstyle == RANDOM) {
     double seed = update->ranmaster->uniform();
     random->reset(seed,comm->me,100);

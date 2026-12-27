@@ -21,7 +21,7 @@
 #include "comm.h"
 #include "grid.h"
 #include "input.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "random_mars.h"
 #include "math_const.h"
 #include "memory.h"
@@ -111,7 +111,7 @@ FixFieldForcingGrid::FixFieldForcingGrid(SPARTA *sparta, int narg, char **arg) :
 
   double seed = update->ranmaster->uniform();
   MPI_Bcast(&seed,1,MPI_DOUBLE,0,world);
-  random = new RanKnuth(seed);
+  random = new RanXoshiro(seed);
 
   // Fourier coefficients, initially zero
 

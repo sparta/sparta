@@ -59,7 +59,7 @@ class SurfCollideAdiabaticKokkos : public SurfCollideAdiabatic {
   typedef RandWrap rand_type;
 #endif
 
-  RanKnuth* random_backup;
+  RanXoshiro* random_backup;
 
   // bigint scalars: mirror SurfCollide::nsingle and Surf::nreact_one,
   //   which can exceed 2^31 in one step at large per-proc particle counts

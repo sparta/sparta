@@ -32,7 +32,7 @@
 #include "marching_squares.h"
 #include "marching_cubes.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "memory.h"
 #include "error.h"
 

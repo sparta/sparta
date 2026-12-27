@@ -18,7 +18,7 @@
 #include "react_tce_kokkos.h"
 #include "particle.h"
 #include "collide.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "error.h"
 
 // DEBUG

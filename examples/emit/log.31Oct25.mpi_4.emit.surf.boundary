@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 4 MPI task(s)
 ################################################################################
 # particles emitted from a 2nd circle used as boundary
@@ -18,14 +18,14 @@ boundary	    o r p
 create_box  	    0 10 0 10 -0.5 0.5
 Created orthogonal box = (0 0 -0.5) to (10 10 0.5)
 create_grid 	    10 10 1
-WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/runner/work/sparta/sparta/src/grid.cpp:473)
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/home/teichmann/sparta/src/grid.cpp:498)
 Created 100 child grid cells
-  CPU time = 0.0017842 secs
-  create/ghost percent = 95.5842 4.41583
+  CPU time = 0.000873722 secs
+  create/ghost percent = 85.8986 14.1014
 balance_grid        rcb cell
 Balance grid migrated 74 cells
-  CPU time = 0.000349122 secs
-  reassign/sort/migrate/ghost percent = 66.2897 0.614112 13.1805 19.9157
+  CPU time = 0.000429581 secs
+  reassign/sort/migrate/ghost percent = 59.0115 0.376646 16.8234 23.7885
 
 global		    nrho 1.0 fnum 0.001
 
@@ -44,10 +44,10 @@ read_surf           data.circle
   60 16 24 = cells outside/inside/overlapping surfs
   24 = surf cells with 1,2,etc splits
   71.8 71.8 = cell-wise and global flow volume
-  CPU time = 0.000701792 secs
-  read/check/sort/surf2grid/ghost/inout/particle percent = 20.3603 20.259 0.362643 46.1826 12.8354 11.3723 2.6495
-  surf2grid time = 0.000324106 secs
-  map/comm1/comm2/comm3/comm4/split percent = 31.8794 9.67862 14.0803 6.69256 18.3894 10.8406
+  CPU time = 0.000578715 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 13.5403 24.082 0.364601 52.5188 9.49431 10.6659 0.159491
+  surf2grid time = 0.000303934 secs
+  map/comm1/comm2/comm3/comm4/split percent = 28.8382 8.86607 5.62918 4.51743 36.3622 11.8246
 read_surf           data.circle group boundary invert origin 5 5 0                     atrans 12.1 5 0 scale 4 4 1 clip
   50 lines
   clipped to 8 lines
@@ -59,10 +59,10 @@ read_surf           data.circle group boundary invert origin 5 5 0              
   48 16 36 = cells outside/inside/overlapping surfs
   36 = surf cells with 1,2,etc splits
   67.0701 79.238 = cell-wise and global flow volume
-  CPU time = 0.000567561 secs
-  read/check/sort/surf2grid/ghost/inout/particle percent = 23.9153 24.6019 0.545492 37.3627 13.5746 9.73164 2.16065
-  surf2grid time = 0.000212056 secs
-  map/comm1/comm2/comm3/comm4/split percent = 39.7621 16.4367 9.62387 7.29477 4.24275 9.98793
+  CPU time = 0.000435802 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 17.5665 21.284 0.527074 50.5351 10.0874 11.5461 0.190912
+  surf2grid time = 0.000220233 secs
+  map/comm1/comm2/comm3/comm4/split percent = 39.3669 12.2343 6.72651 18.4686 5.36069 13.3581
 surf_collide	    1 diffuse 300.0 0.0
 surf_modify         all collide 1
 
@@ -84,32 +84,35 @@ Memory usage per proc in Mbytes:
   particles (ave,min,max) = 0 0 0
   grid      (ave,min,max) = 1.51379 1.51379 1.51379
   surf      (ave,min,max) = 0.00597382 0.00597382 0.00597382
+  modify    (ave,min,max) = 0 0 0
   total     (ave,min,max) = 1.51977 1.51977 1.51977
 Step CPU Np Natt Ncoll Nscoll Nscheck 
        0            0        0        0        0        0        0 
-     100  0.008624646     3591        0        0        0     4713 
-     200  0.019105352     7192        0        0        5     8580 
-     300  0.034153289    10809        0        0       19    12448 
-Loop time of 0.0341882 on 4 procs for 300 steps with 10809 particles
+     100  0.005954134     3618        0        0        0     4738 
+     200  0.011195651     7236        0        0       11     8693 
+     300  0.018808534    10821        0        0       24    12578 
+Loop time of 0.0188495 on 4 procs for 300 steps with 10821 particles
+Performance: 15915.579 timesteps/s, 172.222 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.011156   | 0.012551   | 0.014418   |   1.2 | 36.71
-Coll    | 0.00088639 | 0.00094772 | 0.0010044  |   0.0 |  2.77
-Sort    | 0.001554   | 0.001677   | 0.001759   |   0.2 |  4.91
-Comm    | 0.0030228  | 0.0032193  | 0.0034534  |   0.3 |  9.42
-Modify  | 0.0096417  | 0.010658   | 0.011616   |   0.9 | 31.17
-Output  | 4.0686e-05 | 5.7648e-05 | 0.00010597 |   0.0 |  0.17
-Other   |            | 0.005078   |            |       | 14.85
+Move    | 0.0059907  | 0.006337   | 0.0065268  |   0.3 | 33.62
+Coll    | 0.00057488 | 0.00066254 | 0.00076714 |   0.0 |  3.51
+Sort    | 0.00060962 | 0.00064305 | 0.00067704 |   0.0 |  3.41
+Comm    | 0.0012729  | 0.0013071  | 0.0013325  |   0.1 |  6.93
+Modify  | 0.006565   | 0.0073333  | 0.0080447  |   0.8 | 38.90
+Output  | 3.1132e-05 | 5.0049e-05 | 0.00010632 |   0.0 |  0.27
+MPI Sync| 0.0016376  | 0.0025032  | 0.0035058  |   1.5 | 13.28
+Other   |            | 1.315e-05  |            |       |  0.07
 
-Particle moves    = 1623757 (1.62M)
-Cells touched     = 1648112 (1.65M)
-Particle comms    = 10255 (10.3K)
-Boundary collides = 544 (0.544K)
+Particle moves    = 1633720 (1.63M)
+Cells touched     = 1658028 (1.66M)
+Particle comms    = 10116 (10.1K)
+Boundary collides = 584 (0.584K)
 Boundary exits    = 0 (0K)
-SurfColl checks   = 1991577 (1.99M)
-SurfColl occurs   = 1863 (1.86K)
+SurfColl checks   = 1989676 (1.99M)
+SurfColl occurs   = 1790 (1.79K)
 Surf reactions    = 0 (0K)
 Collide attempts  = 0 (0K)
 Collide occurs    = 0 (0K)
@@ -117,22 +120,22 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 1.18737e+07
-Particle-moves/step: 5412.52
-Cell-touches/particle/step: 1.015
-Particle comm iterations/step: 1.97333
-Particle fraction communicated: 0.0063156
-Particle fraction colliding with boundary: 0.000335025
+Particle-moves/CPUsec/proc: 2.1668e+07
+Particle-moves/step: 5445.73
+Cell-touches/particle/step: 1.01488
+Particle comm iterations/step: 1.97667
+Particle fraction communicated: 0.006192
+Particle fraction colliding with boundary: 0.000357466
 Particle fraction exiting boundary: 0
-Surface-checks/particle/step: 1.22652
-Surface-collisions/particle/step: 0.00114734
+Surface-checks/particle/step: 1.21788
+Surface-collisions/particle/step: 0.00109566
 Surf-reactions/particle/step: 0
 Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
-Particles: 2702.25 ave 2920 max 2465 min
-Histogram: 1 1 0 0 0 0 0 0 0 2
+Particles: 2705.25 ave 2963 max 2400 min
+Histogram: 1 0 1 0 0 0 0 0 0 2
 Cells:      25 ave 50 max 7 min
 Histogram: 2 0 0 0 0 0 1 0 0 1
 GhostCell: 16.5 ave 25 max 10 min

@@ -25,7 +25,7 @@
 #include "comm.h"
 #include "compute.h"
 #include "fix_vibmode.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "memory.h"
 #include "error.h"
@@ -959,7 +959,7 @@ double CollideVSS::vib_pool_temp(double shape_classical, int nmode,
 
 /* ---------------------------------------------------------------------- */
 
-double CollideVSS::sample_bl(RanKnuth *random, double Exp_1, double Exp_2)
+double CollideVSS::sample_bl(RanXoshiro *random, double Exp_1, double Exp_2)
 {
   double Exp_s = Exp_1 + Exp_2;
   double x,y;

@@ -32,7 +32,7 @@
 #include "style_surf_collide.h"
 #include "compute_react_surf.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "math_extra.h"
 #include "memory.h"
@@ -205,7 +205,7 @@ SurfReactAdsorb::SurfReactAdsorb(SPARTA *sparta, int narg, char **arg) :
 
   // initialize RN generator
 
-  random = new RanKnuth(update->ranmaster->uniform());
+  random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,me,100);
 

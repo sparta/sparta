@@ -32,7 +32,7 @@
 #include "marching_squares.h"
 #include "marching_cubes.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "memory.h"
 #include "error.h"
 
@@ -256,7 +256,7 @@ FixAblate::FixAblate(SPARTA *sparta, int narg, char **arg) :
 
   random = NULL;
   if (which == RANDOM) {
-    random = new RanKnuth(update->ranmaster->uniform());
+    random = new RanXoshiro(update->ranmaster->uniform());
     //double seed = update->ranmaster->uniform();
     //random->reset(seed,comm->me,100);
   }

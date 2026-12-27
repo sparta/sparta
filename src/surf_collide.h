@@ -59,7 +59,7 @@ class SurfCollide : protected Pointers {
   // RNG used to scatter a particle, NULL for styles that do not scatter
   //   randomly; owned by this class, allocated by the styles that use it
 
-  class RanKnuth *random;
+  class RanXoshiro *random;
 
  protected:
 

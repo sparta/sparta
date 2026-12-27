@@ -25,7 +25,7 @@
 #include "output.h"
 #include "dump.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "memory.h"
 #include "error.h"
 #include "timer.h"
@@ -276,7 +276,7 @@ void BalanceGrid::command(int narg, char **arg, int outflag)
 
   } else if (bstyle == RANDOM) {
     int newproc;
-    RanKnuth *random = new RanKnuth(update->ranmaster->uniform());
+    RanXoshiro *random = new RanXoshiro(update->ranmaster->uniform());
     double seed = update->ranmaster->uniform();
     random->reset(seed,comm->me,100);
 
@@ -294,7 +294,7 @@ void BalanceGrid::command(int narg, char **arg, int outflag)
     //   starts its round-robin assignment at a different proc
 
     int newproc;
-    RanKnuth *random = new RanKnuth(update->ranmaster->uniform());
+    RanXoshiro *random = new RanXoshiro(update->ranmaster->uniform());
     newproc = static_cast<int> (nprocs * random->uniform());
     newproc = (newproc + comm->me) % nprocs;
 

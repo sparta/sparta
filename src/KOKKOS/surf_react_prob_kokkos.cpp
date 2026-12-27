@@ -18,7 +18,7 @@
 #include "update.h"
 #include "comm.h"
 #include "error.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "particle_kokkos.h"
 #include "sparta_masks.h"
 
@@ -63,7 +63,7 @@ SurfReactProbKokkos::SurfReactProbKokkos(SPARTA *sparta, int narg, char **arg) :
   //  KKCopy of this class, and a pointer stored there is dropped by the next
   //  copy() of the original over it
 
-  random_backup = new RanKnuth(12345 + comm->me);
+  random_backup = new RanXoshiro(12345 + comm->me);
 #endif
 }
 
@@ -224,8 +224,8 @@ void SurfReactProbKokkos::backup()
 
 #ifdef SPARTA_KOKKOS_EXACT
   if (!random_backup)
-    random_backup = new RanKnuth(12345 + comm->me);
-  memcpy(random_backup,random,sizeof(RanKnuth));
+    random_backup = new RanXoshiro(12345 + comm->me);
+  memcpy(random_backup,random,sizeof(RanXoshiro));
 #endif
 }
 
@@ -237,6 +237,6 @@ void SurfReactProbKokkos::restore()
   Kokkos::deep_copy(d_tally_single,d_tally_single_backup);
 
 #ifdef SPARTA_KOKKOS_EXACT
-  memcpy(random,random_backup,sizeof(RanKnuth));
+  memcpy(random,random_backup,sizeof(RanXoshiro));
 #endif
 }

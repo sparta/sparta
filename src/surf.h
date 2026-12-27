@@ -337,7 +337,7 @@ class Surf : protected Pointers {
 
   // used by assign_unique() method
 
-  class RanKnuth *urandom;   // RNG for unique surf assignment
+  class RanXoshiro *urandom;   // RNG for unique surf assignment
 
   // collate rendezvous
 

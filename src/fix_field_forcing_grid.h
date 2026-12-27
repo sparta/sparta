@@ -57,7 +57,7 @@ class FixFieldForcingGrid : public Fix {
   int firstflag;               // 1 until coefficients are first updated
   int maxgrid;                 // allocated length of array_grid
 
-  class RanKnuth *random;
+  class RanXoshiro *random;
 
   double current_time();
   void advance_coeffs();

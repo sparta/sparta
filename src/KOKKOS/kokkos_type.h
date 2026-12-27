@@ -390,7 +390,8 @@ typedef Kokkos::Serial SPAPinnedHostType;
 #endif
 
 // Kokkos generators can return drand() == 0.0 or 1.0 (urand64()/MAX_URAND64
-//   rounds to 1.0 for the top ~1000 values), unlike the (0,1) range of RanKnuth
+//   rounds to 1.0 for the top ~1000 values), unlike the (0,1) range of
+//   RanXoshiro
 // use these where an endpoint is fatal: log(), array index, discrete energy draws
 
 namespace SPARTA_NS {

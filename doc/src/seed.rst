@@ -30,7 +30,12 @@ seed.
 
 The various random number generators used in SPARTA are portable,
 which means they produce the same random number streams on any
-machine.
+machine.  The auxiliary generators are xoshiro256++ generators of
+`Blackman and Vigna <#Blackman21>`_, with a period of
+2\ :sup:`256`\ -1.  Those whose numbers must differ between processors
+have a different stream on each.  The KOKKOS package draws random
+numbers on the device from the generators of the Kokkos library instead,
+unless SPARTA was built with SPARTA_KOKKOS_EXACT.
 
 This command is required to perform a SPARTA simulation.
 
@@ -39,6 +44,22 @@ This command is required to perform a SPARTA simulation.
 **Related commands:** none
 
 **Default:** none
+
+
+----------
+
+
+.. _Blackman21:
+
+.. raw:: html
+
+   <span id="Blackman21"></span>
+
+
+
+**(Blackman21)** D. Blackman and S. Vigna, "Scrambled Linear
+Pseudorandom Number Generators," ACM Transactions on Mathematical
+Software, 47, 36 (2021). DOI 10.1145/3460772
 
 
 .. _sws: https://sparta.github.io

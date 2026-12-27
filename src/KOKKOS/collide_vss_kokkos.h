@@ -480,7 +480,7 @@ class CollideVSSKokkos : public CollideVSS {
   DAT::t_int_1d d_ionambi_backup;
   DAT::t_float_2d_lr_big d_velambi_backup;
   DAT::t_int_2d_lr_big d_vibmode_backup;
-  RanKnuth* random_backup;
+  RanXoshiro* random_backup;
 };
 
 }

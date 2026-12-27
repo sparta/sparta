@@ -63,7 +63,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
   typedef RandWrap rand_type;
 #endif
 
-  RanKnuth* random_backup;
+  RanXoshiro* random_backup;
 
   DAT::t_float_1d d_t_persurf;
 

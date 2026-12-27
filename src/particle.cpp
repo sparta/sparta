@@ -25,7 +25,7 @@
 #include "collide.h"
 #include "fix_vibmode.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "memory.h"
 #include "error.h"
 
@@ -159,7 +159,7 @@ void Particle::init()
   // RNG for particle weighting
 
   if (!wrandom) {
-    wrandom = new RanKnuth(update->ranmaster->uniform());
+    wrandom = new RanXoshiro(update->ranmaster->uniform());
     double seed = update->ranmaster->uniform();
     wrandom->reset(seed,me,100);
   }
@@ -1116,7 +1116,7 @@ int Particle::find_mixture(char *id)
    only a function of species index and species properties
 ------------------------------------------------------------------------- */
 
-double Particle::erot(int isp, double temp_thermal, RanKnuth *erandom)
+double Particle::erot(int isp, double temp_thermal, RanXoshiro *erandom)
 {
   double eng,a,erm,b;
   int rotstyle = NONE;
@@ -1156,7 +1156,7 @@ double Particle::erot(int isp, double temp_thermal, RanKnuth *erandom)
      -1 if not defined for this model
 ------------------------------------------------------------------------- */
 
-double Particle::evib(int isp, double temp_thermal, RanKnuth *erandom)
+double Particle::evib(int isp, double temp_thermal, RanXoshiro *erandom)
 {
   double eng,a,erm,b;
 

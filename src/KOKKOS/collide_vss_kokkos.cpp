@@ -30,7 +30,7 @@
 #include "collide.h"
 #include "react.h"
 #include "comm.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "random_mars.h"
 #include "math_const.h"
 #include "memory_kokkos.h"
@@ -4015,7 +4015,7 @@ double CollideVSSKokkos::attempt_collision_kokkos(int icell, int igroup, int jgr
    returned as a double with an exact integer value
    Knuth multiplication method for small mean,
    else normal approximation with continuity correction
-   mirrors RanKnuth::poisson() used by the non-Kokkos path
+   mirrors RanXoshiro::poisson() used by the non-Kokkos path
 ------------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
@@ -5436,8 +5436,8 @@ void CollideVSSKokkos::backup()
 
 #ifdef SPARTA_KOKKOS_EXACT
   if (!random_backup)
-    random_backup = new RanKnuth(12345 + comm->me);
-  memcpy(random_backup,random,sizeof(RanKnuth));
+    random_backup = new RanXoshiro(12345 + comm->me);
+  memcpy(random_backup,random,sizeof(RanXoshiro));
 #endif
 
 }
@@ -5481,7 +5481,7 @@ void CollideVSSKokkos::restore()
   }
 
 #ifdef SPARTA_KOKKOS_EXACT
-  memcpy(random,random_backup,sizeof(RanKnuth));
+  memcpy(random,random_backup,sizeof(RanXoshiro));
 #endif
 
   //  reset counters

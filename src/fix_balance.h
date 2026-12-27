@@ -49,7 +49,7 @@ class FixBalance : public Fix {
   double imbfinal;              // imbalance factor after last rebalancing
   double maxperproc;            // max atoms or CPU cost on any processor
 
-  class RanKnuth *random;
+  class RanXoshiro *random;
   class RCB *rcb;
 
   double imbalance_factor(double &);

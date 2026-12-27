@@ -42,7 +42,7 @@ class FixAmbipolar : public Fix {
  protected:
   int maxion;                 // length of ions vector
   int ionindex,velindex;      // indices into particle custom data structs
-  class RanKnuth *random;
+  class RanXoshiro *random;
 };
 
 }

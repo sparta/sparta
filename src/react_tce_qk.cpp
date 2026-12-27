@@ -19,7 +19,7 @@
 #include "react_tce_qk.h"
 #include "update.h"
 #include "collide.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "comm.h"
 #include "memory.h"
 #include "error.h"

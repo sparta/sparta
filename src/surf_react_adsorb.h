@@ -58,7 +58,7 @@ class SurfReactAdsorb : public SurfReact {
   int firstwarn_capacity;           // 1 until warned once that the adsorbate
                                     // count exceeded a surface's capacity
 
-  class RanKnuth *random;     // RNG for reaction probabilities
+  class RanXoshiro *random;     // RNG for reaction probabilities
 
   int nspecies_surf;         // number of surface species
   char **species_surf;       // list of surface species

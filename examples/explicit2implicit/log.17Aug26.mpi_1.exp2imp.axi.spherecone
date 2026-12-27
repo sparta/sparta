@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 1 MPI task(s)
 ################################################################################
 # 2d axisymmetric: convert a 10-degree half-angle sphere-cone (the geometry
@@ -32,12 +32,12 @@ create_box		-0.01 0.05 0.0 0.03 -0.5 0.5
 Created orthogonal box = (-0.01 0 -0.5) to (0.05 0.03 0.5)
 create_grid		120 60 1
 Created 7200 child grid cells
-  CPU time = 0.00207372 secs
-  create/ghost percent = 44.2916 55.7084
+  CPU time = 0.00253958 secs
+  create/ghost percent = 54.4222 45.5778
 balance_grid		rcb cell
 Balance grid migrated 0 cells
-  CPU time = 0.00120726 secs
-  reassign/sort/migrate/ghost percent = 40.6667 3.99856 10.471 44.8638
+  CPU time = 0.00164754 secs
+  reassign/sort/migrate/ghost percent = 35.0481 2.12354 6.90316 55.9252
 
 global			nrho 1.e20 fnum 2.e12
 global                  surfs explicit/distributed
@@ -55,10 +55,10 @@ read_surf               data.spherecone
   5120 1935 145 = cells outside/inside/overlapping surfs
   145 = surf cells with 1,2,etc splits
   0.00014093 0.00014093 = cell-wise and global flow volume
-  CPU time = 0.00264519 secs
-  read/check/sort/surf2grid/ghost/inout/particle percent = 2.98655 2.38395 3.92524 63.9341 26.7701 10.736 0.0076365
-  surf2grid time = 0.00169118 secs
-  map/comm1/comm2/comm3/comm4/split percent = 43.3328 3.29912 30.1314 2.788 4.15036 6.20301
+  CPU time = 0.00256166 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 4.93141 3.13621 4.64819 63.0676 24.2166 13.8762 0.00538713
+  surf2grid time = 0.00161558 secs
+  map/comm1/comm2/comm3/comm4/split percent = 37.5713 3.01477 31.7841 2.43764 4.63562 8.41086
 surf_collide		1 diffuse 1000.0 1.0
 surf_modify		all collide 1
 
@@ -84,9 +84,9 @@ create_isurf            all fablate 39.5 ave
 
 fix                     in emit/face air xlo twopass
 create_particles        air n 0 twopass
-WARNING: Created unexpected # of particles: 7042 versus 7044 (/home/user/sparta/src/create_particles.cpp:445)
-Created 7042 particles
-  CPU time = 0.0011006 secs
+WARNING: Created unexpected # of particles: 7041 versus 7044 (/home/teichmann/sparta/src/create_particles.cpp:445)
+Created 7041 particles
+  CPU time = 0.00112088 secs
 collide			vss air ../ablation/air.vss
 
 fix                     gcheck grid/check 1 error
@@ -103,8 +103,8 @@ Memory usage per proc in Mbytes:
   modify    (ave,min,max) = 0 0 0
   total     (ave,min,max) = 3.09077 3.09077 3.09077
 Step CPU Np Nscoll Nscheck 
-       0            0     7042        0        0 
-Loop time of 5.27e-07 on 1 procs for 0 steps with 7042 particles
+       0            0     7041        0        0 
+Loop time of 9.55e-07 on 1 procs for 0 steps with 7041 particles
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
@@ -115,8 +115,8 @@ Sort    | 0          | 0          | 0          |   0.0 |  0.00
 Comm    | 0          | 0          | 0          |   0.0 |  0.00
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
 Output  | 0          | 0          | 0          |   0.0 |  0.00
-MPI Sync| 7.2e-08    | 7.2e-08    | 7.2e-08    |   0.0 | 13.66
-Other   |            | 4.55e-07   |            |       | 86.34
+MPI Sync| 1.26e-07   | 1.26e-07   | 1.26e-07   |   0.0 | 13.19
+Other   |            | 8.29e-07   |            |       | 86.81
 
 Particle moves    = 0 (0K)
 Cells touched     = 0 (0K)
@@ -146,7 +146,7 @@ Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
-Particles: 7042 ave 7042 max 7042 min
+Particles: 7041 ave 7041 max 7041 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Cells:      7200 ave 7200 max 7200 min
 Histogram: 1 0 0 0 0 0 0 0 0 0

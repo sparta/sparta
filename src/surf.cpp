@@ -24,7 +24,7 @@
 #include "comm.h"
 #include "geometry.h"
 #include "input.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_extra.h"
 #include "math_const.h"
 #include "hash3.h"

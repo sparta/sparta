@@ -22,7 +22,7 @@
 #include "variable.h"
 #include "memory.h"
 #include "error.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 
 using namespace SPARTA_NS;
 
