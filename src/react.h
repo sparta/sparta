@@ -56,7 +56,7 @@ class React : protected Pointers {
   void modify_params(int, char **);
 
  protected:
-  class RanKnuth *random;
+  class RanXoshiro *random;
 };
 
 }

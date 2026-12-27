@@ -24,7 +24,7 @@
 #include "mixture.h"
 #include "collide.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "rand_pool_wrap.h"
 #include "memory_kokkos.h"
 #include "error.h"
@@ -1296,7 +1296,7 @@ void ParticleKokkos::post_weight_device()
   //   through a host RNG set up like Particle's wrandom
 
   if (!weight_rand_pool_seeded) {
-    RanKnuth wseed(update->ranmaster->uniform());
+    RanXoshiro wseed(update->ranmaster->uniform());
     wseed.reset(update->ranmaster->uniform(),comm->me,100);
     weight_rand_pool =
       Kokkos::Random_XorShift64_Pool<DeviceType>(kokkos_rand_pool_seed(&wseed,comm->me));

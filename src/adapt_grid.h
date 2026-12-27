@@ -72,7 +72,7 @@ class AdaptGrid : protected Pointers {
   class Fix *fix;
 
   int *childlist;
-  class RanKnuth *random;
+  class RanXoshiro *random;
   class Cut3d *cut3d;
   class Cut2d *cut2d;
 

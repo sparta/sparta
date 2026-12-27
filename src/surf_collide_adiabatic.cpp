@@ -24,7 +24,7 @@
 #include "math_extra.h"
 #include "error.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 
 using namespace SPARTA_NS;
 using namespace MathConst;
@@ -38,7 +38,7 @@ SurfCollideAdiabatic::SurfCollideAdiabatic(SPARTA *sparta, int narg, char **arg)
 
   // initialize RNG for isotropic reflection
 
-  random = new RanKnuth(update->ranmaster->uniform());
+  random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,comm->me,100);
 }

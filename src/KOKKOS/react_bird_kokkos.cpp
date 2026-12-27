@@ -25,7 +25,7 @@
 #include "modify.h"
 #include "fix.h"
 #include "fix_ambipolar.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "memory.h"
 #include "error.h"
@@ -263,8 +263,8 @@ void ReactBirdKokkos::backup()
 
 #ifdef SPARTA_KOKKOS_EXACT
   if (!random_backup)
-    random_backup = new RanKnuth(12345 + comm->me);
-  memcpy(random_backup,random,sizeof(RanKnuth));
+    random_backup = new RanXoshiro(12345 + comm->me);
+  memcpy(random_backup,random,sizeof(RanXoshiro));
 #endif
 
 }
@@ -276,7 +276,7 @@ void ReactBirdKokkos::restore()
   Kokkos::deep_copy(d_tally_reactions,d_tally_reactions_backup);
 
 #ifdef SPARTA_KOKKOS_EXACT
-  memcpy(random,random_backup,sizeof(RanKnuth));
+  memcpy(random,random_backup,sizeof(RanXoshiro));
 #endif
 
   d_tally_reactions_backup = {};

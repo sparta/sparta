@@ -34,7 +34,7 @@ class FixEmit : public Fix {
   int perspecies;
   class Region *region;
   char *idregion;           // region ID, region is re-resolved in init()
-  class RanKnuth *random;
+  class RanXoshiro *random;
   int nsingle;              // # of insertions in current step
   bigint ntotal;            // cumulative insertions across all steps,
                             //   bigint since it can exceed 2^31

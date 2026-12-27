@@ -21,7 +21,7 @@
 #include "mixture.h"
 #include "comm.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "error.h"
 
 using namespace SPARTA_NS;
@@ -48,7 +48,7 @@ void ScaleParticles::command(int narg, char **arg)
 
   // RNG for cloning/deletion
 
-  RanKnuth *random = new RanKnuth(update->ranmaster->uniform());
+  RanXoshiro *random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,comm->me,100);
 

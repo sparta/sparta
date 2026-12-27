@@ -169,7 +169,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   double boltz_;
   int rotstyle_,vibstyle_;
 
-  // one RNG per cmodel type, wrapping that cmodel's RanKnuth, so device
+  // one RNG per cmodel type, wrapping that cmodel's RanXoshiro, so device
   //   scatter draws match the host wrapper bit-for-bit (EXACT serial)
 
   RandPoolWrap *cmodel_pool[SRA_KK_MAXMODELS];
@@ -189,8 +189,8 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   typedef RandWrap rand_type;
 #endif
 
-  RanKnuth* random_backup;
-  RanKnuth* cmodel_random_backup[SRA_KK_MAXMODELS];
+  RanXoshiro* random_backup;
+  RanXoshiro* cmodel_random_backup[SRA_KK_MAXMODELS];
 
   // snapshots for the react/retry rollback path (backup()/restore());
   //   d_species_delta and d_mark accumulate across steps until a sync step,
@@ -543,7 +543,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       return;
     }
 
-    // RNG: bit-exact uses the cmodel's own RanKnuth (EXACT serial); on GPU
+    // RNG: bit-exact uses the cmodel's own RanXoshiro (EXACT serial); on GPU
     //   builds fall back to the surf-react RNG (not bit-exact, not gated here)
 
 #ifdef SPARTA_KOKKOS_EXACT

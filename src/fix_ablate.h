@@ -122,7 +122,7 @@ class FixAblate : public Fix {
 
   class MarchingSquares *ms;
   class MarchingCubes *mc;
-  class RanKnuth *random;
+  class RanXoshiro *random;
 
   void process_args(int, char **);
 

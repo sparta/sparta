@@ -144,7 +144,7 @@ class Update : protected Pointers {
  protected:
   int me,nprocs;
   int maxmigrate;            // max # of particles in mlist
-  class RanKnuth *random;     // RNG for particle timestep moves
+  class RanXoshiro *random;     // RNG for particle timestep moves
 
   // optional operations that occur while timestepping
 

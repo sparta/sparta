@@ -17,13 +17,13 @@
 
 #include "pointers.h"
 #include "kokkos_type.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "error.h"
 
 namespace SPARTA_NS {
 
 struct RandWrap {
-  class RanKnuth* rng;
+  class RanXoshiro* rng;
 
   KOKKOS_INLINE_FUNCTION
   RandWrap() {
@@ -49,7 +49,7 @@ struct RandWrap {
 //   only in their seed would repeat the same trajectory.  advances random by
 //   two draws
 
-inline uint64_t kokkos_rand_pool_seed(RanKnuth *random, int me)
+inline uint64_t kokkos_rand_pool_seed(RanXoshiro *random, int me)
 {
   const uint64_t hi = static_cast<uint64_t>(random->uniform()*4294967296.0);
   const uint64_t lo = static_cast<uint64_t>(random->uniform()*4294967296.0);
@@ -62,13 +62,13 @@ class RandPoolWrap : protected Pointers {
   RandPoolWrap(int, class SPARTA *);
   ~RandPoolWrap();
   void destroy();
-  void init(RanKnuth*);
+  void init(RanXoshiro*);
 
   KOKKOS_INLINE_FUNCTION
   RandWrap get_state() const
   {
 #ifdef SPARTA_KOKKOS_GPU
-    error->all(FLERR,"Cannot use Knuth RNG with GPUs");
+    error->all(FLERR,"Cannot use RanXoshiro with GPUs");
 #endif
 
     RandWrap rand_wrap;
@@ -93,7 +93,7 @@ class RandPoolWrap : protected Pointers {
   }
 
  private:
-  class RanKnuth **random_thr;
+  class RanXoshiro **random_thr;
   int nthreads;
 };
 

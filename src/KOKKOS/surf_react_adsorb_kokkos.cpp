@@ -21,7 +21,7 @@
 #include "surf.h"
 #include "surf_kokkos.h"
 #include "surf_collide.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "comm.h"
 #include "domain.h"
 #include "particle.h"
@@ -77,7 +77,7 @@ SurfReactAdsorbKokkos::SurfReactAdsorbKokkos(SPARTA *sparta, int narg, char **ar
 
   random_backup = NULL;
 #ifdef SPARTA_KOKKOS_EXACT
-  random_backup = new RanKnuth(12345 + comm->me);
+  random_backup = new RanXoshiro(12345 + comm->me);
 #endif
 
   for (int i = 0; i < SRA_KK_MAXMODELS; i++) {
@@ -144,7 +144,7 @@ void SurfReactAdsorbKokkos::init()
 
 /* ----------------------------------------------------------------------
    flatten per-reaction cmodel coeffs/flags and build one RNG pool per
-   cmodel type, each wrapping that cmodel's RanKnuth so the device scatter
+   cmodel type, each wrapping that cmodel's RanXoshiro so the device scatter
    matches the host SurfCollide::wrapper bit-for-bit (EXACT serial)
 ------------------------------------------------------------------------- */
 
@@ -205,12 +205,12 @@ void SurfReactAdsorbKokkos::init_cmodels_kokkos()
   for (int idx = 0; idx < SRA_KK_MAXMODELS; idx++) {
     if (cmodel_pool[idx]) continue;
     if (!cmodels[idx]) continue;
-    RanKnuth *cmrand = cmodels[idx]->random;
+    RanXoshiro *cmrand = cmodels[idx]->random;
     if (!cmrand) continue;     // e.g. specular has no RNG
     cmodel_pool[idx] = new RandPoolWrap(12345,sparta);
     cmodel_pool[idx]->init(cmrand);
     if (!cmodel_random_backup[idx])
-      cmodel_random_backup[idx] = new RanKnuth(12345 + comm->me);
+      cmodel_random_backup[idx] = new RanXoshiro(12345 + comm->me);
   }
 #endif
 }
@@ -641,18 +641,18 @@ void SurfReactAdsorbKokkos::backup()
     Kokkos::deep_copy(d_mark_backup,d_mark);
 
 #ifdef SPARTA_KOKKOS_EXACT
-  memcpy(random_backup,random,sizeof(RanKnuth));
+  memcpy(random_backup,random,sizeof(RanXoshiro));
 
-  // the device scatter kernels draw from each cmodel's own RanKnuth (thread 0
+  // the device scatter kernels draw from each cmodel's own RanXoshiro (thread 0
   //   of its RandPoolWrap IS the host SurfCollide's generator), so those
   //   streams must be rewound on a retry too, else the re-run diverges
 
   for (int idx = 0; idx < SRA_KK_MAXMODELS; idx++) {
     if (!cmodel_pool[idx]) continue;
-    RanKnuth *cmrand = cmodels[idx]->random;
+    RanXoshiro *cmrand = cmodels[idx]->random;
     if (!cmrand) continue;
     if (!cmodel_random_backup[idx]) continue;
-    memcpy(cmodel_random_backup[idx],cmrand,sizeof(RanKnuth));
+    memcpy(cmodel_random_backup[idx],cmrand,sizeof(RanXoshiro));
   }
 #endif
 }
@@ -668,12 +668,12 @@ void SurfReactAdsorbKokkos::restore()
     Kokkos::deep_copy(d_mark,d_mark_backup);
 
 #ifdef SPARTA_KOKKOS_EXACT
-  memcpy(random,random_backup,sizeof(RanKnuth));
+  memcpy(random,random_backup,sizeof(RanXoshiro));
 
   for (int idx = 0; idx < SRA_KK_MAXMODELS; idx++) {
     if (!cmodel_random_backup[idx]) continue;
     memcpy(cmodels[idx]->random,cmodel_random_backup[idx],
-           sizeof(RanKnuth));
+           sizeof(RanXoshiro));
   }
 #endif
 }

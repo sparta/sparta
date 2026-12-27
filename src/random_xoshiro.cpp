@@ -13,111 +13,84 @@
 ------------------------------------------------------------------------- */
 
 #include "math.h"
-#include "random_knuth.h"
-#include "stdlib.h"
+#include "random_xoshiro.h"
 
 using namespace SPARTA_NS;
 
-#define IM 2147483647
-#define MBIG 1000000000
-#define MSEED 161803398
-#define FAC (1.0/MBIG)
-
 /* ----------------------------------------------------------------------
-   Knuth RNG
-   assume iseed is a positive int
------------------------------------------------------------------------- */
+   splitmix64 of Vigna (2015), https://prng.di.unimi.it/splitmix64.c, after
+     Steele, Lea and Flood (2014), doi:10.1145/2660193.2660195
+   next 64 bits for the state X, different for each X
+------------------------------------------------------------------------- */
 
-RanKnuth::RanKnuth(int iseed)
+static uint64_t splitmix64(uint64_t &x)
 {
-  seed = iseed;
-  save = 0;
-  initflag = 0;
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  uint64_t z = x;
+  z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return z ^ (z >> 31);
+}
+
+// all bits of 0.0 <= RSEED < 1.0 as an integer
+
+static uint64_t seed_bits(double rseed)
+{
+  return static_cast<uint64_t> (rseed*9007199254740992.0);
 }
 
 /* ----------------------------------------------------------------------
-   set seed to positive int
+   seed is an int
+------------------------------------------------------------------------ */
+
+RanXoshiro::RanXoshiro(int iseed)
+{
+  save = 0;
+  set_state(static_cast<uint64_t> (iseed));
+}
+
+/* ----------------------------------------------------------------------
    assume 0.0 <= rseed < 1.0
 ------------------------------------------------------------------------ */
 
-RanKnuth::RanKnuth(double rseed)
+RanXoshiro::RanXoshiro(double rseed)
 {
-  seed = static_cast<int> (rseed*IM);
-  if (seed == 0) seed = 1;
   save = 0;
-  initflag = 0;
+  set_state(seed_bits(rseed));
 }
 
 /* ----------------------------------------------------------------------
-   reset seed to a positive int based on rseed and offset
-   assume 0.0 <= rseed < 1.0 and offset is an int >= 0
-   fmod() insures no overflow when static cast to int
+   reset seed based on rseed and offset
+   assume 0.0 <= rseed < 1.0, different offsets give different streams
+   rseed is scrambled before offset is added, else the streams of one rseed
+     could be those of a nearby one with another offset
    warmup the new RNG if requested
    typically used to setup one RN generator per proc or site or particle
 ------------------------------------------------------------------------ */
 
-void RanKnuth::reset(double rseed, int offset, int warmup)
+void RanXoshiro::reset(double rseed, int offset, int warmup)
 {
-  seed = static_cast<int> (fmod(rseed*IM+offset,IM));
-  if (seed < 0) seed = -seed;
-  if (seed == 0) seed = 1;
   save = 0;
-  initflag = 0;
+  uint64_t x = seed_bits(rseed);
+  set_state(splitmix64(x) + static_cast<uint64_t> (offset));
   for (int i = 0; i < warmup; i++) uniform();
 }
 
 /* ----------------------------------------------------------------------
-   uniform RN
+   fill the state from one number, which must not leave it all zero, by
+     splitmix64 as Blackman and Vigna (2021) suggest
 ------------------------------------------------------------------------- */
 
-double RanKnuth::uniform()
+void RanXoshiro::set_state(uint64_t x)
 {
-  int i,ii,k,mj,mk;
-  double rn;
-
-  if (!initflag) {
-    initflag = 1;
-    mj = labs(MSEED-labs(seed));
-    mj %= MBIG;
-    ma[55] = mj;
-    mk = 1;
-    for (i = 1; i <= 54; i++) {
-      ii = (21*i) % 55;
-      ma[ii] = mk;
-      mk = mj-mk;
-      if (mk < 0) mk += MBIG;
-      mj = ma[ii];
-    }
-    for (k=0; k<4; k++)
-      for (i=1; i<=55; i++) {
-        ma[i] -= ma[1+(i+30) % 55];
-        if (ma[i] < 0) ma[i] += MBIG;
-    }
-    inext = 0;
-    inextp = 31;
-  }
-
-  while (1) {
-    if (++inext == 56) inext = 1;
-    if (++inextp == 56) inextp = 1;
-    mj = ma[inext] - ma[inextp];
-    if (mj < 0) mj += MBIG;
-    ma[inext] = mj;
-    rn = mj*FAC;
-
-    // make sure the random number is valid
-
-    if (rn > 0.0 && rn < 1.0) break;
-  }
-
-  return rn;
+  for (int i = 0; i < 4; i++) s[i] = splitmix64(x);
 }
 
 /* ----------------------------------------------------------------------
    gaussian RN with zero mean and unit variance
 ------------------------------------------------------------------------- */
 
-double RanKnuth::gaussian()
+double RanXoshiro::gaussian()
 {
   double first,v1,v2,rsq,fac;
 
@@ -146,7 +119,7 @@ double RanKnuth::gaussian()
    else normal approximation with continuity correction
 ------------------------------------------------------------------------- */
 
-double RanKnuth::poisson(double mean)
+double RanXoshiro::poisson(double mean)
 {
   if (mean <= 0.0) return 0.0;
 

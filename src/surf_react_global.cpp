@@ -18,7 +18,7 @@
 #include "update.h"
 #include "comm.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_extra.h"
 #include "error.h"
 
@@ -55,7 +55,7 @@ SurfReactGlobal::SurfReactGlobal(SPARTA *sparta, int narg, char **arg) :
 
   // initialize RNG
 
-  random = new RanKnuth(update->ranmaster->uniform());
+  random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,comm->me,100);
 }

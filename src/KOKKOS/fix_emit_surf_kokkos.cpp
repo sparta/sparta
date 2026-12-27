@@ -28,7 +28,7 @@
 #include "modify.h"
 #include "geometry.h"
 #include "input.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "math_extra_kokkos.h"
 #include "memory_kokkos.h"

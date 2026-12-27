@@ -36,7 +36,7 @@
 #include "spapython.h"
 #include "stats.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "utils.h"
 #include "math_const.h"
 #include "memory.h"
@@ -2785,7 +2785,7 @@ double Variable::collapse_tree(Tree *tree)
     collapse_tree(tree->first);
     collapse_tree(tree->second);
     if (randomparticle == NULL) {
-      randomparticle = new RanKnuth(update->ranmaster->uniform());
+      randomparticle = new RanXoshiro(update->ranmaster->uniform());
       double seed = update->ranmaster->uniform();
       randomparticle->reset(seed,me,100);
     }
@@ -2798,7 +2798,7 @@ double Variable::collapse_tree(Tree *tree)
     if (sigma < 0.0)
       error->one(FLERR,"Invalid math function in variable formula");
     if (randomparticle == NULL) {
-      randomparticle = new RanKnuth(update->ranmaster->uniform());
+      randomparticle = new RanXoshiro(update->ranmaster->uniform());
       double seed = update->ranmaster->uniform();
       randomparticle->reset(seed,me,100);
     }
@@ -3108,7 +3108,7 @@ double Variable::eval_tree(Tree *tree, int i)
     double lower = eval_tree(tree->first,i);
     double upper = eval_tree(tree->second,i);
     if (randomparticle == NULL) {
-      randomparticle = new RanKnuth(update->ranmaster->uniform());
+      randomparticle = new RanXoshiro(update->ranmaster->uniform());
       double seed = update->ranmaster->uniform();
       randomparticle->reset(seed,me,100);
     }
@@ -3120,7 +3120,7 @@ double Variable::eval_tree(Tree *tree, int i)
     if (sigma < 0.0)
       error->one(FLERR,"Invalid math function in variable formula");
     if (randomparticle == NULL) {
-      randomparticle = new RanKnuth(update->ranmaster->uniform());
+      randomparticle = new RanXoshiro(update->ranmaster->uniform());
       double seed = update->ranmaster->uniform();
       randomparticle->reset(seed,me,100);
     }
@@ -3539,7 +3539,7 @@ int Variable::math_function(char *word, char *contents, Tree **tree,
     if (tree) newtree->type = RANDOM;
     else {
       if (randomequal == NULL) {
-        randomequal = new RanKnuth(update->ranmaster->uniform());
+        randomequal = new RanXoshiro(update->ranmaster->uniform());
         double seed = update->ranmaster->uniform();
         randomequal->reset(seed,0,100);
       }
@@ -3553,7 +3553,7 @@ int Variable::math_function(char *word, char *contents, Tree **tree,
       if (value2 < 0.0)
         error->all(FLERR,"Invalid math function in variable formula");
       if (randomequal == NULL) {
-        randomequal = new RanKnuth(update->ranmaster->uniform());
+        randomequal = new RanXoshiro(update->ranmaster->uniform());
         double seed = update->ranmaster->uniform();
         randomequal->reset(seed,0,100);
       }

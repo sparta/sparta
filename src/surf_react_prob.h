@@ -52,7 +52,7 @@ class SurfReactProb : public SurfReact {
   };
 
  protected:
-  class RanKnuth *random;     // RNG for reaction probabilities
+  class RanXoshiro *random;     // RNG for reaction probabilities
 
   OneReaction *rlist;              // list of all reactions read from file
   int nlist_prob;                  // # of reactions read from file

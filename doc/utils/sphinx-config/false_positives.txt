@@ -56,6 +56,7 @@ bisectioning
 bitrate
 bitrates
 bitwise
+Blackman
 blanchedalmond
 blueviolet
 boxcolor
@@ -573,6 +574,7 @@ proc
 procs
 ps
 pscreen
+Pseudorandom
 Pth
 Pthreads
 pthreads
@@ -788,6 +790,7 @@ vibdof
 vibfile
 vibmode
 vibrational
+Vigna
 vnew
 vold
 voxel
@@ -825,6 +828,7 @@ Xcollide
 Xeon
 xhi
 xlo
+xoshiro
 xtrunc
 xy
 xyz

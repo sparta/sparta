@@ -21,7 +21,7 @@
 #include "grid.h"
 #include "comm.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "memory.h"
 #include "error.h"
@@ -49,7 +49,7 @@ FixEmit::FixEmit(SPARTA *sparta, int narg, char **arg) :
   // RNG
 
   int me = comm->me;
-  random = new RanKnuth(update->ranmaster->uniform());
+  random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,me,100);
 

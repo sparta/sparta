@@ -19,7 +19,7 @@
 #include "comm.h"
 #include "input.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "error.h"
 
 using namespace SPARTA_NS;
@@ -38,7 +38,7 @@ React::React(SPARTA *sparta, int, char **arg) : Pointers(sparta)
   computeChemRates = 0;
   partialEnergy = 1;
 
-  random = new RanKnuth(update->ranmaster->uniform());
+  random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,comm->me,100);
 

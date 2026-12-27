@@ -68,7 +68,7 @@ class SurfReactProbKokkos : public SurfReactProb {
   typedef RandWrap rand_type;
 #endif
 
-  RanKnuth* random_backup;
+  RanXoshiro* random_backup;
 
   // nsingle stays int, matching SurfReact::nsingle; the per-reaction tallies
   //   mirror bigint SurfReact::tally_single[], which can exceed 2^31 in one

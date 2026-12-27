@@ -27,7 +27,7 @@
 #include "comm.h"
 #include "modify.h"
 #include "geometry.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "memory.h"
 #include "error.h"

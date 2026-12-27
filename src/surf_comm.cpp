@@ -20,7 +20,7 @@
 #include "grid.h"
 #include "update.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "memory.h"
 #include "error.h"
 
@@ -1017,7 +1017,7 @@ void Surf::assign_unique()
   // RNG for unique assignment among multiple copies
 
   if (!urandom) {
-    urandom = new RanKnuth(update->ranmaster->uniform());
+    urandom = new RanXoshiro(update->ranmaster->uniform());
     double seed = update->ranmaster->uniform();
     urandom->reset(seed,me,100);
   }
@@ -1096,7 +1096,7 @@ int Surf::rendezvous_unique(int n, char *inbuf,
 
   Surf *sptr = (Surf *) ptr;
   Memory *memory = sptr->memory;
-  RanKnuth *urandom = sptr->urandom;
+  RanXoshiro *urandom = sptr->urandom;
   int nown = sptr->nown;
 
   // allocate proclist & ownflags & duplicates

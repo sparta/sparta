@@ -113,7 +113,7 @@ class ReactBirdKokkos : public ReactBird {
 
   void deallocate_views_of_views();
 
-  RanKnuth* random_backup;
+  RanXoshiro* random_backup;
 
  public:
 #ifndef SPARTA_KOKKOS_EXACT

@@ -27,7 +27,7 @@
 #include "input.h"
 #include "variable.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "memory_kokkos.h"
 #include "error.h"
@@ -54,7 +54,7 @@ void CreateParticlesKokkos::create_local(bigint np)
   int dimension = domain->dimension;
 
   int me = comm->me;
-  RanKnuth *random = new RanKnuth(update->ranmaster->uniform());
+  RanXoshiro *random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,me,100);
 

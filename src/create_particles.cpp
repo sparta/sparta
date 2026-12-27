@@ -27,7 +27,7 @@
 #include "input.h"
 #include "variable.h"
 #include "random_mars.h"
-#include "random_knuth.h"
+#include "random_xoshiro.h"
 #include "math_const.h"
 #include "memory.h"
 #include "error.h"
@@ -515,7 +515,7 @@ void CreateParticles::create_single()
 
   // add the particle
 
-  RanKnuth *random = new RanKnuth(update->ranmaster->uniform());
+  RanXoshiro *random = new RanXoshiro(update->ranmaster->uniform());
 
   if (iwhich >= 0) {
     int id = MAXSMALLINT*random->uniform();
@@ -543,7 +543,7 @@ void CreateParticles::create_local()
   int dimension = domain->dimension;
 
   int me = comm->me;
-  RanKnuth *random = new RanKnuth(update->ranmaster->uniform());
+  RanXoshiro *random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,me,100);
 
@@ -850,7 +850,7 @@ void CreateParticles::create_local_twopass()
   int dimension = domain->dimension;
 
   int me = comm->me;
-  RanKnuth *random = new RanKnuth(update->ranmaster->uniform());
+  RanXoshiro *random = new RanXoshiro(update->ranmaster->uniform());
   double seed = update->ranmaster->uniform();
   random->reset(seed,me,100);
 
@@ -1321,7 +1321,7 @@ void CreateParticles::create_all(bigint n)
   double zprd = domain->zprd;
 
   int me = comm->me;
-  RanKnuth *random = new RandomPark(update->ranmaster->uniform());
+  RanXoshiro *random = new RanXoshiro(update->ranmaster->uniform());
 
   int icell,id;
   double x,y,z;
