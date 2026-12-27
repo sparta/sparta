@@ -35,13 +35,13 @@ create_grid 	    $x $y 1
 create_grid 	    16 $y 1
 create_grid 	    16 16 1
 Created 256 child grid cells
-  CPU time = 0.00079738 secs
-  create/ghost percent = 82.6879 17.3121
+  CPU time = 0.000791405 secs
+  create/ghost percent = 82.7455 17.2545
 
 balance_grid        rcb part
 Balance grid migrated 192 cells
-  CPU time = 0.000294443 secs
-  reassign/sort/migrate/ghost percent = 56.2948 0.550191 21.4143 21.7407
+  CPU time = 0.000354082 secs
+  reassign/sort/migrate/ghost percent = 51.9241 0.32902 25.7918 21.9551
 
 species		    ar.species Ar
 mixture		    air Ar vstream 0.0 0.0 0.0 temp 273.15
@@ -54,7 +54,7 @@ collide		    vss air ar.vss
 create_particles    air n $n twopass
 create_particles    air n 2560 twopass
 Created 2560 particles
-  CPU time = 0.000757902 secs
+  CPU time = 0.000953315 secs
 
 stats		    100
 compute             temp temp
@@ -78,35 +78,35 @@ Memory usage per proc in Mbytes:
   modify    (ave,min,max) = 0.012207 0.012207 0.012207
   total     (ave,min,max) = 3.0885 3.0885 3.0885
 Step CPU Np Natt Ncoll c_temp 
-       0            0     2560        0        0    269.77371 
-     100  0.001546074     2560        0        0    269.77371 
-     200  0.003003733     2560        0        0    269.77371 
-     300  0.004454252     2560        0        0    269.77371 
-     400  0.005940418     2560        0        0    269.77371 
-     500  0.007417004     2560        0        0    269.77371 
-     600  0.008910632     2560        0        0    269.77371 
-     700  0.010400072     2560        0        0    269.77371 
-     800  0.011863732     2560        0        0    269.77371 
-     900  0.013311255     2560        0        0    269.77371 
-    1000  0.014969307     2560        0        0    269.77371 
-Loop time of 0.0149874 on 4 procs for 1000 steps with 2560 particles
-Performance: 66722.569 timesteps/s, 170.810 Mparticle-step/s
+       0            0     2560        0        0    276.87638 
+     100  0.001632599     2560        0        0    276.87638 
+     200  0.003383469     2560        0        0    276.87638 
+     300  0.005196081     2560        0        0    276.87638 
+     400  0.006933488     2560        0        0    276.87638 
+     500  0.008482092     2560        0        0    276.87638 
+     600  0.010435559     2560        0        0    276.87638 
+     700  0.012090834     2560        0        0    276.87638 
+     800   0.01360809     2560        0        0    276.87638 
+     900  0.015238418     2560        0        0    276.87638 
+    1000  0.017120198     2560        0        0    276.87638 
+Loop time of 0.0171446 on 4 procs for 1000 steps with 2560 particles
+Performance: 58327.331 timesteps/s, 149.318 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.0054852  | 0.0055062  | 0.0055238  |   0.0 | 36.74
-Coll    | 0.0016105  | 0.0016156  | 0.0016288  |   0.0 | 10.78
-Sort    | 0.00062697 | 0.00065244 | 0.00066974 |   0.0 |  4.35
-Comm    | 0.0064596  | 0.0065391  | 0.0065776  |   0.1 | 43.63
-Modify  | 0.00034645 | 0.00035491 | 0.00036823 |   0.0 |  2.37
-Output  | 0.00024305 | 0.00027418 | 0.00035988 |   0.0 |  1.83
-MPI Sync| 9.89e-07   | 1.3971e-05 | 3.1316e-05 |   0.0 |  0.09
-Other   |            | 3.113e-05  |            |       |  0.21
+Move    | 0.0075747  | 0.007841   | 0.0080913  |   0.2 | 45.73
+Coll    | 0.0023685  | 0.0024328  | 0.0025462  |   0.1 | 14.19
+Sort    | 0.00094164 | 0.00096389 | 0.00098952 |   0.0 |  5.62
+Comm    | 0.0047947  | 0.0049373  | 0.00515    |   0.2 | 28.80
+Modify  | 0.00049917 | 0.00050919 | 0.00052804 |   0.0 |  2.97
+Output  | 0.00036104 | 0.00040735 | 0.00054277 |   0.0 |  2.38
+MPI Sync| 2.167e-06  | 1.4674e-05 | 1.8957e-05 |   0.0 |  0.09
+Other   |            | 3.835e-05  |            |       |  0.22
 
 Particle moves    = 2560000 (2.56M)
-Cells touched     = 3229378 (3.23M)
-Particle comms    = 83040 (83K)
+Cells touched     = 3248603 (3.25M)
+Particle comms    = 85269 (85.3K)
 Boundary collides = 0 (0K)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
@@ -118,11 +118,11 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 4.27024e+07
+Particle-moves/CPUsec/proc: 3.73295e+07
 Particle-moves/step: 2560
-Cell-touches/particle/step: 1.26148
+Cell-touches/particle/step: 1.26899
 Particle comm iterations/step: 1
-Particle fraction communicated: 0.0324375
+Particle fraction communicated: 0.0333082
 Particle fraction colliding with boundary: 0
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
@@ -132,8 +132,8 @@ Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
-Particles: 640 ave 652 max 629 min
-Histogram: 1 1 0 0 0 0 0 1 0 1
+Particles: 640 ave 658 max 617 min
+Histogram: 1 0 0 0 1 0 0 0 1 1
 Cells:      64 ave 64 max 64 min
 Histogram: 4 0 0 0 0 0 0 0 0 0
 GhostCell: 192 ave 192 max 192 min

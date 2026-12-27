@@ -21,12 +21,12 @@ create_box  	    0 0.0001 0 0.0001 0 0.0001
 Created orthogonal box = (0 0 0) to (0.0001 0.0001 0.0001)
 create_grid 	    10 10 10
 Created 1000 child grid cells
-  CPU time = 0.000822317 secs
-  create/ghost percent = 77.6801 22.3199
+  CPU time = 0.0011351 secs
+  create/ghost percent = 77.9472 22.0528
 balance_grid        rcb part
 Balance grid migrated 0 cells
-  CPU time = 0.000223581 secs
-  reassign/sort/migrate/ghost percent = 55.1411 0.500042 8.35402 36.0048
+  CPU time = 0.000465954 secs
+  reassign/sort/migrate/ghost percent = 41.8591 0.545118 7.92482 49.671
 
 species		    air.species N2 N
 mixture		    air N2 N vstream 0.0 0.0 0.0 temp 20000.0
@@ -41,7 +41,7 @@ react               tce air.tce
 
 create_particles    air n 10000 twopass
 Created 10000 particles
-  CPU time = 0.0020914 secs
+  CPU time = 0.00230126 secs
 
 # per-grid-cell tallies of gas collisions and reactions
 
@@ -67,61 +67,61 @@ Memory usage per proc in Mbytes:
   modify    (ave,min,max) = 0.358582 0.358582 0.358582
   total     (ave,min,max) = 3.43488 3.43488 3.43488
 Step Np Natt Ncoll Nreact c_temp c_sumcc c_sumcr 
-       0    10000        0        0        0    19907.187            0            0 
-     100    10233      979      245        4     18664.68          241            4 
-     200    10430     1047      263        2    17747.257          261            2 
-     300    10615     1048      264        1    16928.136          263            1 
-     400    10764     1104      259        2    16115.178          257            2 
-     500    10886     1113      242        1    15633.417          241            1 
-Loop time of 0.735049 on 1 procs for 500 steps with 10886 particles
-Performance: 680.226 timesteps/s, 7.405 Mparticle-step/s
+       0    10000        0        0        0    19939.156            0            0 
+     100    10224      973      232        4    18974.251          228            4 
+     200    10426     1035      283        0    17845.398          283            0 
+     300    10595     1074      245        0    16957.875          245            0 
+     400    10747     1091      283        2    16292.554          281            2 
+     500    10893     1111      271        1    15545.361          270            1 
+Loop time of 0.808258 on 1 procs for 500 steps with 10893 particles
+Performance: 618.614 timesteps/s, 6.739 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.64093    | 0.64093    | 0.64093    |   0.0 | 87.20
-Coll    | 0.080876   | 0.080876   | 0.080876   |   0.0 | 11.00
-Sort    | 0.011502   | 0.011502   | 0.011502   |   0.0 |  1.56
-Comm    | 0.0004187  | 0.0004187  | 0.0004187  |   0.0 |  0.06
+Move    | 0.71879    | 0.71879    | 0.71879    |   0.0 | 88.93
+Coll    | 0.071123   | 0.071123   | 0.071123   |   0.0 |  8.80
+Sort    | 0.016618   | 0.016618   | 0.016618   |   0.0 |  2.06
+Comm    | 0.00039363 | 0.00039363 | 0.00039363 |   0.0 |  0.05
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.00061594 | 0.00061594 | 0.00061594 |   0.0 |  0.08
-MPI Sync| 0.00048108 | 0.00048108 | 0.00048108 |   0.0 |  0.07
-Other   |            | 0.0002247  |            |       |  0.03
+Output  | 0.00056242 | 0.00056242 | 0.00056242 |   0.0 |  0.07
+MPI Sync| 0.00056728 | 0.00056728 | 0.00056728 |   0.0 |  0.07
+Other   |            | 0.0002018  |            |       |  0.02
 
-Particle moves    = 5248382 (5.25M)
-Cells touched     = 23872426 (23.9M)
+Particle moves    = 5244786 (5.24M)
+Cells touched     = 23917135 (23.9M)
 Particle comms    = 0 (0K)
-Boundary collides = 2068957 (2.07M)
+Boundary collides = 2074560 (2.07M)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 521496 (0.521M)
-Collide occurs    = 129196 (0.129M)
-Reactions         = 886 (0.886K)
+Collide attempts  = 520864 (0.521M)
+Collide occurs    = 130188 (0.13M)
+Reactions         = 893 (0.893K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 7.14018e+06
-Particle-moves/step: 10496.8
-Cell-touches/particle/step: 4.54853
+Particle-moves/CPUsec/proc: 6.489e+06
+Particle-moves/step: 10489.6
+Cell-touches/particle/step: 4.56017
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
-Particle fraction colliding with boundary: 0.394209
+Particle fraction colliding with boundary: 0.395547
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 0.0993632
-Collisions/particle/step: 0.0246163
-Reactions/particle/step: 0.000168814
+Collision-attempts/particle/step: 0.0993108
+Collisions/particle/step: 0.0248224
+Reactions/particle/step: 0.000170264
 
 Gas reaction tallies:
   style tce #-of-reactions 45
-  reaction N2 + N2 --> N + N + N2: 682
-  reaction N2 + N --> N + N + N: 204
+  reaction N2 + N2 --> N + N + N2: 693
+  reaction N2 + N --> N + N + N: 200
 
-Particles: 10886 ave 10886 max 10886 min
+Particles: 10893 ave 10893 max 10893 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Cells:      1000 ave 1000 max 1000 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -129,4 +129,4 @@ GhostCell: 0 ave 0 max 0 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 EmptyCell: 0 ave 0 max 0 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
-WARNING: TCE reaction probability exceeded 1.0 during this run, e.g. at reaction N2 + N --> N + N + N: the Arrhenius rates exceed the collision rate at some collision energies, where the reactions of those reactants are under-sampled in proportion to their probabilities; this is independent of timestep and fnum (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/wt_rb/src/react_tce.cpp:105)
+WARNING: TCE reaction probability exceeded 1.0 during this run, e.g. at reaction N2 + N --> N + N + N: the Arrhenius rates exceed the collision rate at some collision energies, where the reactions of those reactants are under-sampled in proportion to their probabilities; this is independent of timestep and fnum (/home/teichmann/sparta/src/react_tce.cpp:105)

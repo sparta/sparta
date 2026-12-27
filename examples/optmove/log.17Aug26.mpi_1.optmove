@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 1 MPI task(s)
 ################################################################################
 # 3d collisional flow in a box with periodic and specular boundaries
@@ -28,12 +28,12 @@ create_box  	    0 0.001 0 0.001 0 0.001
 Created orthogonal box = (0 0 0) to (0.001 0.001 0.001)
 create_grid 	    10 10 10
 Created 1000 child grid cells
-  CPU time = 34.4751 secs
-  create/ghost percent = 0.00218327 99.9978
+  CPU time = 0.000823945 secs
+  create/ghost percent = 79.4268 20.5732
 balance_grid        rcb part
 Balance grid migrated 0 cells
-  CPU time = 0.000278373 secs
-  reassign/sort/migrate/ghost percent = 61.4647 0.452271 8.5195 29.5636
+  CPU time = 0.000259054 secs
+  reassign/sort/migrate/ghost percent = 48.764 0.469786 11.2166 39.5497
 
 species		    ar.species Ar
 mixture		    air Ar vstream 200.0 100.0 -150.0 temp 300.0
@@ -42,7 +42,7 @@ global		    nrho 1.e20 fnum 1.e7
 
 create_particles    air n 0
 Created 10000 particles
-  CPU time = 0.00183773 secs
+  CPU time = 0.00153654 secs
 collide             vss air ar.vss
 
 # checks every timestep that each particle is inside the cell it is
@@ -63,52 +63,52 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 3.07629 3.07629 3.07629
 Step CPU Np Natt Ncoll Nbound 
        0            0    10000        0        0        0 
-     100  0.036988764    10000      190      143     4366 
-     200  0.076122825    10000      202      147     4345 
-     300   0.12019694    10000      184      137     4368 
-     400   0.15903592    10000      194      133     4379 
-     500    0.2070364    10000      223      155     4442 
-Loop time of 0.207043 on 1 procs for 500 steps with 10000 particles
-Performance: 2414.963 timesteps/s, 24.150 Mparticle-step/s
+     100  0.030858215    10000      173      132     4362 
+     200  0.064029686    10000      213      164     4262 
+     300   0.10282849    10000      206      162     4341 
+     400   0.13823749    10000      179      123     4362 
+     500   0.17448776    10000      216      157     4372 
+Loop time of 0.174538 on 1 procs for 500 steps with 10000 particles
+Performance: 2864.706 timesteps/s, 28.647 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.12255    | 0.12255    | 0.12255    |   0.0 | 59.19
-Coll    | 0.040551   | 0.040551   | 0.040551   |   0.0 | 19.59
-Sort    | 0.010722   | 0.010722   | 0.010722   |   0.0 |  5.18
-Comm    | 0.00023212 | 0.00023212 | 0.00023212 |   0.0 |  0.11
-Modify  | 0.032579   | 0.032579   | 0.032579   |   0.0 | 15.74
-Output  | 6.3238e-05 | 6.3238e-05 | 6.3238e-05 |   0.0 |  0.03
-MPI Sync| 0.00029497 | 0.00029497 | 0.00029497 |   0.0 |  0.14
-Other   |            | 5.422e-05  |            |       |  0.03
+Move    | 0.10469    | 0.10469    | 0.10469    |   0.0 | 59.98
+Coll    | 0.029358   | 0.029358   | 0.029358   |   0.0 | 16.82
+Sort    | 0.011231   | 0.011231   | 0.011231   |   0.0 |  6.43
+Comm    | 0.00017389 | 0.00017389 | 0.00017389 |   0.0 |  0.10
+Modify  | 0.028482   | 0.028482   | 0.028482   |   0.0 | 16.32
+Output  | 0.00039416 | 0.00039416 | 0.00039416 |   0.0 |  0.23
+MPI Sync| 0.00017643 | 0.00017643 | 0.00017643 |   0.0 |  0.10
+Other   |            | 3.707e-05  |            |       |  0.02
 
 Particle moves    = 5000000 (5M)
-Cells touched (std move) = 10719 (10.7K)
+Cells touched (std move) = 10305 (10.3K)
 Particle comms    = 0 (0K)
-Boundary collides = 2195709 (2.2M)
+Boundary collides = 2170869 (2.17M)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 99688 (99.7K)
-Collide occurs    = 74624 (74.6K)
+Collide attempts  = 99678 (99.7K)
+Collide occurs    = 74535 (74.5K)
 Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 2.41496e+07
+Particle-moves/CPUsec/proc: 2.86471e+07
 Particle-moves/step: 10000
-Cell-touches/particle/step (std move): 0.0021438
+Cell-touches/particle/step (std move): 0.002061
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
-Particle fraction colliding with boundary: 0.439142
+Particle fraction colliding with boundary: 0.434174
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 0.0199376
-Collisions/particle/step: 0.0149248
+Collision-attempts/particle/step: 0.0199356
+Collisions/particle/step: 0.014907
 Reactions/particle/step: 0
 
 Particles: 10000 ave 10000 max 10000 min

@@ -1,4 +1,4 @@
-SPARTA (24 Sep 2025)
+SPARTA (27 Aug 2026)
 Running on 1 MPI task(s)
 ################################################################################
 # beam of particles striking the surface at an inclined angle - free molecular flow (no collisions)
@@ -19,12 +19,12 @@ create_box          -11 11 -11 11 0 10
 Created orthogonal box = (-11 -11 0) to (11 11 10)
 create_grid 	    5 5 5
 Created 125 child grid cells
-  CPU time = 0.00121177 secs
-  create/ghost percent = 95.0006 4.99937
+  CPU time = 0.00075461 secs
+  create/ghost percent = 94.5271 5.47289
 balance_grid        rcb cell
 Balance grid migrated 0 cells
-  CPU time = 0.00014787 secs
-  reassign/sort/migrate/ghost percent = 73.5836 0.499087 8.43714 17.4802
+  CPU time = 0.000111161 secs
+  reassign/sort/migrate/ghost percent = 71.2273 0.508272 15.348 12.9164
 
 global		    nrho 1e10 fnum 1e6
 
@@ -56,36 +56,36 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 1.51379 1.51379 1.51379
 Step CPU Np Natt Ncoll Nscoll Nscheck 
        0            0        0        0        0        0        0 
-     100  0.001734715     3117        0        0        0        0 
-     200   0.00550651     6221        0        0        0        0 
-     300  0.012384996     8772        0        0        0        0 
-     400  0.020367999     9385        0        0        0        0 
-     500  0.028776563     9562        0        0        0        0 
-     600  0.037466745     9620        0        0        0        0 
-     700   0.04598842     9686        0        0        0        0 
-     800  0.054672702     9667        0        0        0        0 
-     900  0.063176777     9740        0        0        0        0 
-    1000  0.071750129     9725        0        0        0        0 
-Loop time of 0.0717909 on 1 procs for 1000 steps with 9725 particles
-Performance: 13929.333 timesteps/s, 135.463 Mparticle-step/s
+     100  0.001286205     3138        0        0        0        0 
+     200  0.003994218     6295        0        0        0        0 
+     300  0.008892366     8919        0        0        0        0 
+     400  0.015174002     9604        0        0        0        0 
+     500  0.021468892     9720        0        0        0        0 
+     600  0.027849329     9693        0        0        0        0 
+     700  0.034676054     9714        0        0        0        0 
+     800  0.041174279     9768        0        0        0        0 
+     900  0.047625731     9703        0        0        0        0 
+    1000   0.05410058     9767        0        0        0        0 
+Loop time of 0.0541364 on 1 procs for 1000 steps with 9767 particles
+Performance: 18471.868 timesteps/s, 180.415 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.06343    | 0.06343    | 0.06343    |   0.0 | 88.35
+Move    | 0.048305   | 0.048305   | 0.048305   |   0.0 | 89.23
 Coll    | 0          | 0          | 0          |   0.0 |  0.00
 Sort    | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 0.00046466 | 0.00046466 | 0.00046466 |   0.0 |  0.65
-Modify  | 0.0071779  | 0.0071779  | 0.0071779  |   0.0 | 10.00
-Output  | 0.00047444 | 0.00047444 | 0.00047444 |   0.0 |  0.66
-MPI Sync| 0.00016946 | 0.00016946 | 0.00016946 |   0.0 |  0.24
-Other   |            | 7.446e-05  |            |       |  0.10
+Comm    | 0.00031721 | 0.00031721 | 0.00031721 |   0.0 |  0.59
+Modify  | 0.0049202  | 0.0049202  | 0.0049202  |   0.0 |  9.09
+Output  | 0.00041842 | 0.00041842 | 0.00041842 |   0.0 |  0.77
+MPI Sync| 0.00011162 | 0.00011162 | 0.00011162 |   0.0 |  0.21
+Other   |            | 6.362e-05  |            |       |  0.12
 
-Particle moves    = 6533852 (6.53M)
-Cells touched     = 6839083 (6.84M)
+Particle moves    = 6589763 (6.59M)
+Cells touched     = 6897669 (6.9M)
 Particle comms    = 0 (0K)
-Boundary collides = 28019 (28K)
-Boundary exits    = 21429 (21.4K)
+Boundary collides = 28261 (28.3K)
+Boundary exits    = 21699 (21.7K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
@@ -95,13 +95,13 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 9.10122e+07
-Particle-moves/step: 6533.85
+Particle-moves/CPUsec/proc: 1.21725e+08
+Particle-moves/step: 6589.76
 Cell-touches/particle/step: 1.04672
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
-Particle fraction colliding with boundary: 0.00428828
-Particle fraction exiting boundary: 0.00327969
+Particle fraction colliding with boundary: 0.00428862
+Particle fraction exiting boundary: 0.00329283
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
@@ -109,7 +109,7 @@ Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
-Particles: 9725 ave 9725 max 9725 min
+Particles: 9767 ave 9767 max 9767 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Cells:      125 ave 125 max 125 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
