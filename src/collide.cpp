@@ -525,14 +525,23 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_one()
     np = cinfo[icell].count;
     if (np <= 1) continue;
 
+    volume = cinfo[icell].volume / cinfo[icell].weight;
+    if (volume == 0.0) error->one(FLERR,"Collision cell volume is zero");
+
+    // attempt = exact collision attempt count for all particles in cell
+    // nattempt = rounded attempt with RN
+    // if no attempts, continue to next grid cell before walking particle list
+
+    attempt = attempt_collision(icell,np,volume);
+    nattempt = static_cast<int> (attempt);
+
+    if (!nattempt) continue;
+    nattempt_one += nattempt;
+
     if (NEARCP) {
       if (np > max_nn) realloc_nn(np,nn_last_partner);
       memset(nn_last_partner,0,np*sizeof(int));
     }
-
-    ip = cinfo[icell].first;
-    volume = cinfo[icell].volume / cinfo[icell].weight;
-    if (volume == 0.0) error->one(FLERR,"Collision cell volume is zero");
 
     // setup particle list for this cell
 
@@ -542,21 +551,12 @@ template < int NEARCP, int GASTALLY > void Collide::collisions_one()
       memory->create(plist,npmax,"collide:plist");
     }
 
+    ip = cinfo[icell].first;
     n = 0;
     while (ip >= 0) {
       plist[n++] = ip;
       ip = next[ip];
     }
-
-    // attempt = exact collision attempt count for all particles in cell
-    // nattempt = rounded attempt with RN
-    // if no attempts, continue to next grid cell
-
-    attempt = attempt_collision(icell,np,volume);
-    nattempt = static_cast<int> (attempt);
-
-    if (!nattempt) continue;
-    nattempt_one += nattempt;
 
     // perform collisions
     // select random pair of particles, cannot be same
@@ -693,9 +693,18 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
     np = cinfo[icell].count;
     if (np <= 1) continue;
 
-    ip = cinfo[icell].first;
     volume = cinfo[icell].volume / cinfo[icell].weight;
     if (volume == 0.0) error->one(FLERR,"Collision cell volume is zero");
+
+    // attempt = exact collision attempt count for all particles in cell
+    // nattempt = rounded attempt with RN
+    // skip particle list and subcell setup when no attempts occur
+
+    attempt = attempt_collision(icell,np,volume);
+    nattempt = static_cast<int> (attempt);
+
+    if (!nattempt) continue;
+    nattempt_one += nattempt;
 
     // setup particle list and subcell vectors for this cell
 
@@ -721,20 +730,12 @@ template < int DIM, int GASTALLY > void Collide::collisions_one_subcell()
     if (np > max_nn) realloc_nn(np,nn_last_partner);
     memset(nn_last_partner,0,np*sizeof(int));
 
+    ip = cinfo[icell].first;
     n = 0;
     while (ip >= 0) {
       plist[n++] = ip;
       ip = next[ip];
     }
-
-    // attempt = exact collision attempt count for all particles in cell
-    // nattempt = rounded attempt with RN
-
-    attempt = attempt_collision(icell,np,volume);
-    nattempt = static_cast<int> (attempt);
-
-    if (!nattempt) continue;
-    nattempt_one += nattempt;
 
     // bin particles in cell into transient grid of subcells
     // nsub = # of subcells in each dimension = floor(np^(1/DIM))
