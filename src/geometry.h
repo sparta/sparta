@@ -40,9 +40,33 @@ namespace Geometry {
   bool axi_horizontal_line(double, double *, double *, double,
                            int &, double &, double &);
 
-  bool line_tri_intersect(double *, double *,
-                          double *, double *, double *, double *,
-                          double *, double &param, int &);
+  bool line_tri_intersect_plane(const double *, const double *,
+                                const double *, const double *,
+                                const double *, const double *,
+                                double, double,
+                                double *, double &param, int &);
+
+  inline bool line_tri_intersect(double *start, double *stop,
+                                 double *v0, double *v1, double *v2,
+                                 double *norm,
+                                 double *point, double &param, int &side)
+  {
+    double n0 = norm[0], n1 = norm[1], n2 = norm[2];
+    double v0x = v0[0], v0y = v0[1], v0z = v0[2];
+    double dotstart = n0*(start[0]-v0x) + n1*(start[1]-v0y) + n2*(start[2]-v0z);
+    double dotstop  = n0*(stop[0]-v0x)  + n1*(stop[1]-v0y)  + n2*(stop[2]-v0z);
+
+    if (dotstart < 0.0) {
+      if (dotstop < 0.0) return false;
+    } else if (dotstart > 0.0) {
+      if (dotstop > 0.0) return false;
+    } else if (dotstart == 0.0 && dotstop == 0.0) {
+      return false;
+    }
+
+    return line_tri_intersect_plane(start,stop,v0,v1,v2,norm,
+                                    dotstart,dotstop,point,param,side);
+  }
   bool line_tri_intersect_noeps(double *, double *,
                                 double *, double *, double *, double *,
                                 double *, double &param, int &);

@@ -1019,79 +1019,85 @@ bool axi_horizontal_line(double tdelta, double *x, double *v,
      side = side of B that was hit = OUTSIDE,INSIDE,ONSURF2OUT,ONSURF2IN
 ------------------------------------------------------------------------- */
 
-bool line_tri_intersect(double *start, double *stop,
-                        double *v0, double *v1, double *v2, double *norm,
-                        double *point, double &param, int &side)
+bool line_tri_intersect_plane(const double *start, const double *stop,
+                              const double *v0, const double *v1,
+                              const double *v2, const double *norm,
+                              double dotstart, double dotstop,
+                              double *point, double &param, int &side)
 {
-  double vec[3],start2stop[3],edge[3],pvec[3],xproduct[3];
-
-  // if start,stop are on same side of triangle, no intersection
-  // if start,stop are both in plane of triangle, no intersection
-
-  MathExtra::sub3(start,v0,vec);
-  double dotstart = MathExtra::dot3(norm,vec);
-  MathExtra::sub3(stop,v0,vec);
-  double dotstop = MathExtra::dot3(norm,vec);
-
-  if (dotstart < 0.0 && dotstop < 0.0) return false;
-  if (dotstart > 0.0 && dotstop > 0.0) return false;
-  if (dotstart == 0.0 && dotstop == 0.0) return false;
+  // caller has already established that start and stop are not on the
+  // same strict side of the plane and not both in the plane
 
   // param = parametric distance from start to stop
   //   at which tri plane is intersected
   // force param to be 0.0 to 1.0 inclusive
+  // dot3(norm, v0 - start) equals -dotstart bit-for-bit in IEEE-754
+  // (for dotstart == 0, MAX(tparam, 0.0) yields +0.0 regardless of sign)
 
-  MathExtra::sub3(v0,start,vec);
-  MathExtra::sub3(stop,start,start2stop);
-  param = MathExtra::dot3(norm,vec) / MathExtra::dot3(norm,start2stop);
-  param = MAX(param,0.0);
-  param = MIN(param,1.0);
+  double s0 = start[0], s1 = start[1], s2 = start[2];
+  double d0 = stop[0] - s0;
+  double d1 = stop[1] - s1;
+  double d2 = stop[2] - s2;
+  double n0 = norm[0], n1 = norm[1], n2 = norm[2];
+
+  double tparam = (-dotstart) / (n0*d0 + n1*d1 + n2*d2);
+  tparam = MAX(tparam,0.0);
+  tparam = MIN(tparam,1.0);
 
   // point = intersection pt with plane of triangle
 
-  point[0] = start[0] + param * start2stop[0];
-  point[1] = start[1] + param * start2stop[1];
-  point[2] = start[2] + param * start2stop[2];
+  double p0 = s0 + tparam * d0;
+  double p1 = s1 + tparam * d1;
+  double p2 = s2 + tparam * d2;
 
   // test if intersection pt is inside triangle
   // edge = edge vector of triangle
   // pvec = vector from triangle vertex to intersection point
   // xproduct = cross product of edge with pvec
-  // if dot product of xproduct with norm < 0.0 for any of 3 edges,
+  // if dot product of xproduct with norm < EPSSQNEG for any of 3 edges,
   //   intersection point is outside tri
-  // use EPSSQNEG instead of 0.0 for following case:
-  //   intersection pt is on tri edge where 2 tris come together
-  //   want it to detect collision with at least one of tris
-  //   point can be epsilon away from edge
-  //   this leads to xproduct being epsilon vec in opposite dirs for 2 tris
-  //   this can lead to dot3() being negative espilon^2 for both tris,
-  //     depending on direction of 2 tri norms
-  //   thus this can lead to no collision with either tri
-  //   typical observed dot values were -1.0e-18, so use EPSSQNEG = -1.0e-16
-  // NOTE: EPSSQ and EPSSQNEG are not normalized to size of triangle
-  //   this means the test is not robust for tris of widely varying size
-  //   better test would be something like EPS * max-edge-length
-  //     but that would be expensive to calculate
 
-  MathExtra::sub3(v1,v0,edge);
-  MathExtra::sub3(point,v0,pvec);
-  MathExtra::cross3(edge,pvec,xproduct);
-  if (MathExtra::dot3(xproduct,norm) < EPSSQNEG) return false;
+  double v0x = v0[0], v0y = v0[1], v0z = v0[2];
+  double v1x = v1[0], v1y = v1[1], v1z = v1[2];
 
-  MathExtra::sub3(v2,v1,edge);
-  MathExtra::sub3(point,v1,pvec);
-  MathExtra::cross3(edge,pvec,xproduct);
-  if (MathExtra::dot3(xproduct,norm) < EPSSQNEG) return false;
+  double e0 = v1x - v0x;
+  double e1 = v1y - v0y;
+  double e2 = v1z - v0z;
+  double pv0 = p0 - v0x;
+  double pv1 = p1 - v0y;
+  double pv2 = p2 - v0z;
+  if ((e1*pv2 - e2*pv1)*n0 + (e2*pv0 - e0*pv2)*n1 + (e0*pv1 - e1*pv0)*n2 < EPSSQNEG)
+    return false;
 
-  MathExtra::sub3(v0,v2,edge);
-  MathExtra::sub3(point,v2,pvec);
-  MathExtra::cross3(edge,pvec,xproduct);
-  if (MathExtra::dot3(xproduct,norm) < EPSSQNEG) return false;
+  double v2x = v2[0], v2y = v2[1], v2z = v2[2];
+
+  e0 = v2x - v1x;
+  e1 = v2y - v1y;
+  e2 = v2z - v1z;
+  pv0 = p0 - v1x;
+  pv1 = p1 - v1y;
+  pv2 = p2 - v1z;
+  if ((e1*pv2 - e2*pv1)*n0 + (e2*pv0 - e0*pv2)*n1 + (e0*pv1 - e1*pv0)*n2 < EPSSQNEG)
+    return false;
+
+  e0 = v0x - v2x;
+  e1 = v0y - v2y;
+  e2 = v0z - v2z;
+  pv0 = p0 - v2x;
+  pv1 = p1 - v2y;
+  pv2 = p2 - v2z;
+  if ((e1*pv2 - e2*pv1)*n0 + (e2*pv0 - e0*pv2)*n1 + (e0*pv1 - e1*pv0)*n2 < EPSSQNEG)
+    return false;
 
   // there is a valid intersection with triangle
-  // set side to ONSUFR, OUTSIDE, or INSIDE
+  // set side to ONSURF, OUTSIDE, or INSIDE
   // if start point is inside or outside then side = same
   // if particle started on triangle, side = ONSURF OUT/IN based on dotstop
+
+  point[0] = p0;
+  point[1] = p1;
+  point[2] = p2;
+  param = tparam;
 
   if (dotstart < 0.0) side = INSIDE;
   else if (dotstart > 0.0) side = OUTSIDE;
